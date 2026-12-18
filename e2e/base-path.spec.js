@@ -71,6 +71,21 @@ test('/healthz answers below the base path', async ({ request }) => {
 
 test('security headers survive the proxy', async ({ request }) => {
   const response = await request.get(`${app}/`);
-  expect(response.headers()['content-security-policy']).toContain("script-src 'self'");
-  expect(response.headers()['x-frame-options']).toBe('DENY');
+  const headers = response.headers();
+  const csp = Object.fromEntries(
+    headers['content-security-policy'].split(';').map((d) => d.trim()).filter(Boolean)
+      .map((d) => { const [name, ...values] = d.split(/\s+/); return [name, values]; }),
+  );
+  expect(csp['default-src']).toEqual(["'self'"]);
+  expect(csp['script-src']).toEqual(["'self'"]);
+  expect(csp['style-src']).toEqual(["'self'"]);
+  expect(csp['frame-ancestors']).toEqual(["'none'"]);
+  expect(csp['base-uri']).toEqual(["'none'"]);
+  expect(csp['form-action']).toEqual(["'self'"]);
+  expect(headers['content-security-policy']).not.toMatch(/unsafe-|\*/);
+  expect(headers['x-frame-options']).toBe('DENY');
+  expect(headers['x-content-type-options']).toBe('nosniff');
+  expect(headers['referrer-policy']).toBe('same-origin');
+  expect(headers['cross-origin-opener-policy']).toBe('same-origin');
+  expect(headers['permissions-policy']).toContain('camera=()');
 });

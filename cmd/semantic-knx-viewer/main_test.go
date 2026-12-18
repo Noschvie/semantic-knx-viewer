@@ -118,7 +118,8 @@ func TestHealthcheck(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := healthcheck(":" + port); (err != nil) != tt.wantErr {
+			t.Setenv("HTTP_ADDR", " :"+port+" ") // trimmed like at start-up
+			if err := healthcheck(); (err != nil) != tt.wantErr {
 				t.Errorf("healthcheck() = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
@@ -131,13 +132,15 @@ func TestHealthcheck(t *testing.T) {
 		}
 		addr := l.Addr().String()
 		l.Close()
-		if err := healthcheck(addr); err == nil {
+		t.Setenv("HTTP_ADDR", addr)
+		if err := healthcheck(); err == nil {
 			t.Error("healthcheck() = nil, want error")
 		}
 	})
 
 	t.Run("invalid address", func(t *testing.T) {
-		if err := healthcheck("8091"); err == nil {
+		t.Setenv("HTTP_ADDR", "8091")
+		if err := healthcheck(); err == nil {
 			t.Error("healthcheck() = nil, want error")
 		}
 	})

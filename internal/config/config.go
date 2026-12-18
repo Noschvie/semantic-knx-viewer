@@ -46,8 +46,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	}
 
 	cfg := Config{
-		HTTPAddr:   get("HTTP_ADDR", ":8091"),
-		GatewayURL: strings.TrimRight(get("GATEWAY_URL", ""), "/"),
+		HTTPAddr: get("HTTP_ADDR", ":8091"),
 	}
 
 	if _, _, err := net.SplitHostPort(cfg.HTTPAddr); err != nil {
@@ -60,11 +59,15 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	}
 	cfg.BasePath = basePath
 
-	if cfg.GatewayURL != "" {
-		parsed, err := url.Parse(cfg.GatewayURL)
-			if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
-			return Config{}, fmt.Errorf("GATEWAY_URL must be an http(s) URL, got %q", cfg.GatewayURL)
+	// Validated as given, so a malformed value (e.g. only slashes) fails the
+	// start instead of silently disabling the gateway.
+	if gatewayURL := get("GATEWAY_URL", ""); gatewayURL != "" {
+		parsed, err := url.Parse(gatewayURL)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" ||
+			parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
+			return Config{}, fmt.Errorf("GATEWAY_URL must be an http(s) URL without query or fragment, got %q", gatewayURL)
 		}
+		cfg.GatewayURL = strings.TrimRight(gatewayURL, "/")
 	}
 
 	value := get("POLL_INTERVAL", "30s")
@@ -79,6 +82,10 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	// name works in the distroless image. An unknown name stops the start
 	// instead of silently falling back to UTC (K14).
 	tz := get("TZ", "UTC")
+	// "Local" would select the machine's zone, which is not deterministic.
+	if tz == "Local" {
+		return Config{}, fmt.Errorf("TZ must be an IANA time zone name such as Europe/Vienna, got %q", tz)
+	}
 	location, err := time.LoadLocation(tz)
 	if err != nil {
 		return Config{}, fmt.Errorf("TZ %q is not a known IANA time zone (e.g. Europe/Vienna): %w", tz, err)
@@ -103,7 +110,25 @@ func NormalizeBasePath(value string) (string, error) {
 			return "", fmt.Errorf("BASE_PATH must be a path like /knx (letters, digits, - _ . ~ and single slashes), got %q", value)
 		}
 	}
+	// /healthz is served at the root for the Docker health check.
+	if first, _, _ := strings.Cut(trimmed, "/"); first == "healthz" {
+		return "", fmt.Errorf("BASE_PATH must not start with /healthz, got %q", value)
+	}
 	return "/" + trimmed, nil
+}
+
+// HealthAddr returns the address the Docker health check calls for a listen
+// address: the configured host, or the loopback address for a wildcard bind
+// (":8091", "0.0.0.0:8091", "[::]:8091").
+func HealthAddr(listenAddr string) (string, error) {
+	host, port, err := net.SplitHostPort(listenAddr)
+	if err != nil {
+		return "", fmt.Errorf("HTTP_ADDR %q: %w", listenAddr, err)
+	}
+	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, port), nil
 }
 
 // FromEnvironment loads the configuration from the process environment.

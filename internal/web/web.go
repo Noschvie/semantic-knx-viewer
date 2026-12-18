@@ -122,6 +122,8 @@ func securityHeaders(next http.Handler) http.Handler {
 		header.Set("X-Content-Type-Options", "nosniff")
 		header.Set("Referrer-Policy", "same-origin")
 		header.Set("X-Frame-Options", "DENY")
+		header.Set("Cross-Origin-Opener-Policy", "same-origin")
+		header.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
 		next.ServeHTTP(w, r)
 	})
 }
@@ -148,5 +150,5 @@ func assetVersion(version string, start time.Time) string {
 	if version != "" && version[0] >= '0' && version[0] <= '9' {
 		return version
 	}
-	return strconv.FormatInt(start.Unix(), 36)
+	return strconv.FormatInt(start.UnixNano(), 36)
 }

@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/a-h/templ"
 )
@@ -51,10 +52,37 @@ func mount(basePath string, handler, healthz http.Handler) http.Handler {
 	}
 	root := http.NewServeMux()
 	root.Handle("GET /healthz", healthz)
-	root.Handle(basePath+"/", http.StripPrefix(basePath, handler))
-	root.Handle(basePath, http.RedirectHandler(basePath+"/", http.StatusMovedPermanently))
+	root.Handle(basePath+"/", http.StripPrefix(basePath, prefixRedirects(basePath, handler)))
+	// 302, not 301: browsers would remember a permanent redirect even after
+	// BASE_PATH changes.
+	root.Handle(basePath, http.RedirectHandler(basePath+"/", http.StatusFound))
 	return root
 }
+
+// prefixRedirects adds the base path to absolute redirects of the inner
+// handler, which only knows paths without it (e.g. ServeMux redirecting
+// "/static" to "/static/").
+func prefixRedirects(basePath string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(&redirectWriter{ResponseWriter: w, basePath: basePath}, r)
+	})
+}
+
+type redirectWriter struct {
+	http.ResponseWriter
+	basePath string
+}
+
+func (w *redirectWriter) WriteHeader(status int) {
+	if status >= 300 && status < 400 {
+		if location := w.Header().Get("Location"); strings.HasPrefix(location, "/") && !strings.HasPrefix(location, "//") {
+			w.Header().Set("Location", w.basePath+location)
+		}
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *redirectWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // assetURL returns the URL of a static file with the asset version as query
 // ("/static/app.css?v=0.1.0"), so browsers load the new file after an update

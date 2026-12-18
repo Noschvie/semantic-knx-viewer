@@ -41,7 +41,7 @@ func run(args []string, stdout io.Writer) error {
 			fmt.Fprintln(stdout, version)
 			return nil
 		case len(args) == 1 && args[0] == "healthcheck":
-			return healthcheck(os.Getenv("HTTP_ADDR"))
+			return healthcheck()
 		default:
 			return fmt.Errorf("unknown arguments %q (supported: -version, healthcheck)", args)
 		}
@@ -102,17 +102,18 @@ func serve(ctx context.Context, cfg config.Config) error {
 
 // healthcheck is the Docker health check: the distroless image has no curl,
 // so the binary calls its own /healthz (served at the root, also with a
-// BASE_PATH) on the port of HTTP_ADDR.
-func healthcheck(addr string) error {
-	if addr == "" {
-		addr = ":8091"
-	}
-	_, port, err := net.SplitHostPort(addr)
+// BASE_PATH). It reads HTTP_ADDR like the start-up does.
+func healthcheck() error {
+	cfg, err := config.FromEnvironment()
 	if err != nil {
-		return fmt.Errorf("HTTP_ADDR %q: %w", addr, err)
+		return err
+	}
+	addr, err := config.HealthAddr(cfg.HTTPAddr)
+	if err != nil {
+		return err
 	}
 	client := &http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Get("http://" + net.JoinHostPort("127.0.0.1", port) + "/healthz")
+	resp, err := client.Get("http://" + addr + "/healthz")
 	if err != nil {
 		return err
 	}

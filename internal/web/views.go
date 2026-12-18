@@ -27,8 +27,6 @@ type PageMeta struct {
 	Role        string
 	// Crumbs is the trail of a page below the second level; empty on the top level.
 	Crumbs []Crumb
-	// FitViewport lets a page fill the window height instead of scrolling.
-	FitViewport bool
 }
 
 // NavItem is one page of the top bar.

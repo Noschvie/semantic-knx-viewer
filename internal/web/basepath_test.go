@@ -81,7 +81,7 @@ func TestBasePathRouting(t *testing.T) {
 		}
 	}
 	resp, _ := get(t, h, "/knx")
-	if resp.StatusCode != http.StatusMovedPermanently || resp.Header.Get("Location") != "/knx/" {
+	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/knx/" {
 		t.Errorf("/knx: status %d, location %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 }
@@ -95,4 +95,17 @@ func TestRootWithoutBasePathIsUnchanged(t *testing.T) {
 		}
 	}
 	assertContains(t, body, `href="/static/app.css?v=`, `href="/datapoints"`)
+}
+
+func TestBasePathKeepsPrefixOnInnerRedirects(t *testing.T) {
+	h := newTestHandler(t, "/knx", time.UTC)
+	// ServeMux redirects "/static" to "/static/"; behind the prefix it must
+	// stay below the base path.
+	resp, _ := get(t, h, "/knx/static")
+	if resp.StatusCode < 300 || resp.StatusCode >= 400 {
+		t.Fatalf("status %d, want a redirect", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Location"); got != "/knx/static/" {
+		t.Errorf("Location = %q, want /knx/static/", got)
+	}
 }

@@ -6,6 +6,7 @@ package web
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -85,9 +86,9 @@ func TestAssetVersion(t *testing.T) {
 	start := time.Unix(1_700_000_000, 0)
 	for version, want := range map[string]string{
 		"0.2.0":       "0.2.0",
-		"dev":         "s44we8",
-		"development": "s44we8",
-		"":            "s44we8",
+		"dev":         strconv.FormatInt(start.UnixNano(), 36),
+		"development": strconv.FormatInt(start.UnixNano(), 36),
+		"":            strconv.FormatInt(start.UnixNano(), 36),
 	} {
 		if got := assetVersion(version, start); got != want {
 			t.Errorf("assetVersion(%q) = %q, want %q", version, got, want)

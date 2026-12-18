@@ -29,7 +29,7 @@ templ Layout(meta PageMeta) {
 		<body hx-boost="true">
 			// The first thing a keyboard reaches (WCAG 2.4.1).
 			<a class="skip sr-only" href="#main">Skip to content</a>
-			<div class={ "app-shell", templ.KV("fit-viewport", meta.FitViewport) }>
+			<div class="app-shell">
 				<header class="top">
 					<div class="tb">
 						<div class="shell-in tb-in">
@@ -214,6 +214,10 @@ templ navDrawer(meta PageMeta) {
 // modal under the avatar, without navigation.
 templ accountSheet(meta PageMeta) {
 	<dialog id="account-sheet" class="sheet" aria-label="Account">
+		<div class="as-head">
+			<span>Account</span>
+			<button class="dr-close" type="button" data-close aria-label="Close account menu">×</button>
+		</div>
 		<div class="as-body">
 			@accountMenu(meta)
 		</div>

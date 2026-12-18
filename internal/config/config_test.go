@@ -61,6 +61,11 @@ func TestLoadErrors(t *testing.T) {
 		{"poll interval not a duration", map[string]string{"POLL_INTERVAL": "often"}, "POLL_INTERVAL"},
 		{"poll interval too short", map[string]string{"POLL_INTERVAL": "1s"}, "POLL_INTERVAL"},
 		{"poll interval too long", map[string]string{"POLL_INTERVAL": "1h"}, "POLL_INTERVAL"},
+		{"machine-local time zone", map[string]string{"TZ": "Local"}, "TZ"},
+		{"gateway of slashes only", map[string]string{"GATEWAY_URL": "///"}, "GATEWAY_URL"},
+		{"gateway with query", map[string]string{"GATEWAY_URL": "https://gateway?x=1"}, "GATEWAY_URL"},
+		{"gateway with fragment", map[string]string{"GATEWAY_URL": "https://gateway#api"}, "GATEWAY_URL"},
+		{"base path reserved for healthz", map[string]string{"BASE_PATH": "/healthz"}, "BASE_PATH"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -105,5 +110,25 @@ func TestNormalizeBasePath(t *testing.T) {
 				t.Errorf("NormalizeBasePath(%q) = %q, %v; want %q, error %v", tt.in, got, err, tt.want, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestHealthAddr(t *testing.T) {
+	for listen, want := range map[string]string{
+		":8091":             "127.0.0.1:8091",
+		"0.0.0.0:8091":      "127.0.0.1:8091",
+		"[::]:8091":         "127.0.0.1:8091",
+		"127.0.0.1:9000":    "127.0.0.1:9000",
+		"192.168.1.5:8091":  "192.168.1.5:8091",
+		"[::1]:8091":        "[::1]:8091",
+		"viewer.local:8091": "viewer.local:8091",
+	} {
+		got, err := HealthAddr(listen)
+		if err != nil || got != want {
+			t.Errorf("HealthAddr(%q) = %q, %v; want %q", listen, got, err, want)
+		}
+	}
+	if _, err := HealthAddr("localhost"); err == nil {
+		t.Error("HealthAddr without port: want an error")
 	}
 }

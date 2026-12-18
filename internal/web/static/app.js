@@ -11,7 +11,10 @@
 	const root = document.documentElement;
 	const key = "semantic-knx-theme";
 	const system = window.matchMedia("(prefers-color-scheme: dark)");
+	// Used when localStorage is unavailable: the choice lasts for this page.
+	let memoryChoice = null;
 	const stored = () => {
+		if (memoryChoice) return memoryChoice;
 		try {
 			const value = localStorage.getItem(key);
 			return value === "light" || value === "dark" ? value : "auto";
@@ -41,9 +44,8 @@
 			if (button.dataset.themeChoice === "auto") localStorage.removeItem(key);
 			else localStorage.setItem(key, button.dataset.themeChoice);
 		} catch {
-			// storage unavailable: the choice lasts for this page only
-			root.dataset.theme = button.dataset.themeChoice === "auto" ? (system.matches ? "dark" : "light") : button.dataset.themeChoice;
-			return;
+			// storage unavailable: keep the choice in memory for this page
+			memoryChoice = button.dataset.themeChoice;
 		}
 		apply();
 	});
