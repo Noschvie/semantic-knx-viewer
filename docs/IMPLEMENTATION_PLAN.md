@@ -173,7 +173,7 @@ Issue: [#9](https://github.com/Noschvie/semantic-knx-viewer/issues/9)
 - [ ] Flows: sign-in, overview, service, search, detail, history, errors and recovery, base path
 - [ ] Visual snapshots of all pages in both themes; WCAG 2.2 AA contrast checks on the design tokens; keyboard operation and visible focus (K7)
 - [ ] Load test with five parallel sessions against the fake gateway: number of gateway requests per cache period (K15) and response times
-- [ ] Documentation: `docs/configuration.md`, `docs/deployment.md` (including Nginx Proxy Manager and Keycloak client), `docs/development.md`
+- [x] Documentation: `docs/configuration.md`, `docs/deployment.md` (including Nginx Proxy Manager and Keycloak client), `docs/development.md`
 - [ ] Release `v0.1.0` with images for both architectures
 
 **Done when:** all acceptance criteria planned for the release are met and documented.

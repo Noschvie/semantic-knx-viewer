@@ -8,7 +8,7 @@ Read-only web GUI for [semantic-knx-gateway](https://github.com/Noschvie/semanti
 
 The viewer talks to the gateway only through its REST API (KNX IoT 3rd Party API plus vendor extensions). It never accesses the database, the KNX bus or gateway internals directly, and it never writes values to the bus.
 
-> **Status:** In development, not released yet. Done: sign-in with Keycloak, the gateway client, Overview, Service, Datapoints and the history with ranges up to one calendar month. Next: quality, documentation and release (see [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)).
+> **Status:** In development, not released yet. Done: sign-in with Keycloak, the gateway client, Overview, Service, Datapoints and the history with ranges up to one calendar month. Next: quality and release (see [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)). Installation and configuration: see [Documentation](#documentation).
 
 ## Features
 
@@ -47,8 +47,11 @@ semantic-knx-gateway REST API (/api/v2)
 - Statistics are cached in the viewer and shared by all sessions, so the gateway is queried at most once per cache period
 - Distributed as a Docker image for `linux/amd64` and `linux/arm64`
 
-## Specification
+## Documentation
 
+- [configuration.md](docs/configuration.md): all environment variables with defaults and rules
+- [deployment.md](docs/deployment.md): installation with Docker Compose, Keycloak client, gateway client, Nginx Proxy Manager, troubleshooting
+- [development.md](docs/development.md): build, run, tests, conventions and releases
 - [WEB_GUI_SPECIFICATION_EN.md](docs/WEB_GUI_SPECIFICATION_EN.md): functional and technical specification (the German original [WEB_GUI_SPECIFICATION.md](docs/WEB_GUI_SPECIFICATION.md) is frozen and no longer updated)
 - [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md): phases, decisions and releases
 
