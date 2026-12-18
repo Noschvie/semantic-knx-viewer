@@ -245,6 +245,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, "application/vnd.api+json", errorBody(405, "Method Not Allowed", "read-only"))
 	case r.URL.Path == "/api/v2/health":
 		s.health(w)
+	case r.URL.Path == "/api/v2/stats":
+		s.stats(w)
+	case r.URL.Path == "/api/v2/stats/events":
+		s.eventStats(w, r)
+	case r.URL.Path == "/api/v2/stats/top-active":
+		s.topActive(w, r)
 	case r.URL.Path == "/api/v2/datapoints":
 		s.list(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/v2/datapoints/"):
@@ -324,6 +330,88 @@ func (s *Server) health(w http.ResponseWriter) {
     { "name": "semantic", "status": "ok",    "detail": "loaded" }
   ]
 }`)
+}
+
+// stats answers with plausible numbers relative to the current time: the
+// oldest event is 40 days old, the newest 5 minutes.
+func (s *Server) stats(w http.ResponseWriter) {
+	s.mu.Lock()
+	n := len(s.datapoints)
+	states := 0
+	for _, dp := range s.datapoints {
+		if meta, _ := dp["meta"].(map[string]any); meta["hasCurrentState"] == true {
+			states++
+		}
+	}
+	s.mu.Unlock()
+	now := time.Now().UTC()
+	body, _ := json.Marshal(map[string]any{
+		"timestampISO": now.Format(time.RFC3339Nano),
+		"counts":       map[string]int{"events": 48210, "states": states, "datapointMappings": n, "semanticResources": 2 * n},
+		"eventRange": map[string]string{
+			"firstEventISO": now.Add(-40 * 24 * time.Hour).Format(time.RFC3339Nano),
+			"lastEventISO":  now.Add(-5 * time.Minute).Format(time.RFC3339Nano),
+		},
+		"database": map[string]string{"size": "128 MB"},
+	})
+	writeJSON(w, http.StatusOK, "application/json", string(body))
+}
+
+// eventStats has a bucket for every hour of the period except each fifth
+// hour of the day, which stays empty like a quiet hour on the real gateway;
+// newest hour first.
+func (s *Server) eventStats(w http.ResponseWriter, r *http.Request) {
+	hours := intParam(r, "hours", 24, 1, 8760)
+	now := time.Now().UTC()
+	since := now.Add(-time.Duration(hours) * time.Hour)
+	var hourly []map[string]any
+	total := 0
+	for hour := now.Truncate(time.Hour); hour.Add(time.Hour).After(since); hour = hour.Add(-time.Hour) {
+		if hour.Hour()%5 == 0 {
+			continue
+		}
+		count := 10 + hour.Hour()
+		total += count
+		hourly = append(hourly, map[string]any{"hourISO": hour.Format(time.RFC3339Nano), "count": count})
+	}
+	if hourly == nil {
+		hourly = []map[string]any{}
+	}
+	body, _ := json.Marshal(map[string]any{
+		"period":  map[string]any{"hours": hours, "sinceISO": since.Format(time.RFC3339Nano)},
+		"summary": map[string]int{"total_events": total},
+		"hourly":  hourly,
+	})
+	writeJSON(w, http.StatusOK, "application/json", string(body))
+}
+
+// topActive lists the first datapoints of the fixture, the busiest first.
+func (s *Server) topActive(w http.ResponseWriter, r *http.Request) {
+	limit := intParam(r, "limit", 20, 1, 1000)
+	s.mu.Lock()
+	var rows []map[string]any
+	for i, dp := range s.datapoints {
+		if i >= limit {
+			break
+		}
+		attrs, _ := dp["attributes"].(map[string]any)
+		meta, _ := dp["meta"].(map[string]any)
+		// The datapoint's own value; null without a current state.
+		var value any
+		if meta["hasCurrentState"] == true {
+			value = attrs["value"]
+		}
+		rows = append(rows, map[string]any{
+			"id": dp["id"], "ga": meta["ga"], "datapointId": meta["datapointId"],
+			"eventCount": max(900-100*i, 1), "datapointName": attrs["title"], "currentValue": value,
+		})
+	}
+	s.mu.Unlock()
+	if rows == nil {
+		rows = []map[string]any{}
+	}
+	body, _ := json.Marshal(map[string]any{"datapoints": rows})
+	writeJSON(w, http.StatusOK, "application/json", string(body))
 }
 
 func (s *Server) list(w http.ResponseWriter, r *http.Request) {

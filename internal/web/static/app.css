@@ -505,8 +505,8 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 
 .status-indicator { display: inline-block; width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--good); }
 .status-indicator.degraded { background: var(--warn); }
-.status-indicator.fail, .status-indicator.unknown { background: var(--bad); }
-.status-indicator.muted { background: var(--subtle); }
+.status-indicator.fail { background: var(--bad); }
+.status-indicator.muted, .status-indicator.unknown { background: var(--subtle); }
 
 /* "No sign-in" in the user menu: a warning, written out, never colour alone */
 .auth-badge {
@@ -607,4 +607,87 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
    phone header), so the block is centred under that. */
 @media (max-width: 44.99rem) {
 	:root:has(header.top:not(:has(.tb-groups))) { --header-h: 53px; }
+}
+
+/* Overview and Service (phase 4) */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 14px; margin-bottom: 17px; }
+.tile {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 4px;
+	padding: 15px 17px 12px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--surface);
+	box-shadow: var(--shadow);
+	color: var(--ink);
+}
+.tile-link { text-decoration: none; }
+@media (hover: hover) { .tile-link:hover { border-color: var(--accent); } }
+.tile-label { margin: 0; color: var(--muted); font-size: var(--fs-meta); font-weight: 600; }
+.tile-value { display: flex; align-items: center; gap: 8px; font-size: var(--fs-h1); font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.tile-value.tile-word { font-size: var(--fs-word); }
+.tile-note { margin: 0; color: var(--muted); font-size: var(--fs-small); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.tile-foot { margin-top: auto; padding-top: 6px; }
+.tile-problem .button { align-self: flex-start; margin-top: 6px; }
+.retrieved { margin: 8px 0 0; color: var(--subtle); font-size: var(--fs-small); }
+.tile-foot .retrieved { margin: 0; }
+
+.panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 17px; align-items: start; }
+.panels > .panel { margin-bottom: 0; min-width: 0; }
+
+.chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 8px; margin-top: 14px; }
+.chart-y { display: flex; flex-direction: column; justify-content: space-between; color: var(--subtle); font-size: var(--fs-small); font-variant-numeric: tabular-nums; text-align: right; }
+.chart-plot { height: 9rem; }
+.chart-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.chart-axis { stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.bar { fill: var(--accent); }
+.bar.partial { fill: var(--accent-soft); stroke: var(--accent); stroke-dasharray: 3 2; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.bar.nodata { fill: none; stroke: var(--line-strong); stroke-dasharray: 1 2; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart-x { display: flex; grid-column: 2; height: 1.5rem; margin-top: 4px; color: var(--subtle); font-size: var(--fs-small); }
+.x-slot { position: relative; flex: 1 1 0; min-width: 0; }
+.x-label { position: absolute; top: 0; left: 0; white-space: nowrap; }
+.x-late .x-label { right: 0; left: auto; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 0; padding: 0; color: var(--muted); font-size: var(--fs-small); list-style: none; }
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--accent); border-radius: 2px; background: var(--accent); }
+.swatch.partial { background: var(--accent-soft); border-style: dashed; }
+.swatch.nodata { border-color: var(--line-strong); border-style: dotted; background: none; }
+.chart-note { margin: 8px 0 0; color: var(--muted); font-size: var(--fs-small); }
+
+.chart-table { margin-top: 10px; font-size: var(--fs-meta); }
+.chart-table summary { color: var(--accent); cursor: pointer; }
+.chart-table table { width: 100%; margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.chart-table th, .chart-table td { padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); text-align: left; }
+.chart-table th { color: var(--muted); font-weight: 600; }
+.chart-table .num { text-align: right; }
+
+.top-list { display: grid; gap: 2px; margin: 12px 0 0; padding: 0; list-style: none; }
+.top-row { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(40%); gap: 0 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-body); }
+.top-name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.top-name a { color: var(--ink); }
+@media (hover: hover) { .top-name a:hover { color: var(--accent); } }
+.top-ga, .top-count, .top-value { color: var(--muted); font-size: var(--fs-meta); }
+/* A long text value wraps in at most 40 % of the row, so the name keeps its room. */
+.top-value { font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.top-none { color: var(--subtle); }
+.mono { font-family: var(--font-mono), monospace; }
+
+.checks { display: grid; margin: 12px 0 0; padding: 0; list-style: none; }
+.check { display: grid; grid-template-columns: auto minmax(7rem, 10rem) 5rem minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-body); }
+.check .status-indicator { align-self: center; }
+.check-name { font-family: var(--font-mono), monospace; font-size: var(--fs-meta); }
+.check-state { font-weight: 600; }
+.check-detail { color: var(--muted); overflow-wrap: anywhere; }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 10px 20px; margin: 12px 0 0; }
+.fact dt { color: var(--muted); font-size: var(--fs-small); }
+.fact dd { margin: 2px 0 0; font-size: var(--fs-body); overflow-wrap: anywhere; }
+
+@media (max-width: 44.99rem) {
+	.check { grid-template-columns: auto 5rem minmax(0, 1fr); }
+	.check-name { grid-column: 3; }
+	.check-detail { grid-column: 2 / -1; }
 }

@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/noschvie/semantic-knx-viewer/internal/dashboard"
 )
 
 // PageMeta is what the app shell needs to know about a page.
@@ -28,6 +30,10 @@ type PageMeta struct {
 	Role        string
 	// Crumbs is the trail of a page below the second level; empty on the top level.
 	Crumbs []Crumb
+	// Status is the overall status for the status bar.
+	Status dashboard.Status
+	// PollSeconds is how often visible pages reload their live parts (D5).
+	PollSeconds int
 }
 
 // NavItem is one page of the top bar.

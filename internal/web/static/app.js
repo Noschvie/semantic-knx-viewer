@@ -94,6 +94,92 @@ document.addEventListener("click", (event) => {
 });
 // A boosted navigation from the drawer replaces the page; the modal must not
 // outlive it (the inert page behind it would stay inert in some browsers).
-document.addEventListener("htmx:beforeSwap", () => {
+document.addEventListener("htmx:beforeSwap", (event) => {
+	// Only a page change (boosted navigation replaces the body) closes dialogs;
+	// the live reloads below must not.
+	if (event.detail && event.detail.target !== document.body) return;
 	for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
 });
+
+// Live parts: every [data-refresh-url] element (the overview, the service page,
+// the status bar) reloads itself every data-poll seconds of .app-shell, only
+// while the tab is visible. A [data-pending] child means the gateway data was
+// still loading, so the part asks again soon. [data-refresh-now] (Retry)
+// reloads all parts and asks the viewer to query the gateway again. Open
+// <details> and the focus survive a reload.
+(() => {
+	const lastLoad = new WeakMap();
+	const busy = new WeakSet();
+	const pendingDelay = 1500;
+
+	const pollMs = () => {
+		const seconds = Number.parseInt(document.querySelector(".app-shell")?.dataset.poll ?? "", 10);
+		return (seconds > 0 ? seconds : 30) * 1000;
+	};
+
+	const focusKey = (el) => {
+		const active = document.activeElement;
+		if (!(active instanceof Element) || !el.contains(active)) return null;
+		const details = active.tagName === "SUMMARY" ? active.parentElement : null;
+		if (details?.id) return `#${CSS.escape(details.id)} > summary`;
+		if (active.id) return `#${CSS.escape(active.id)}`;
+		if (active.hasAttribute("data-refresh-now")) {
+			return `[data-refresh-now="${CSS.escape(active.getAttribute("data-refresh-now"))}"]`;
+		}
+		const href = active.getAttribute("href");
+		if (href) return `a[href="${CSS.escape(href)}"]`;
+		return null;
+	};
+
+	const refresh = (el, force) => {
+		if (busy.has(el) || !window.htmx) return;
+		const base = el.dataset.refreshUrl;
+		if (!base) return;
+		busy.add(el);
+		const open = [...el.querySelectorAll("details[id][open]")].map((d) => d.id);
+		const focus = focusKey(el);
+		const url = force ? `${base}${base.includes("?") ? "&" : "?"}force=1` : base;
+		const done = () => {
+			busy.delete(el);
+			lastLoad.set(el, Date.now());
+			for (const id of open) {
+				const details = document.getElementById(id);
+				if (details instanceof HTMLDetailsElement) details.open = true;
+			}
+			if (focus && (!document.activeElement || document.activeElement === document.body)) {
+				el.querySelector(focus)?.focus({ preventScroll: true });
+			}
+		};
+		window.htmx.ajax("GET", url, { target: el, swap: "innerHTML" }).then(done, done);
+	};
+
+	const due = (el, now) => {
+		const last = lastLoad.get(el);
+		if (last === undefined) {
+			lastLoad.set(el, now); // first seen: it was rendered just now
+			return false;
+		}
+		const wait = el.querySelector("[data-pending]") ? pendingDelay : pollMs();
+		return now - last >= wait;
+	};
+
+	setInterval(() => {
+		if (document.hidden) return;
+		const now = Date.now();
+		for (const el of document.querySelectorAll("[data-refresh-url]")) {
+			if (due(el, now)) refresh(el, false);
+		}
+	}, 1000);
+
+	document.addEventListener("visibilitychange", () => {
+		if (document.hidden) return;
+		for (const el of document.querySelectorAll("[data-refresh-url]")) refresh(el, false);
+	});
+
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element) || !target.closest("[data-refresh-now]")) return;
+		event.preventDefault();
+		for (const el of document.querySelectorAll("[data-refresh-url]")) refresh(el, true);
+	});
+})();

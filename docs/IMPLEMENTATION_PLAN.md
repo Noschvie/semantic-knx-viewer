@@ -121,15 +121,15 @@ Issue: [#4](https://github.com/Noschvie/semantic-knx-viewer/issues/4)
 
 Issue: [#5](https://github.com/Noschvie/semantic-knx-viewer/issues/5)
 
-- [ ] Shared statistics cache: one fetch per metric and cache period for all sessions (single-flight), configurable periods (default 60 s and 15 min), timestamp per value (D11, K15)
-- [ ] Tiles: Gateway status, Events · 24 h, Datapoints with state / total, Database (spec 3.2)
-- [ ] Events per hour (24 h): SVG bar chart, current hour marked as partial, "Show as table"
-- [ ] Events per day (31 days): hourly buckets from `stats/events` summed per calendar day in `TZ`, correct across DST changes, "No data" before the oldest event, today marked as partial, "approximate" for non-whole-hour offsets
-- [ ] Top 5 datapoints (24 h) from `stats/top-active`, linked by the `id` field; entries with `id: null` are shown without a link
-- [ ] Service page: checks `api`, `database`, `knx`, `semantic`, `last-event` with status text; derivation of Healthy / Degraded / Down / Unknown (spec 3.3)
-- [ ] Health from `GET /api/v2/health` (spec 4.3); gateway checks shown as delivered, `api` and `last-event` added by the viewer; without the endpoint the overall status is "Unknown", never "Healthy"
-- [ ] Status bar shows the same overall status as the tile
-- [ ] Refresh every 30 s only while the page is visible, refresh when the tab becomes visible again (D5, K9)
+- [x] Shared statistics cache: one fetch per metric and cache period for all sessions (single-flight), configurable periods (default 60 s and 15 min), timestamp per value (D11, K15)
+- [x] Tiles: Gateway status, Events · 24 h, Datapoints with state / total, Database (spec 3.2)
+- [x] Events per hour (24 h): SVG bar chart, current hour marked as partial, "Show as table"
+- [x] Events per day (31 days): hourly buckets from `stats/events` summed per calendar day in `TZ`, correct across DST changes, "No data" before the oldest event, today marked as partial, "approximate" for non-whole-hour offsets
+- [x] Top 5 datapoints (24 h) from `stats/top-active`, linked by the `id` field; entries with `id: null` are shown without a link
+- [x] Service page: checks `api`, `database`, `knx`, `semantic`, `last-event` with status text; derivation of Healthy / Degraded / Down / Unknown (spec 3.3)
+- [x] Health from `GET /api/v2/health` (spec 4.3); gateway checks shown as delivered, `api` and `last-event` added by the viewer; without the endpoint the overall status is "Unknown", never "Healthy"
+- [x] Status bar shows the same overall status as the tile
+- [x] Refresh every 30 s only while the page is visible, refresh when the tab becomes visible again (D5, K9)
 
 **Done when:** K12 to K15 are met.
 

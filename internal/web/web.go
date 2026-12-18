@@ -7,6 +7,7 @@ package web
 //go:generate go run github.com/a-h/templ/cmd/templ@v0.3.1118 generate
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"io/fs"
@@ -18,6 +19,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/noschvie/semantic-knx-viewer/internal/auth"
+	"github.com/noschvie/semantic-knx-viewer/internal/dashboard"
 )
 
 //go:embed static/*
@@ -35,7 +37,21 @@ type Dependencies struct {
 	Logger *slog.Logger
 	// Auth signs users in; nil or not enabled means no sign-in.
 	Auth *auth.Service
+	// Dashboard supplies statistics and health; nil means no gateway is
+	// configured, so every metric is "Not available" and the status Unknown.
+	Dashboard Dashboard
+	// PollInterval is how often visible pages reload their live parts (D5);
+	// 30 seconds if zero.
+	PollInterval time.Duration
 }
+
+const (
+	// pageWait bounds how long a page waits for the first statistics before it
+	// renders "Loading…" and lets the browser ask again.
+	pageWait = 2 * time.Second
+	// fragmentWait bounds the same for a reload by app.js.
+	fragmentWait = 15 * time.Second
+)
 
 type handler struct {
 	Dependencies
@@ -53,6 +69,12 @@ func NewHandler(deps Dependencies) http.Handler {
 	if deps.Location == nil {
 		deps.Location = time.UTC
 	}
+	if deps.PollInterval <= 0 {
+		deps.PollInterval = 30 * time.Second
+	}
+	if deps.Dashboard == nil {
+		deps.Dashboard = dashboard.New(nil, dashboard.Config{Location: deps.Location, Now: deps.Now})
+	}
 	h := &handler{Dependencies: deps, assetVersion: assetVersion(deps.Version, deps.Now())}
 
 	static, err := fs.Sub(staticFiles, "static")
@@ -65,6 +87,9 @@ func NewHandler(deps Dependencies) http.Handler {
 	pages := http.NewServeMux()
 	pages.HandleFunc("GET /datapoints", h.datapoints)
 	pages.HandleFunc("GET /service", h.service)
+	pages.HandleFunc("GET /fragments/overview", h.overviewFragment)
+	pages.HandleFunc("GET /fragments/service", h.serviceFragment)
+	pages.HandleFunc("GET /fragments/status", h.statusFragment)
 	pages.HandleFunc("GET /{$}", h.overview)
 	pages.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Not found", http.StatusNotFound)
@@ -96,6 +121,8 @@ func (h *handler) meta(r *http.Request, title, nav string) PageMeta {
 		AssetVersion: h.assetVersion,
 		TimeZone:     zoneLabel(h.Location, h.Now()),
 		AuthEnabled:  h.authEnabled(),
+		// Rounded up: the browser never polls more often than configured.
+		PollSeconds: int((h.PollInterval + time.Second - 1) / time.Second),
 	}
 	if session := sessionFrom(r); session != nil {
 		meta.Username = session.Username
@@ -109,15 +136,56 @@ func (h *handler) meta(r *http.Request, title, nav string) PageMeta {
 }
 
 func (h *handler) overview(w http.ResponseWriter, r *http.Request) {
-	h.render(w, r, OverviewPage(h.meta(r, "Overview", "overview")))
+	ctx, cancel := context.WithTimeout(r.Context(), pageWait)
+	defer cancel()
+	o := h.Dashboard.Overview(ctx, false)
+	meta := h.meta(r, "Overview", "overview")
+	meta.Status = o.Status
+	h.render(w, r, OverviewPage(meta, newOverviewView(o, h.Location)))
 }
 
 func (h *handler) datapoints(w http.ResponseWriter, r *http.Request) {
-	h.render(w, r, DatapointsPage(h.meta(r, "Datapoints", "datapoints")))
+	ctx, cancel := context.WithTimeout(r.Context(), pageWait)
+	defer cancel()
+	meta := h.meta(r, "Datapoints", "datapoints")
+	meta.Status = h.Dashboard.Status(ctx, false)
+	h.render(w, r, DatapointsPage(meta))
 }
 
 func (h *handler) service(w http.ResponseWriter, r *http.Request) {
-	h.render(w, r, ServicePage(h.meta(r, "Service", "service")))
+	ctx, cancel := context.WithTimeout(r.Context(), pageWait)
+	defer cancel()
+	status := h.Dashboard.Status(ctx, false)
+	meta := h.meta(r, "Service", "service")
+	meta.Status = status
+	h.render(w, r, ServicePage(meta, ServiceView{Status: status, Loc: h.Location}))
+}
+
+// The fragments are the live parts of the pages, reloaded by app.js. They sit
+// behind the same sign-in as the pages. "force=1" is the Retry button: it
+// asks the gateway again as far as the minimum age of the cache allows.
+
+func forced(r *http.Request) bool { return r.URL.Query().Get("force") == "1" }
+
+func (h *handler) overviewFragment(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), fragmentWait)
+	defer cancel()
+	o := h.Dashboard.Overview(ctx, forced(r))
+	h.render(w, r, overviewContent(newOverviewView(o, h.Location)))
+}
+
+func (h *handler) serviceFragment(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), fragmentWait)
+	defer cancel()
+	status := h.Dashboard.Status(ctx, forced(r))
+	h.render(w, r, serviceContent(ServiceView{Status: status, Loc: h.Location}))
+}
+
+func (h *handler) statusFragment(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), fragmentWait)
+	defer cancel()
+	status := h.Dashboard.Status(ctx, forced(r))
+	h.render(w, r, statusSegments(StatusView{Status: status, TimeZone: zoneLabel(h.Location, h.Now())}))
 }
 
 // healthz is the liveness check of the viewer container. The viewer does not

@@ -23,6 +23,8 @@ import (
 
 	"github.com/noschvie/semantic-knx-viewer/internal/auth"
 	"github.com/noschvie/semantic-knx-viewer/internal/config"
+	"github.com/noschvie/semantic-knx-viewer/internal/dashboard"
+	"github.com/noschvie/semantic-knx-viewer/internal/gateway"
 	"github.com/noschvie/semantic-knx-viewer/internal/web"
 )
 
@@ -66,24 +68,36 @@ func serve(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.HTTPAddr, err)
 	}
+	board, err := newDashboard(cfg)
+	if err != nil {
+		listener.Close()
+		return err
+	}
 
 	srv := &http.Server{
 		Handler: web.NewHandler(web.Dependencies{
-			Version:  version,
-			BasePath: cfg.BasePath,
-			Location: cfg.Location,
-			Auth:     auth.New(cfg.OIDC),
+			Version:      version,
+			BasePath:     cfg.BasePath,
+			Location:     cfg.Location,
+			Auth:         auth.New(cfg.OIDC),
+			Dashboard:    board,
+			PollInterval: cfg.PollInterval,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		// A live reload waits up to 15 s for the gateway (web.fragmentWait).
+		WriteTimeout: 30 * time.Second,
 		// Closes idle keep-alive connections, so clients cannot hold sockets open.
 		IdleTimeout: 60 * time.Second,
 	}
 	slog.Info("viewer started", "addr", listener.Addr().String(), "version", version,
-		"base_path", cfg.BasePath, "time_zone", cfg.Location.String(), "sign_in", cfg.OIDC.Enabled())
+		"base_path", cfg.BasePath, "time_zone", cfg.Location.String(), "sign_in", cfg.OIDC.Enabled(),
+		"gateway_configured", cfg.GatewayURL != "")
 	if !cfg.OIDC.Enabled() {
 		slog.Warn("sign-in is disabled (OIDC_ISSUER_URL is not set): everyone who reaches the port can read the KNX data")
+	}
+	if cfg.GatewayURL == "" {
+		slog.Warn("GATEWAY_URL is not set: the pages show no KNX data")
 	}
 
 	errc := make(chan error, 1)
@@ -104,6 +118,33 @@ func serve(ctx context.Context, cfg config.Config) error {
 		return err
 	}
 	return nil
+}
+
+// newDashboard connects the pages to the gateway. Without GATEWAY_URL the
+// source stays a nil interface (not a nil *gateway.Client), so every figure
+// reads "Not available" and the status "Unknown".
+func newDashboard(cfg config.Config) (web.Dashboard, error) {
+	var source dashboard.Source
+	if cfg.GatewayURL != "" {
+		client, err := gateway.New(gateway.Config{
+			BaseURL:      cfg.GatewayURL,
+			ClientID:     cfg.GatewayClientID,
+			ClientSecret: cfg.GatewayClientSecret,
+			Timeout:      cfg.GatewayTimeout,
+			Logger:       slog.Default(),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("gateway client: %w", err)
+		}
+		source = client
+	}
+	return dashboard.New(source, dashboard.Config{
+		TTL:                cfg.MetricsTTL,
+		TTLDaily:           cfg.MetricsTTLDaily,
+		LastEventWarnAfter: cfg.LastEventWarnAfter,
+		Location:           cfg.Location,
+		Logger:             slog.Default(),
+	}), nil
 }
 
 // healthcheck is the Docker health check: the distroless image has no curl,
