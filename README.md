@@ -6,7 +6,7 @@ Read-only web GUI for [semantic-knx-gateway](https://github.com/Noschvie/semanti
 
 The viewer talks to the gateway only through its REST API (KNX IoT 3rd Party API plus vendor extensions). It never accesses the database, the KNX bus or gateway internals directly, and it never writes values to the bus.
 
-> **Status:** Specification phase. There is no code yet; the design is being reviewed in the gateway repository (see [Specification](#specification)).
+> **Status:** Specification and planning done, implementation starting (see [Specification](#specification)).
 
 ## Planned Features
 
@@ -41,14 +41,10 @@ semantic-knx-gateway REST API (/api/v2)
 
 ## Specification
 
-The functional and technical specification lives in the gateway repository, because it also defines the API contract the viewer depends on:
+- [WEB_GUI_SPECIFICATION.md](docs/WEB_GUI_SPECIFICATION.md): functional and technical specification (German, an English translation follows)
+- [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md): phases, decisions and releases
 
-- [WEB_GUI_SPECIFICATION.md](https://github.com/Noschvie/semantic-knx-gateway/blob/docs/web-gui-specification/docs/specifications/web-gui/WEB_GUI_SPECIFICATION.md) (branch `docs/web-gui-specification`)
-
-Gateway changes the viewer depends on:
-
-- [semantic-knx-gateway#83](https://github.com/Noschvie/semantic-knx-gateway/issues/83): complete, pageable datapoint history (A1)
-- [semantic-knx-gateway#98](https://github.com/Noschvie/semantic-knx-gateway/issues/98): reliable health and statistics endpoints (A5)
+The viewer requires semantic-knx-gateway [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18) or later, which provides the complete datapoint history ([#83](https://github.com/Noschvie/semantic-knx-gateway/issues/83)) and the health and statistics endpoints ([#98](https://github.com/Noschvie/semantic-knx-gateway/issues/98)).
 
 ## Related Projects
 
