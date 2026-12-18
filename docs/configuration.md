@@ -2,7 +2,7 @@
 
 The viewer is configured only through environment variables. With `docker compose` they come from a `.env` file next to `docker-compose.yml` (start from [`.env.example`](../.env.example)); the compose file passes them on to the container.
 
-A variable that is unset or empty (or only spaces) has its default. A value that is not valid stops the start with a message that names the variable; the viewer never falls back silently. Durations use the Go syntax (`30s`, `5m`, `8h`, `24h`; `d` is not accepted, write `720h` for 30 days).
+A value used by the current mode that is not valid stops the start with a message that names the variable; unused OIDC settings are ignored until sign-in is enabled. Durations use the Go syntax (`30s`, `5m`, `8h`, `24h`; `d` is not accepted, write `720h` for 30 days).
 
 For setting up Keycloak, the gateway client and a reverse proxy see [deployment.md](deployment.md).
 

@@ -43,7 +43,7 @@ go run ./cmd/semantic-knx-viewer
 With data, use the mock gateway of the browser tests, a small stand-in for semantic-knx-gateway with 130 datapoints and events dated relative to now:
 
 ```powershell
-node e2e/mock-gateway.js     # listens on 127.0.0.1:4188
+Start-Process node -ArgumentList 'e2e/mock-gateway.js'  # listens on 127.0.0.1:4188
 
 $env:GATEWAY_URL = 'http://127.0.0.1:4188'
 $env:GATEWAY_CLIENT_SECRET = 'e2e-gateway-secret'
@@ -51,7 +51,7 @@ $env:TZ = 'Europe/Vienna'
 go run ./cmd/semantic-knx-viewer
 ```
 
-Sign-in can be tried against `node e2e/mock-oidc.js` (port `4184`, realm `test`, users `alice` with the role `knx-viewer` and `bob` without it, password `test-password`). It accepts only the callback of the `auth` viewer, so run the viewer on that port:
+Sign-in can be tried against the mock OIDC provider; start `node e2e/mock-oidc.js` in a separate terminal first (port `4184`, realm `test`, users `alice` with the role `knx-viewer` and `bob` without it, password `test-password`). It accepts only the callback of the `auth` viewer, so run the viewer on that port:
 
 ```powershell
 $env:HTTP_ADDR = '127.0.0.1:4187'
@@ -114,7 +114,7 @@ Keep the Playwright container tag and the `@playwright/test` version in `e2e/pac
 ## Conventions
 
 - **Language:** all UI text, comments, commit messages and documentation are in English. The German specification `WEB_GUI_SPECIFICATION.md` is frozen; change `WEB_GUI_SPECIFICATION_EN.md`.
-- **License header:** every source file starts with `SPDX-FileCopyrightText: 2026 Noschvie` and `SPDX-License-Identifier: AGPL-3.0-or-later` in a comment.
+- **License header:** every project-owned source file contains `SPDX-FileCopyrightText: 2026 Noschvie` and `SPDX-License-Identifier: AGPL-3.0-or-later` in a comment; generated files and third-party assets retain their generator or upstream headers.
 - **Read-only:** the viewer never writes to KNX and the gateway client has `read` scope only. No page, handler or test adds a way to change a value.
 - **No invented data:** an error, a missing value or an incomplete result stays visible as such; `0` is never a fallback. See spec sections 3.2, 3.6 and 3.7.
 - **Secrets:** no secrets, tokens or gateway error details in HTML, in browser storage or in logs. Gateway text is always escaped by templ.
@@ -133,7 +133,7 @@ docker build -t semantic-knx-viewer .
 docker build --build-arg VERSION=dev -t semantic-knx-viewer .
 ```
 
-The Dockerfile cross-compiles on the build platform, so a multi-arch build needs no emulation. The result is a static binary in `distroless/static:nonroot` with a `HEALTHCHECK` that runs `semantic-knx-viewer healthcheck`. `-ldflags "-X main.version=..."` sets the version shown in the status bar and by `semantic-knx-viewer -version`; it also versions the static asset URLs.
+The Dockerfile cross-compiles on the build platform, so a multi-arch build needs no emulation. The result is a static binary in `gcr.io/distroless/static-debian13:nonroot` with a `HEALTHCHECK` that runs `semantic-knx-viewer healthcheck`. `-ldflags "-X main.version=..."` sets the version shown in the status bar and by `semantic-knx-viewer -version`; it also versions the static asset URLs.
 
 ## Branches, pull requests, releases
 
