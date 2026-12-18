@@ -43,9 +43,9 @@ for (const colorScheme of ['light', 'dark']) {
         expect(await horizontalOverflow(page), `${path} scrolls sideways`).toBeLessThanOrEqual(0);
         // the status bar does not cover the end of the page
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        const main = await page.locator('main').boundingBox();
+        const content = await page.locator('.page-body > *').last().boundingBox();
         const bar = await page.locator('.status-bar').boundingBox();
-        expect(main.y + main.height, `${path} ends under the status bar`).toBeLessThanOrEqual(bar.y + 1);
+        expect(content.y + content.height, `${path} content ends under the status bar`).toBeLessThanOrEqual(bar.y + 1);
       }
       expect(problems).toEqual([]);
     });

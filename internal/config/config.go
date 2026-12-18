@@ -62,7 +62,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 
 	if cfg.GatewayURL != "" {
 		parsed, err := url.Parse(cfg.GatewayURL)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
 			return Config{}, fmt.Errorf("GATEWAY_URL must be an http(s) URL, got %q", cfg.GatewayURL)
 		}
 	}

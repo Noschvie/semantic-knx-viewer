@@ -15,7 +15,8 @@ const upstream = { host: '127.0.0.1', port: 4185 };
 const prefix = '/knx/';
 
 const server = http.createServer((req, res) => {
-  if (req.url !== '/knx' && !req.url.startsWith(prefix)) {
+  const requestPath = req.url.split('?', 1)[0];
+  if (requestPath !== '/knx' && !requestPath.startsWith(prefix)) {
     res.writeHead(404, { 'content-type': 'text/plain', 'x-served-by': 'base-path-proxy' });
     return res.end('Not the viewer: outside /knx/');
   }
