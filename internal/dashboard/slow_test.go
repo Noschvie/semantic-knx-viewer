@@ -77,8 +77,15 @@ func TestTheDailyRetrievalOutlastsItsFirstAttempt(t *testing.T) {
 		if svc.daily.deadline != tc.want {
 			t.Errorf("GATEWAY_TIMEOUT %s: 31-day deadline %s, want %s", tc.gatewayTimeout, svc.daily.deadline, tc.want)
 		}
-		if svc.stats.deadline != fetchTimeout {
-			t.Errorf("GATEWAY_TIMEOUT %s: statistics deadline %s, want %s", tc.gatewayTimeout, svc.stats.deadline, fetchTimeout)
+		for name, deadline := range map[string]time.Duration{
+			"health":     svc.health.deadline,
+			"statistics": svc.stats.deadline,
+			"24-hour":    svc.events24.deadline,
+			"top":        svc.top.deadline,
+		} {
+			if deadline != fetchTimeout {
+				t.Errorf("GATEWAY_TIMEOUT %s: %s deadline %s, want %s", tc.gatewayTimeout, name, deadline, fetchTimeout)
+			}
 		}
 	}
 }
