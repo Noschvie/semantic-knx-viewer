@@ -17,7 +17,7 @@ Implemented:
 - **Overview (dashboard)**, modelled on the Phylax Syslog Viewer:
   - Status tiles for gateway health, events in the last 24 hours, datapoints with state / total, and database size
   - Events per hour (last 24 hours) and events per day (last 31 days) as server-rendered SVG charts, each also available as a table
-  - The five most active datapoints of the last 24 hours, linked to their detail page
+  - The five most active datapoints of the last 24 hours, linked to their detail page (the detail page follows with Datapoints)
 - **Service page** with the gateway's individual health checks (API, database, KNX connection, semantic layer, age of the last event)
 - **Sign-in with Keycloak** (OIDC Authorization Code with PKCE, client role check, session timeouts, Keycloak sign-out); the gateway is accessed with a dedicated client that has `read` scope only
 - **Container time zone** (`TZ`) for all times, shown in the status bar
@@ -72,7 +72,7 @@ GATEWAY_CLIENT_SECRET=<secret>
 
 ### Overview and Service
 
-Without `GATEWAY_URL` every figure reads "Not available" and the status is "Unknown". With a gateway, the visible pages reload their live parts every `POLL_INTERVAL` (default `30s`); hidden tabs do not poll. The statistics are cached in the viewer and shared by all sessions: `METRICS_CACHE_TTL` (default `60s`) for the tiles, the hourly chart and the top list, `METRICS_CACHE_TTL_DAILY` (default `15m`) for the 31-day chart. A failed retrieval is repeated after 10 seconds at the earliest (1 minute for the 31-day chart), so a gateway that is down is not asked on every page view. `LAST_EVENT_WARN_AFTER` (default `60m`) sets when the `last-event` check turns to a warning. The day chart shows days before the oldest stored event as "No data" instead of 0, so a gateway that keeps fewer than 31 days of events is visible in the chart.
+Without `GATEWAY_URL` every figure reads "Not available" and the status is "Unknown". With a gateway, the visible pages reload their live parts every `POLL_INTERVAL` (default `30s`); hidden tabs do not poll. The statistics are cached in the viewer and shared by all sessions: `METRICS_CACHE_TTL` (default `60s`) for the tiles, the hourly chart and the top list, `METRICS_CACHE_TTL_DAILY` (default `15m`) for the 31-day chart. The automatic reload repeats a failed retrieval after 10 seconds at the earliest (1 minute for the 31-day chart), so a gateway that is down is not asked on every page view; the Retry button may ask again after 2 seconds. `LAST_EVENT_WARN_AFTER` (default `60m`) sets when the `last-event` check turns to a warning. The day chart shows days before the oldest stored event as "No data" instead of 0, so a gateway that keeps fewer than 31 days of events is visible in the chart.
 
 ## Related Projects
 

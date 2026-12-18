@@ -124,6 +124,8 @@ func deriveStatus(health Metric[*gateway.Health], stats Metric[*gateway.Stats], 
 
 	database := st.Check("database")
 	switch {
+	// Down rests on the health information alone, so it is certain even
+	// while the statistics still load: they can only add a warning.
 	case api.State == StateError || database.State == StateError:
 		st.Level = LevelDown
 	case st.Pending:
