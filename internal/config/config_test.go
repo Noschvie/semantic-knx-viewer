@@ -233,13 +233,42 @@ func TestLoadOIDC(t *testing.T) {
 	}
 }
 
-func TestLoadIgnoresBlankValues(t *testing.T) {
-	cfg, err := Load(lookupFrom(map[string]string{"TZ": "  ", "HTTP_ADDR": "", "BASE_PATH": " / "}))
+func TestLoadTakesEmptyValuesAsUnset(t *testing.T) {
+	// Empty means the default; " / " is a value (the root), only padded.
+	cfg, err := Load(lookupFrom(map[string]string{"TZ": "", "HTTP_ADDR": "", "BASE_PATH": " / "}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.HTTPAddr != ":8091" || cfg.BasePath != "" || cfg.Location.String() != "UTC" {
 		t.Errorf("config = %+v", cfg)
+	}
+}
+
+// A setting of only spaces is an error, never the default: otherwise
+// OIDC_ISSUER_URL=" " would pass the guard of docker-compose.yml and start
+// the viewer without sign-in.
+func TestLoadRejectsSettingsOfOnlySpaces(t *testing.T) {
+	for _, env := range []map[string]string{
+		{"OIDC_ISSUER_URL": "   "},
+		{"OIDC_ISSUER_URL": " \t", "OIDC_CALLBACK_URL": "https://knx.example.com/auth/callback"},
+		{"TZ": "  "},
+		{"GATEWAY_URL": " "},
+	} {
+		_, err := Load(lookupFrom(env))
+		if err == nil {
+			t.Errorf("%q: started", env)
+			continue
+		}
+		for name, value := range env {
+			if strings.TrimSpace(value) == "" && !strings.Contains(err.Error(), name+" contains only spaces") {
+				t.Errorf("%q: error %q does not name %s", env, err, name)
+			}
+		}
+	}
+
+	_, err := Load(lookupFrom(map[string]string{"TZ": " ", "BASE_PATH": "  "}))
+	if err == nil || !strings.Contains(err.Error(), "BASE_PATH, TZ contain only spaces") {
+		t.Errorf("two blank settings: %v, want both named", err)
 	}
 }
 
