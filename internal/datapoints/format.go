@@ -73,12 +73,15 @@ func (d Datapoint) Display() Display {
 		out.Text = "(empty)"
 	}
 
+	// A changed DPT is noted for every value, structured ones included.
 	switch {
-	case d.DPT == "" || structured:
+	case d.DPT == "":
 		return out
 	case d.DPTAtCapture != "" && d.DPTAtCapture != d.DPT:
 		out.Note = "The value was captured as DPT " + d.DPTAtCapture + ", the mapping is DPT " + d.DPT +
 			" now. It is shown as received, not interpreted."
+		return out
+	case structured:
 		return out
 	}
 

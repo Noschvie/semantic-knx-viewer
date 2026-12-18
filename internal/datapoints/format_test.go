@@ -99,3 +99,15 @@ func TestValuesAreCleanedAndBounded(t *testing.T) {
 		t.Errorf("value has %d runes and is not marked as shortened", len([]rune(got.Text)))
 	}
 }
+
+func TestChangedDPTIsNotedForStructuredValues(t *testing.T) {
+	for _, dp := range []Datapoint{
+		{DPT: "232.600", DPTAtCapture: "9.001", HasState: true, Value: json.RawMessage(`[3, 1]`)},
+		{DPT: "232.600", DPTAtCapture: "9.001", HasState: true, ValueType: "object", Value: json.RawMessage(`"{\"r\":1}"`)},
+	} {
+		got := dp.Display()
+		if got.Interpreted || !strings.Contains(got.Note, "captured as DPT 9.001") {
+			t.Errorf("%s: %+v, want the value as received with the note", dp.Value, got)
+		}
+	}
+}
