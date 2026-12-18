@@ -116,6 +116,27 @@ test('an unknown datapoint is a 404 with a way back', async ({ page }) => {
   await expect(page).toHaveURL(/\/datapoints\?q=hall$/);
 });
 
+test('a detail page that opened with a failed read is named once the read succeeds', async ({ page, request }) => {
+  const set = (fail) => request.post(`${gateway}/test/scenario`, { data: { fail } });
+  await set(['/api/v2/datapoints/dp-120']);
+  await page.goto('/datapoints/dp-120');
+  await expect(page.getByRole('heading', { level: 1, name: 'Datapoint' })).toBeVisible();
+
+  await set([]);
+  // The next reload (POLL_INTERVAL 5s) brings the name into heading,
+  // breadcrumb and document title.
+  await expect(page.getByRole('heading', { level: 1, name: 'Kitchen temperature' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Kitchen temperature');
+  await expect(page).toHaveTitle('Kitchen temperature · Semantic KNX Viewer');
+  await expect(page.locator('#dp-heading')).toHaveCount(1);
+});
+
+test('a datapoint opened by group address moves to its resource ID', async ({ page }) => {
+  await page.goto('/datapoints/' + encodeURIComponent('2/0/1') + '?q=kitchen');
+  await expect(page).toHaveURL(/\/datapoints\/dp-120\?q=kitchen$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Kitchen temperature' })).toBeVisible();
+});
+
 test('a failed list says so and Retry reads it again', async ({ page, request }) => {
   const set = (fail) => request.post(`${gateway}/test/scenario`, { data: { fail } });
   await set(['/api/v2/datapoints']);

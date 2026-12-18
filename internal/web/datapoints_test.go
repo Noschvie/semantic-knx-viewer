@@ -184,6 +184,10 @@ func TestDatapointListStates(t *testing.T) {
 			datapoints.Snapshot{Complete: true, Fetched: fixtureNow},
 			[]string{`The gateway has no datapoints.`},
 		},
+		"empty gateway, refresh failed": {
+			datapoints.Snapshot{Complete: true, Fetched: fixtureNow, Err: &gateway.Error{Kind: gateway.KindServer}},
+			[]string{`The list could not be refreshed`, `The gateway had no datapoints.`, `data-refresh-now="datapoints"`},
+		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -213,7 +217,7 @@ func TestDatapointDetail(t *testing.T) {
 		`<h1>Kitchen temperature</h1>`, `Group address 2/0/1`,
 		`21.4`+"\u00a0°C", `Value as sent by the gateway:`, `18 Dec 2026, 07:29:01 UTC`,
 		// The breadcrumb restores the list as the user left it.
-		`<a href="/viewer/datapoints?page=2&amp;q=kitchen">Datapoints</a>`, `<span aria-current="page">Kitchen temperature</span>`,
+		`<a href="/viewer/datapoints?page=2&amp;q=kitchen">Datapoints</a>`, `<span id="crumb-current" aria-current="page">Kitchen temperature</span>`,
 		`Resource ID`, kitchenID, `Datapoint ID`, `GA-3`, `>DPT<`, `9.001`, `Not available`,
 		`Assignment not available`, `Nothing is derived from group addresses or names.`,
 		`data-refresh-url="/viewer/fragments/datapoints/`+kitchenID+`?page=2&amp;q=kitchen"`,
@@ -236,10 +240,8 @@ func TestDatapointDetailWithoutState(t *testing.T) {
 
 func TestDatapointDetailDoesNotInterpretAChangedDPT(t *testing.T) {
 	_, body := get(t, dpHandler(t, gatewaytest.New(t), ""), "/datapoints/"+motionID)
-	assertContains(t, body, `captured as DPT 1.018`, `not interpreted`, `DPT at capture`, `1.018`)
-	if strings.Contains(body, `<p class="dp-big">On</p>`) {
-		t.Error("the value is interpreted")
-	}
+	// The value as captured, 0, not a label of today's DPT 1.001.
+	assertContains(t, body, `<p class="dp-big">0</p>`, `captured as DPT 1.018`, `not interpreted`, `DPT at capture`, `1.018`)
 }
 
 func TestDatapointDetailNotFound(t *testing.T) {
@@ -335,4 +337,52 @@ func resource(id, title, ga, dpt string) gateway.Resource {
 func sourceHandler(t *testing.T, basePath string, resources ...gateway.Resource) http.Handler {
 	t.Helper()
 	return catalogHandler(t, basePath, datapoints.New(rawSource{resources}, datapoints.Config{Now: func() time.Time { return fixtureNow }}))
+}
+
+func TestDatapointDetailNotFoundIsAPageThatDoesNotPoll(t *testing.T) {
+	resp, body := get(t, dpHandler(t, gatewaytest.New(t), ""), "/datapoints/no-such-id")
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %s", resp.Status)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "text/html; charset=utf-8" || resp.Header.Get("Cache-Control") != "no-store" {
+		t.Errorf("headers: Content-Type %q, Cache-Control %q", ct, resp.Header.Get("Cache-Control"))
+	}
+	if strings.Contains(body, `data-refresh-url="/fragments/datapoints/`) {
+		t.Error("the not-found page polls the gateway")
+	}
+}
+
+func TestDatapointDetailRedirectsToTheResourceID(t *testing.T) {
+	// The gateway also finds a datapoint by datapointId or group address.
+	cat := stubCatalog{dp: datapoints.Datapoint{ID: "canonical id", Title: "Hall", HasState: true}}
+	resp, _ := get(t, catalogHandler(t, "/viewer", cat), "/viewer/datapoints/GA-3?q=hall&page=2")
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("status = %s, want 302", resp.Status)
+	}
+	if loc := resp.Header.Get("Location"); loc != "/viewer/datapoints/canonical%20id?page=2&q=hall" {
+		t.Errorf("Location = %q", loc)
+	}
+}
+
+func TestDatapointFragmentRenamesThePageOnceRead(t *testing.T) {
+	_, body := get(t, dpHandler(t, gatewaytest.New(t), ""), "/fragments/datapoints/"+kitchenID)
+	assertContains(t, body,
+		`<div id="dp-heading" hx-swap-oob="true">`, `<h1>Kitchen temperature</h1>`,
+		`<span id="crumb-current" aria-current="page" hx-swap-oob="true">Kitchen temperature</span>`,
+		`<title>Kitchen temperature · Semantic KNX Viewer</title>`,
+	)
+
+	gw := gatewaytest.New(t)
+	gw.Always("GET /api/v2/datapoints/"+kitchenID, gatewaytest.Respond(503))
+	_, failed := get(t, dpHandler(t, gw, ""), "/fragments/datapoints/"+kitchenID)
+	if strings.Contains(failed, "hx-swap-oob") || strings.Contains(failed, "<title>") {
+		t.Error("a failed read replaces the heading")
+	}
+}
+
+func TestDatapointRowWithValueButNoTimestamp(t *testing.T) {
+	dp := resource("a", "Hall", "1/1/1", "1.001")
+	dp.Attributes = []byte(`{"title":"Hall","value":"1"}`)
+	_, body := get(t, sourceHandler(t, "", dp), "/fragments/datapoints")
+	assertContains(t, body, `<td data-label="Last update"><span class="dp-none">Not available</span>`)
 }

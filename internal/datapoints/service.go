@@ -267,12 +267,19 @@ func less(a, b Datapoint) bool {
 
 // fetch reads all pages. Only a nil error means the set is complete; the
 // items read so far come back with any error.
+//
+// The gateway has no snapshot or continuation token for the list, so a scan
+// can only notice the changes that leave a trace: a duplicate, a total that
+// differs between pages, or a count other than the total. A datapoint that
+// is replaced by another one between two pages, with the total unchanged,
+// goes unnoticed until the next scan.
 func (s *Service) fetch(ctx context.Context, r *run) (items []Datapoint, total int, err error) {
 	if s.src == nil {
 		return nil, 0, ErrNotConfigured
 	}
 	seen := map[string]struct{}{}
 	duplicates := 0
+	pages, totalChanged := 0, false
 	err = s.src.EachPage(ctx, gateway.Path("datapoints"), nil, gateway.MaxPageSize, func(col *gateway.Collection) error {
 		for _, res := range col.Data {
 			if _, dup := seen[res.ID]; dup {
@@ -282,12 +289,16 @@ func (s *Service) fetch(ctx context.Context, r *run) (items []Datapoint, total i
 			seen[res.ID] = struct{}{}
 			items = append(items, decode(res))
 		}
+		if pages > 0 && col.Page.Total != total {
+			totalChanged = true
+		}
+		pages++
 		total = col.Page.Total
 		r.loaded.Store(int64(len(items)))
 		r.expected.Store(int64(total))
 		return nil
 	})
-	if err == nil && (duplicates > 0 || len(items) != total) {
+	if err == nil && (duplicates > 0 || totalChanged || len(items) != total) {
 		err = ErrChanged
 	}
 	return items, total, err

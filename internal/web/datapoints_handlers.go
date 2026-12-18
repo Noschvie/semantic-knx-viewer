@@ -6,6 +6,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/url"
 )
 
 func (h *handler) datapoints(w http.ResponseWriter, r *http.Request) {
@@ -28,15 +29,23 @@ func (h *handler) datapoint(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), pageWait)
 	defer cancel()
 	id := r.PathValue("id")
+	state := parseListState(r.URL.Query())
 	dp, fetched, err := h.Datapoints.Get(ctx, id)
-	view := newDatapointView(id, dp, fetched, err, parseListState(r.URL.Query()), h.Location)
+	// The gateway also finds a datapoint by its datapointId or group address;
+	// every datapoint has one page, under its resource ID (K2).
+	if err == nil && dp.ID != "" && dp.ID != id {
+		http.Redirect(w, r, state.withQuery("/datapoints/"+url.PathEscape(dp.ID)), http.StatusFound)
+		return
+	}
+	view := newDatapointView(id, dp, fetched, err, state, h.Location)
 	meta := h.meta(r, view.Heading(), "datapoints")
 	meta.Crumbs = view.Crumbs()
 	meta.Status = h.Dashboard.Status(ctx, false)
+	status := http.StatusOK
 	if view.NotFound() {
-		w.WriteHeader(http.StatusNotFound)
+		status = http.StatusNotFound
 	}
-	h.render(w, r, DatapointPage(meta, view))
+	h.renderStatus(w, r, status, DatapointPage(meta, view))
 }
 
 func (h *handler) datapointFragment(w http.ResponseWriter, r *http.Request) {
@@ -44,5 +53,5 @@ func (h *handler) datapointFragment(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	id := r.PathValue("id")
 	dp, fetched, err := h.Datapoints.Get(ctx, id)
-	h.render(w, r, datapointContent(newDatapointView(id, dp, fetched, err, parseListState(r.URL.Query()), h.Location)))
+	h.render(w, r, datapointFragment(newDatapointView(id, dp, fetched, err, parseListState(r.URL.Query()), h.Location)))
 }

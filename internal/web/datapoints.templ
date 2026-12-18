@@ -16,7 +16,7 @@ templ datapointsContent(v DatapointsView) {
 			</section>
 		case len(v.Snap.Items) == 0 && v.Waiting():
 			@dpProgress(v)
-		case v.Snap.Complete && len(v.Snap.Items) == 0:
+		case v.Snap.Complete && v.Snap.Err == nil && len(v.Snap.Items) == 0:
 			<section class="panel">
 				<p class="empty-hint">The gateway has no datapoints.</p>
 			</section>
@@ -51,6 +51,9 @@ templ datapointsContent(v DatapointsView) {
 						<a class="button secondary" href={ appURL(ctx, "/datapoints") }>Clear the search</a>
 					} else if v.State.Query != "" {
 						<p class="empty-hint">No match among the datapoints read so far.</p>
+					} else if v.Snap.Complete {
+						// An older, complete list that was empty; the note above says it is old.
+						<p class="empty-hint">The gateway had no datapoints.</p>
 					} else {
 						<p class="empty-hint">No datapoints could be read.</p>
 					}
@@ -116,10 +119,12 @@ templ datapointRow(v DatapointsView, dp datapoints.Datapoint) {
 			}
 		</td>
 		<td data-label="Last update">
-			if value.Present && !dp.Timestamp.IsZero() {
-				<time datetime={ isoTime(dp.Timestamp) }>{ dateTimeZone(v.Loc, dp.Timestamp) }</time>
-			} else {
+			if !value.Present {
 				<span class="dp-none">No current value</span>
+			} else if dp.Timestamp.IsZero() {
+				<span class="dp-none">Not available</span>
+			} else {
+				<time datetime={ isoTime(dp.Timestamp) }>{ dateTimeZone(v.Loc, dp.Timestamp) }</time>
 			}
 		</td>
 		<td data-label="Type" class="mono">{ dp.DPT }</td>
@@ -142,6 +147,29 @@ templ pager(v DatapointsView) {
 				<span class="button secondary" aria-disabled="true">Next</span>
 			}
 		</nav>
+	}
+}
+
+// datapointHeading is the title of the detail page. A reload replaces it
+// (datapointFragment), so a page that opened with a failed read shows the
+// name once the datapoint could be read.
+templ datapointHeading(v DatapointView) {
+	<div id="dp-heading">
+		@pageHeading("Datapoint", v.Heading(), v.Subtitle())
+	</div>
+}
+
+// datapointFragment is the reload of the detail page: the live part and,
+// once the datapoint was read, its heading, breadcrumb and document title,
+// swapped out of band.
+templ datapointFragment(v DatapointView) {
+	@datapointContent(v)
+	if v.Err == nil {
+		<div id="dp-heading" hx-swap-oob="true">
+			@pageHeading("Datapoint", v.Heading(), v.Subtitle())
+		</div>
+		<span id="crumb-current" aria-current="page" hx-swap-oob="true">{ v.Heading() }</span>
+		<title>{ v.Heading() } · Semantic KNX Viewer</title>
 	}
 }
 

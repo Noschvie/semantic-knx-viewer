@@ -100,7 +100,7 @@ func TestCrumbsOnlyBelowTheTopLevel(t *testing.T) {
 	assertContains(t, b.String(),
 		`<nav class="crumbs" aria-label="Breadcrumb">`,
 		`<a href="/datapoints">Datapoints</a><span class="crumb-separator" aria-hidden="true">/</span>`,
-		`<span aria-current="page">Living room light</span>`,
+		`<span id="crumb-current" aria-current="page">Living room light</span>`,
 	)
 }
 

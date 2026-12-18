@@ -141,8 +141,8 @@ Issue: [#6](https://github.com/Noschvie/semantic-knx-viewer/issues/6)
 - [x] Case-insensitive substring search over name, group address, DPT and resource ID; paging of 50 after the search; "results may be incomplete" instead of "no matches" after a failed or partial scan (spec 3.4)
 - [x] Search and page in the URL, browser back restores them
 - [x] Table on large screens, card list or horizontal scrolling on phones without losing information
-- [x] Value formatting: DPT table for the agreed common types (`1.x`, `5.001`, `9.001`, `9.004`, `9.007`), unit only when reliably known, original value otherwise, `null` is not `0`
-- [x] Detail page by resource ID: header with value and timestamp, properties, semantic context only where the gateway resolves it reliably (A2; relations are not fetched, so the page says "Assignment not available"), "Not found" with a way back
+- [x] Value formatting: DPT table for the agreed common types (`1.001`, `1.002`, `1.003`, `1.009`, `5.001`, `9.001`, `9.004`, `9.007`; other `1.x` subtypes show 0 and 1 as sent), unit only when reliably known, original value otherwise, `null` is not `0`
+- [x] Detail page by resource ID: header with value and timestamp, properties, semantic context only where the gateway resolves it reliably (A2; relations are not fetched, so the page says "Assignment not available"), "Not found" with a way back; a datapoint opened by its datapointId or group address moves to its resource ID (K2)
 - [x] Breadcrumb `Datapoints / <name>` that restores the list state
 
 **Done when:** K1, K2 and the value cases of K3 for current values are met.

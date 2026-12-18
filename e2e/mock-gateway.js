@@ -70,10 +70,17 @@ const named = {
   120: { title: 'Kitchen temperature', ga: '2/0/1', dpt: '9.001', value: '21.4' },
 };
 
+// The gateway writes the subtype as a number: "9.001" becomes knx:dpa.9.1
+// (resolveDatapointTypes).
+function dpaType(dpt) {
+  const [main, sub = '0'] = dpt.split('.');
+  return `knx:dpa.${Number(main)}.${Number(sub)}`;
+}
+
 const datapointList = Array.from({ length: 130 }, (_, index) => {
   const n = index + 1;
   const dp = named[n] ?? { title: `Datapoint ${n}`, ga: `3/${Math.floor(n / 256)}/${n % 256}`, dpt: '9.001', value: String(n % 40) };
-  const attributes = { title: dp.title, readable: true, writable: n % 2 === 0, valueType: 'string', datapointType: [`knx:dpa.${dp.dpt}`] };
+  const attributes = { title: dp.title, readable: true, writable: n % 2 === 0, valueType: 'string', datapointType: [dpaType(dp.dpt)] };
   if (dp.value !== null) {
     attributes.value = dp.value;
     attributes.timestamp = new Date(Date.parse('2026-12-18T07:12:44Z') + n * 60_000).toISOString();
@@ -85,9 +92,16 @@ const datapointList = Array.from({ length: 130 }, (_, index) => {
 
 const apiType = 'application/vnd.api+json';
 
+// An integer query parameter within bounds; anything else is the default, as
+// on the gateway.
+function intParam(url, name, fallback, lo, hi) {
+  const n = Number.parseInt(url.searchParams.get(name) ?? '', 10);
+  return Number.isNaN(n) ? fallback : Math.min(Math.max(n, lo), hi);
+}
+
 function datapoints(url, res) {
-  const size = Math.min(Math.max(Number(url.searchParams.get('page[size]') ?? 100), 1), 1000);
-  const number = Math.max(Number(url.searchParams.get('page[number]') ?? 0), 0);
+  const size = intParam(url, 'page[size]', 100, 1, 1000);
+  const number = intParam(url, 'page[number]', 0, 0, 1_000_000);
   const data = datapointList.slice(number * size, (number + 1) * size);
   return json(res, 200, { meta: { collection: { number, size, total: datapointList.length } }, data }, apiType);
 }
@@ -154,7 +168,9 @@ async function route(req, res) {
       return json(res, 200, { datapoints: top.slice(0, Number(url.searchParams.get('limit') ?? 20)) });
     default: {
       if (path === '/api/v2/datapoints') return datapoints(url, res);
-      const found = path.startsWith('/api/v2/datapoints/') && datapointList.find((dp) => dp.id === decodeURIComponent(path.slice(19)));
+      // Like the gateway, also by datapointId or group address.
+      const key = path.startsWith('/api/v2/datapoints/') && decodeURIComponent(path.slice(19));
+      const found = key && datapointList.find((dp) => dp.id === key || dp.meta.datapointId === key || dp.meta.ga === key);
       if (found) return json(res, 200, { data: found }, apiType);
       return json(res, 404, { errors: [{ status: '404', title: 'Not Found' }] }, apiType);
     }

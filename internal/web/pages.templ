@@ -31,10 +31,17 @@ templ DatapointsPage(meta PageMeta, v DatapointsView) {
 
 templ DatapointPage(meta PageMeta, v DatapointView) {
 	@Layout(meta) {
-		@pageHeading("Datapoint", v.Heading(), v.Subtitle())
-		<div id="datapoint-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
-			@datapointContent(v)
-		</div>
+		@datapointHeading(v)
+		if v.NotFound() {
+			// Nothing to reload: asking again cannot bring the datapoint back.
+			<div id="datapoint-live">
+				@datapointContent(v)
+			</div>
+		} else {
+			<div id="datapoint-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+				@datapointContent(v)
+			</div>
+		}
 	}
 }
 

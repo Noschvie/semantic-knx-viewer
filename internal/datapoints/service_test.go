@@ -203,16 +203,20 @@ func TestConcurrentReadersShareOneScan(t *testing.T) {
 	gw.Script(listRoute, gatewaytest.Slow(300*time.Millisecond))
 	s, _ := newService(t, gw)
 
+	// All readers start together, while the one scan is still running.
+	start := make(chan struct{})
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			<-start
 			if snap := snapshot(t, s, false); !snap.Complete {
 				t.Errorf("snapshot = %+v", snap)
 			}
 		}()
 	}
+	close(start)
 	wg.Wait()
 	if n := gw.Count(listRoute); n != 1 {
 		t.Errorf("list requests = %d, want 1", n)
@@ -232,6 +236,9 @@ func TestSlowFirstScanIsPendingAndContinues(t *testing.T) {
 	}
 	if later := snapshot(t, s, false); !later.Complete || len(later.Items) != 7 {
 		t.Errorf("after the scan: %+v", later)
+	}
+	if n := gw.Count(listRoute); n != 1 {
+		t.Errorf("list requests = %d, want 1: the first scan must continue, not start over", n)
 	}
 }
 
@@ -263,6 +270,39 @@ func TestChangedSetIsIncomplete(t *testing.T) {
 				t.Errorf("snapshot = %+v", snap)
 			}
 		})
+	}
+}
+
+// pagedSource delivers pages whose announced totals may differ.
+type pagedSource struct {
+	pages  [][]string
+	totals []int
+}
+
+func (p pagedSource) EachPage(_ context.Context, _ string, _ url.Values, _ int, fn func(*gateway.Collection) error) error {
+	for i, ids := range p.pages {
+		col := &gateway.Collection{Page: &gateway.CollectionMeta{Number: i, Size: 2, Total: p.totals[i]}}
+		for _, id := range ids {
+			col.Data = append(col.Data, gateway.Resource{ID: id})
+		}
+		if err := fn(col); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (pagedSource) GetResource(context.Context, string, url.Values) (*gateway.Document, error) {
+	return nil, errors.New("unused")
+}
+
+// One datapoint removed after the first page and another added before the
+// last: the count matches the final total, but the totals differ.
+func TestTotalChangingBetweenPagesIsIncomplete(t *testing.T) {
+	src := pagedSource{pages: [][]string{{"a", "b"}, {"d", "e"}}, totals: []int{5, 4}}
+	snap := snapshot(t, New(src, Config{}), false)
+	if snap.Complete || !errors.Is(snap.Err, ErrChanged) {
+		t.Errorf("snapshot = %+v, want incomplete (ErrChanged)", snap)
 	}
 }
 
