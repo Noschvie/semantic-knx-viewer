@@ -14,9 +14,15 @@ test.beforeEach(async ({ request }) => {
 });
 
 const rows = (page) => page.locator('.dp-table tbody tr');
+// Waits until the result page of this search has loaded: the page before
+// may already meet the next assertion (one row after "kitchen" and after
+// "2/0/1"), and typing into a page that is being replaced loses the text.
 const search = async (page, text) => {
   await page.getByRole('searchbox', { name: 'Search datapoints' }).fill(text);
-  await page.getByRole('button', { name: 'Search' }).click();
+  await Promise.all([
+    page.waitForURL((url) => url.searchParams.get('q') === text),
+    page.getByRole('button', { name: 'Search' }).click(),
+  ]);
 };
 
 test('the list pages through all datapoints and the search finds one beyond the first page', async ({ page }) => {
