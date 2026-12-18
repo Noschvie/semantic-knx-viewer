@@ -31,7 +31,13 @@ if (!match) {
 }
 
 const releaseDate = process.argv[3] ?? new Date().toISOString().slice(0, 10);
-if (!/^\d{4}-\d{2}-\d{2}$/.test(releaseDate)) {
+// The pattern alone accepts dates such as 2026-02-31; a real date survives the
+// round trip through Date unchanged.
+if (
+  !/^\d{4}-\d{2}-\d{2}$/.test(releaseDate)
+  || Number.isNaN(Date.parse(`${releaseDate}T00:00:00Z`))
+  || new Date(`${releaseDate}T00:00:00Z`).toISOString().slice(0, 10) !== releaseDate
+) {
   console.error(`❌ Error: Invalid date "${releaseDate}" (expected: YYYY-MM-DD)`);
   process.exit(1);
 }
@@ -53,6 +59,14 @@ if (!unreleased.test(content)) {
   console.error('Expected format:');
   console.error('Unreleased');
   console.error('----------');
+  process.exit(1);
+}
+
+// A rerun of the release workflow after the changelog commit must not add the
+// release a second time.
+const released = new RegExp(`^${match[1].replace(/\./g, '\\.')} \\(`, 'm');
+if (released.test(content)) {
+  console.error(`❌ Error: CHANGELOG.md already contains a section for ${match[1]}`);
   process.exit(1);
 }
 

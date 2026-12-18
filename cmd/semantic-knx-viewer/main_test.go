@@ -25,6 +25,7 @@ func TestRunVersion(t *testing.T) {
 		{name: "long flag", args: []string{"--version"}, want: "dev\n"},
 		{name: "command", args: []string{"version"}, want: "dev\n"},
 		{name: "unknown argument", args: []string{"bogus"}, wantErr: true},
+		{name: "trailing argument", args: []string{"-version", "typo"}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -33,12 +33,12 @@ func main() {
 
 func run(args []string, stdout io.Writer) error {
 	if len(args) > 0 {
-		switch args[0] {
-		case "-version", "--version", "version":
+		switch {
+		case len(args) == 1 && (args[0] == "-version" || args[0] == "--version" || args[0] == "version"):
 			fmt.Fprintln(stdout, version)
 			return nil
 		default:
-			return fmt.Errorf("unknown argument %q (supported: -version)", args[0])
+			return fmt.Errorf("unknown arguments %q (supported: -version)", args)
 		}
 	}
 
@@ -63,6 +63,8 @@ func serve(ctx context.Context, addr string) error {
 	srv := &http.Server{
 		Handler:           newHandler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		// Closes idle keep-alive connections, so clients cannot hold sockets open.
+		IdleTimeout: 120 * time.Second,
 	}
 	slog.Info("viewer started", "addr", listener.Addr().String(), "version", version)
 

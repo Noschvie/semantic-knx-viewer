@@ -28,7 +28,12 @@ jobs:
       - name: Check generated templates
         run: |
           go generate ./...
-          git diff --exit-code -- . || (echo "Run 'go generate ./...' and commit the result" && exit 1)
+          # Changed tracked files and new untracked files both mean outdated output
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short
+            echo "Run 'go generate ./...' and commit the result"
+            exit 1
+          fi
 
       - name: Check formatting
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
