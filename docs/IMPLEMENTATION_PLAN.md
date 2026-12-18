@@ -1,6 +1,6 @@
 # Implementation Plan
 
-**Status:** Draft  
+**Status:** Draft (decisions in section 6 accepted)  
 **Date:** 2026-12-18  
 **Basis:** [Web GUI specification v0.2](https://github.com/Noschvie/semantic-knx-gateway/blob/docs/web-gui-specification/docs/specifications/web-gui/WEB_GUI_SPECIFICATION.md) (German; referred to below as "spec")
 
@@ -57,7 +57,7 @@ Each phase is delivered as one or more pull requests to `development`. A phase i
 
 ### Phase 0 — Project Setup
 
-- [ ] Create branch `development` and make it the working branch
+- [x] Create branch `development` and make it the working branch
 - [ ] Go module `github.com/noschvie/semantic-knx-viewer`, `cmd/` with version flag (`-ldflags -X main.version`)
 - [ ] SPDX headers (`AGPL-3.0-or-later`, `Noschvie`) in all source files
 - [ ] Workflow `test.yml`: `go vet`, `go test -race`, `templ generate` check, linting
@@ -70,7 +70,7 @@ Each phase is delivered as one or more pull requests to `development`. A phase i
 
 ### Phase 1 — Skeleton and App Shell
 
-- [ ] Configuration loader with validation: `HTTP_ADDR`, `BASE_PATH`, `TZ`, `GATEWAY_URL`, poll interval; unknown `TZ` stops start-up (D6, K14)
+- [ ] Configuration loader with validation: `HTTP_ADDR` (default `:8091`), `BASE_PATH`, `TZ`, `GATEWAY_URL`, poll interval; unknown `TZ` stops start-up (D6, K14)
 - [ ] App shell from `phylax-syslog-viewer`: top bar with Overview / Datapoints / Service, user menu, phone header and drawer, status bar, skip link, light/dark/auto theme, design tokens and breakpoints
 - [ ] Status bar: gateway and database status (placeholders until phase 4), "times in <TZ> (UTC±hh:mm)", version
 - [ ] `/healthz` at `/` and under `BASE_PATH`; `healthcheck` subcommand for Docker
@@ -84,12 +84,13 @@ Each phase is delivered as one or more pull requests to `development`. A phase i
 The gateway data must not be visible without sign-in, so sign-in comes before any real data.
 
 - [ ] Port `internal/auth` from `phylax-syslog-viewer`: Authorization Code with PKCE (`S256`), `state`, `nonce`, issuer/audience/expiry checks, `OIDC_INTERNAL_URL` for container networks
-- [ ] Required client role (`OIDC_REQUIRED_ROLE`, default to be decided, e.g. `knx-viewer`); missing role gives "access denied"
+- [ ] Keycloak realm `Tasmofleet`, confidential client `semantic-knx-viewer`, required client role `knx-viewer` (`OIDC_REQUIRED_ROLE`); missing role gives "access denied"
 - [ ] Server-side sessions: random ID, `Secure`, `HttpOnly`, `SameSite`, new ID after sign-in, absolute and idle timeouts
 - [ ] CSRF protection for state-changing actions, including sign-out; strict redirect targets
 - [ ] Sign-in, access-denied and session-expired pages
 - [ ] Mock OIDC provider for Go tests and Playwright (`authtest`, `mock-oidc.js`)
-- [ ] Decide whether a no-sign-in mode for development is allowed (section 6)
+- [ ] No-sign-in mode for development: only when `OIDC_ISSUER_URL` is empty, with the "No sign-in" badge as in the template (section 6)
+- [ ] Sign-out ends the local session and signs out at Keycloak (RP-initiated logout)
 
 **Done when:** K8 is met: no protected URL is reachable without a valid session and the role, invalid OIDC responses are rejected, and neither tokens nor secrets appear in HTML, browser storage or logs.
 
@@ -172,23 +173,23 @@ The gateway data must not be visible without sign-in, so sign-in comes before an
 
 The viewer checks at start-up and on every refresh which gateway features are available (for example whether `GET /api/v2/health` answers) and switches from the fallback automatically, so it does not need a new release when the gateway is updated.
 
-## 6. Open Decisions
+## 6. Decisions
 
-These come from spec section 7 or arise from this plan; each must be settled before the phase that needs it.
+The proposals below were reviewed and accepted on 2026-12-18. Items that change the spec are carried over to it (see notes).
 
-| Topic | Needed by | Proposal |
+| Topic | Needed by | Decision |
 |---|---|---|
-| HTTP port | Phase 1 | `8091` (Phylax viewer uses `8090`) |
-| Keycloak realm, client ID, required role | Phase 2 | realm `Tasmofleet`, client `semantic-knx-viewer`, role `knx-viewer` |
-| No-sign-in mode for development | Phase 2 | allowed only when `OIDC_ISSUER_URL` is empty, with a visible "No sign-in" badge as in the template; the spec currently rules out anonymous access, so the spec needs an explicit exception |
-| Keycloak-wide sign-out | Phase 2 | local sign-out plus RP-initiated logout at Keycloak, as in the template |
-| Route and format of the health endpoint (#98) | Phase 4 | as in spec A5.1 |
-| Cache periods and `last-event` threshold | Phase 4 | 60 s / 15 min / 60 min, configurable |
-| Retention of events covers 31 days | Phase 4 | check on the production gateway |
-| DPT and unit matrix | Phase 5 | the five types of spec 3.6 as a start |
-| API contract for history (#83) | Phase 6b | spec A1.1 |
-| Supported browsers and performance targets | Phase 7 | current Chromium, Firefox, Safari/WebKit; targets from real installation size and event rate |
-| Reuse of code from `phylax-syslog-viewer` | Phase 1 | copy and adapt now; extract a shared Go module only when a third project needs it |
+| HTTP port | Phase 1 | ✅ `8091` (Phylax viewer uses `8090`) |
+| Keycloak realm, client ID, required role | Phase 2 | ✅ realm `Tasmofleet`, client `semantic-knx-viewer`, client role `knx-viewer` |
+| No-sign-in mode for development | Phase 2 | ✅ allowed only when `OIDC_ISSUER_URL` is empty, with a visible "No sign-in" badge as in the template. Not for production; the spec needs a matching exception to "no anonymous access" (spec 3.7, K8) |
+| Keycloak-wide sign-out | Phase 2 | ✅ local sign-out plus RP-initiated logout at Keycloak, as in the template (spec 5.1, item 3) |
+| Route and format of the health endpoint (#98) | Phase 4 | ✅ as in spec A5.1 (`GET /api/v2/health`) |
+| Cache periods and `last-event` threshold | Phase 4 | ✅ 60 s / 15 min / 60 min, configurable |
+| Retention of events covers 31 days | Phase 4 | ✅ to be checked on the production gateway before phase 4 is accepted |
+| DPT and unit matrix | Phase 5 | ✅ the five types of spec 3.6 as a start (`1.x`, `5.001`, `9.001`, `9.004`, `9.007`) |
+| API contract for history (#83) | Phase 6b | ✅ spec A1.1 |
+| Supported browsers and performance targets | Phase 7 | ✅ current Chromium, Firefox, Safari/WebKit; performance targets from real installation size and event rate |
+| Reuse of code from `phylax-syslog-viewer` | Phase 1 | ✅ copy and adapt now; extract a shared Go module only when a third project needs it |
 
 ## 7. Releases
 
