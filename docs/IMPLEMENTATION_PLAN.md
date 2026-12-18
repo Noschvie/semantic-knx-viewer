@@ -122,7 +122,7 @@ Issue: [#4](https://github.com/Noschvie/semantic-knx-viewer/issues/4)
 Issue: [#5](https://github.com/Noschvie/semantic-knx-viewer/issues/5)
 
 - [x] Shared statistics cache: one fetch per metric and cache period for all sessions (single-flight), configurable periods (default 60 s and 15 min), timestamp per value (D11, K15)
-- [x] Tiles: Gateway status, Events · 24 h, Datapoints with state / total, Database (spec 3.2)
+- [x] Tiles: Gateway status, Datapoints with state / total, Events · 24 h, Database (spec 3.2)
 - [x] Events per hour (24 h): SVG bar chart, current hour marked as partial, "Show as table"
 - [x] Events per day (31 days): hourly buckets from `stats/events` summed per calendar day in `TZ`, correct across DST changes, "No data" before the oldest event, today marked as partial, "approximate" for non-whole-hour offsets
 - [x] Top 5 datapoints (24 h) from `stats/top-active`, linked by the `id` field; entries with `id: null` are shown without a link
