@@ -12,10 +12,10 @@ services:
   semantic-knx-viewer:
     image: ghcr.io/noschvie/semantic-knx-viewer:${IMAGE_TAG:-latest}
     container_name: semantic-knx-viewer
+    # The viewer listens on 8091 inside the container; change VIEWER_PORT to
+    # publish it on another host port.
     ports:
       - "${VIEWER_PORT:-8091}:8091"
-    environment:
-      - HTTP_ADDR=${HTTP_ADDR:-:8091}
     deploy:
       resources:
         limits:
