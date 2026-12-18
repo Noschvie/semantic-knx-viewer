@@ -84,7 +84,7 @@ Each phase is delivered as one or more pull requests to `development`. A phase i
 The gateway data must not be visible without sign-in, so sign-in comes before any real data.
 
 - [ ] Port `internal/auth` from `phylax-syslog-viewer`: Authorization Code with PKCE (`S256`), `state`, `nonce`, issuer/audience/expiry checks, `OIDC_INTERNAL_URL` for container networks
-- [ ] Keycloak realm `Tasmofleet`, confidential client `semantic-knx-viewer`, required client role `knx-viewer` (`OIDC_REQUIRED_ROLE`); missing role gives "access denied"
+- [ ] Realm only through configuration (`OIDC_ISSUER_URL`, e.g. `https://auth.example.com/realms/home`), never hard-coded; confidential client `semantic-knx-viewer` (`OIDC_CLIENT_ID`), required client role `knx-viewer` (`OIDC_REQUIRED_ROLE`), both as overridable defaults; missing role gives "access denied"
 - [ ] Server-side sessions: random ID, `Secure`, `HttpOnly`, `SameSite`, new ID after sign-in, absolute and idle timeouts
 - [ ] CSRF protection for state-changing actions, including sign-out; strict redirect targets
 - [ ] Sign-in, access-denied and session-expired pages
@@ -180,7 +180,7 @@ The proposals below were reviewed and accepted on 2026-12-18. Items that change 
 | Topic | Needed by | Decision |
 |---|---|---|
 | HTTP port | Phase 1 | ✅ `8091` (Phylax viewer uses `8090`) |
-| Keycloak realm, client ID, required role | Phase 2 | ✅ realm `Tasmofleet`, client `semantic-knx-viewer`, client role `knx-viewer` |
+| Keycloak realm, client ID, required role | Phase 2 | ✅ realm is deployment-specific and set only through `OIDC_ISSUER_URL`; code, tests and documentation use the neutral example realm `home` (`https://auth.example.com/realms/home`). Defaults: client `semantic-knx-viewer`, client role `knx-viewer`, both overridable |
 | No-sign-in mode for development | Phase 2 | ✅ allowed only when `OIDC_ISSUER_URL` is empty, with a visible "No sign-in" badge as in the template. Not for production; the spec needs a matching exception to "no anonymous access" (spec 3.7, K8) |
 | Keycloak-wide sign-out | Phase 2 | ✅ local sign-out plus RP-initiated logout at Keycloak, as in the template (spec 5.1, item 3) |
 | Route and format of the health endpoint (#98) | Phase 4 | ✅ as in spec A5.1 (`GET /api/v2/health`) |
