@@ -1,0 +1,11 @@
+{
+  "name": "semantic-knx-viewer-e2e",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1"
+  }
+}

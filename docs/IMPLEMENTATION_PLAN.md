@@ -63,14 +63,14 @@ Each phase has a tracking issue and is delivered as one or more pull requests to
 Issue: [#1](https://github.com/Noschvie/semantic-knx-viewer/issues/1)
 
 - [x] Create branch `development` and make it the working branch
-- [ ] Go module `github.com/noschvie/semantic-knx-viewer`, `cmd/` with version flag (`-ldflags -X main.version`)
-- [ ] SPDX headers (`AGPL-3.0-or-later`, `Noschvie`) in all source files
-- [ ] Workflow `test.yml` adapted from `phylax-syslog-service` (viewer job): `go mod tidy -diff`, check that generated templ files are current, `gofmt`, `go vet ./...`, `go test -race ./...`, build; plus a Playwright job in the Playwright container, uploading the report as an artifact
+- [x] Go module `github.com/noschvie/semantic-knx-viewer`, `cmd/` with version flag (`-ldflags -X main.version`)
+- [x] SPDX headers (`AGPL-3.0-or-later`, `Noschvie`) in all source files
+- [x] Workflow `test.yml` adapted from `phylax-syslog-service` (viewer job): `go mod tidy -diff`, check that generated templ files are current, `gofmt`, `go vet ./...`, `go test -race ./...`, build; plus a Playwright job in the Playwright container, uploading the report as an artifact
 - [ ] Branch protection for `main` and `development`: the test jobs must pass before merging
-- [ ] Workflow `docker-build.yml`: multi-arch build (`linux/amd64`, `linux/arm64`) to `ghcr.io/noschvie/semantic-knx-viewer` for `main`, `development`, `feature/**` and `v*` tags
-- [ ] Workflows `create-release.yml` and `cleanup-ghcr.yml` taken from `phylax-syslog-service`
-- [ ] `CHANGELOG.md`, `.env.example`, `docker-compose.yml`, `.gitignore`, `.dockerignore`
-- [ ] README badges for tests and Docker build
+- [x] Workflow `docker-build.yml`: multi-arch build (`linux/amd64`, `linux/arm64`) to `ghcr.io/noschvie/semantic-knx-viewer` for `main`, `development`, `feature/**` and `v*` tags
+- [x] Workflows `create-release.yml` and `cleanup-ghcr.yml` taken from `phylax-syslog-service`
+- [x] `CHANGELOG.md`, `.env.example`, `docker-compose.yml`, `.gitignore`, `.dockerignore`
+- [x] README badges for tests and Docker build
 
 **Done when:** an empty server builds into images for both architectures in CI (K11).
 
