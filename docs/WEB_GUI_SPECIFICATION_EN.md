@@ -142,8 +142,8 @@ a row of status and metric tiles, below it three panels.
 | Tile | Display | Source |
 |---|---|---|
 | Gateway | Overall status "Healthy", "Degraded", "Down" or "Unknown" according to section 3.3; link to the "Service" page. | Health endpoint according to A5.1 |
-| Events · 24 h | Number of stored events in the last 24 hours. | `GET /api/v2/stats/events?hours=24` → `summary.total_events` |
 | Datapoints | "with state / total", e.g. "412 / 438", analogous to "Hosts 6 / 6" in the syslog viewer; link to the "Datapoints" page. | `GET /api/v2/stats` → `counts.states` / `counts.datapointMappings` |
+| Events · 24 h | Number of stored events in the last 24 hours. | `GET /api/v2/stats/events?hours=24` → `summary.total_events` |
 | Database | Database size as delivered by the gateway; additionally the time of the oldest stored event. | `GET /api/v2/stats` → `database.size`, `eventRange.firstEventISO` |
 
 **Panels:**

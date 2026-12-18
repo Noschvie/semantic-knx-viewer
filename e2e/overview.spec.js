@@ -37,6 +37,7 @@ test('Overview shows tiles, both charts as SVG with a table, and the top five', 
   await expect(tiles.filter({ hasText: 'Datapoints' })).toContainText('437 / 438');
   await expect(tiles.filter({ hasText: 'Database' })).toContainText('128 MB');
   await expect(tiles.filter({ hasText: 'Events · 24 h' })).toContainText(/\d/);
+  await expect(tiles.locator('.tile-label')).toHaveText(['Gateway', 'Datapoints', 'Events · 24 h', 'Database']);
 
   // the status bar says the same as the Gateway tile
   const bar = page.getByRole('contentinfo', { name: 'Status' });
