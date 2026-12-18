@@ -65,4 +65,6 @@ This program is distributed in the hope that it will be useful, but WITHOUT ANY 
 
 SPDX-License-Identifier: `AGPL-3.0-or-later`
 
+Commercial licenses are available on request, as for semantic-knx-gateway. See [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
+
 > KNX is a trademark of the KNX Association. This project is independent and not affiliated with or endorsed by the KNX Association.
