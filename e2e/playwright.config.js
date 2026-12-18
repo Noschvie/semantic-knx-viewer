@@ -20,6 +20,7 @@ const oidcPort = 4184;
 const authPort = 4187;
 const gatewayPort = 4188;
 const livePort = 4189;
+const authIdlePort = 4190;
 
 module.exports = defineConfig({
   testDir: '.',
@@ -49,6 +50,8 @@ module.exports = defineConfig({
     { name: 'auth', testMatch: '**/auth.spec.js', use: { baseURL: `http://127.0.0.1:${authPort}` } },
     // The viewer with a gateway (mock-gateway.js): Overview, Service and Datapoints.
     { name: 'gateway', testMatch: ['**/overview.spec.js', '**/datapoints.spec.js', '**/history.spec.js'], use: { baseURL: `http://127.0.0.1:${livePort}` } },
+    // Sign-in with a short idle timeout in front of the mock gateway (about 100 s).
+    { name: 'auth-idle', testMatch: '**/idle.spec.js', use: { baseURL: `http://127.0.0.1:${authIdlePort}` } },
   ],
   webServer: [
     {
@@ -109,6 +112,25 @@ module.exports = defineConfig({
         METRICS_CACHE_TTL: '5s',
       },
       url: `http://127.0.0.1:${livePort}/healthz`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+    {
+      // Sign-in with the shortest idle timeout and a gateway, for idle.spec.js.
+      command: 'go run ../cmd/semantic-knx-viewer',
+      env: {
+        HTTP_ADDR: `127.0.0.1:${authIdlePort}`,
+        OIDC_ISSUER_URL: `http://127.0.0.1:${oidcPort}/realms/test`,
+        OIDC_CLIENT_SECRET: 'e2e-secret',
+        OIDC_CALLBACK_URL: `http://127.0.0.1:${authIdlePort}/auth/callback`,
+        OIDC_COOKIE_SECURE: 'false',
+        SESSION_IDLE_TIMEOUT: '1m',
+        GATEWAY_URL: `http://127.0.0.1:${gatewayPort}`,
+        GATEWAY_CLIENT_SECRET: 'e2e-gateway-secret',
+        POLL_INTERVAL: '5s',
+        METRICS_CACHE_TTL: '5s',
+      },
+      url: `http://127.0.0.1:${authIdlePort}/healthz`,
       reuseExistingServer: false,
       timeout: 180_000,
     },

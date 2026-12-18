@@ -21,7 +21,7 @@ For setting up Keycloak, the gateway client and a reverse proxy see [deployment.
 | `OIDC_COOKIE_SECURE` | `true` | no | `Secure` attribute of the cookies |
 | `OIDC_INTERNAL_URL` | empty | no | Address of Keycloak inside the container network |
 | `SESSION_MAX_AGE` | `8h` | no | Absolute session lifetime |
-| `SESSION_IDLE_TIMEOUT` | `1h` | no | Session lifetime without activity |
+| `SESSION_IDLE_TIMEOUT` | `1h` | no | Session lifetime without user activity (automatic reloads do not count) |
 | `GATEWAY_URL` | empty | for data | Base URL of semantic-knx-gateway |
 | `GATEWAY_CLIENT_SECRET` | empty | yes with `GATEWAY_URL` | Secret of the gateway OAuth client |
 | `GATEWAY_CLIENT_ID` | `semantic-knx-viewer` | no | ID of the gateway OAuth client |
@@ -66,7 +66,7 @@ The viewer signs users in with Keycloak (OIDC Authorization Code with PKCE) and 
 | `OIDC_REQUIRED_ROLE` | Name of a **client role** of `OIDC_CLIENT_ID`. It is read from `resource_access.<client id>.roles` of the access token. A realm role does not count. |
 | `OIDC_COOKIE_SECURE` | `true` (default) sets the `Secure` attribute on the session cookies. Use `false` only for local tests with a plain `http://` callback, because browsers drop `Secure` cookies on `http://`. |
 | `OIDC_INTERNAL_URL` | Optional address of Keycloak inside the container network, for example `http://keycloak:8080/realms/home`, without credentials, query or fragment. The viewer then fetches the discovery document, keys and tokens from there, while the issuer and the browser redirects stay on the public URL. |
-| `SESSION_MAX_AGE`, `SESSION_IDLE_TIMEOUT` | 1 minute to 30 days (`720h`). `SESSION_IDLE_TIMEOUT` must not exceed `SESSION_MAX_AGE`. The idle timeout renews with every request, including the automatic reloads of a visible page: while `POLL_INTERVAL` is shorter than `SESSION_IDLE_TIMEOUT` (as with the defaults), a tab that stays open and visible keeps the session alive until `SESSION_MAX_AGE`. Hidden tabs and closed browsers run into the idle timeout, and so does a visible tab when `POLL_INTERVAL` is longer. |
+| `SESSION_MAX_AGE`, `SESSION_IDLE_TIMEOUT` | 1 minute to 30 days (`720h`). `SESSION_IDLE_TIMEOUT` must not exceed `SESSION_MAX_AGE`. Only the user's own requests renew the idle timeout (opening a page, a link, the search, a range, Retry). The automatic reloads of a visible page (`POLL_INTERVAL`) and the reload when a tab becomes visible again do not: they carry the header `X-Viewer-Poll: 1` and still need an active session. A tab that stays open and unattended therefore ends the session after `SESSION_IDLE_TIMEOUT`, and its next reload shows the sign-in page; the session ends at `SESSION_MAX_AGE` at the latest, whatever the user does. A reverse proxy must pass the header on (it does by default). |
 
 Sessions are kept in the memory of the viewer. A restart of the container signs everyone out, and the viewer cannot be run as several instances behind a load balancer.
 

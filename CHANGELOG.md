@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Fixed
+- **Automatic reloads kept sessions alive past the idle timeout** (#24): the reloads a visible page sends on its own timer (and when a tab becomes visible) are marked with the header `X-Viewer-Poll: 1` and no longer renew the idle timeout of the session, so an unattended tab ends its session after `SESSION_IDLE_TIMEOUT`; the user's own requests (navigation, search, ranges, Retry) still renew it. A reload that finds the session ended (`HX-Refresh`) now reloads the page it belongs to and shows the sign-in page, instead of loading the fragment URL. Go tests of the session clock and Playwright test with a one-minute idle timeout.
+
 ### Added
 - **Faster Overview** (#29): figures are refreshed in the background from 80 % of their cache period, so pages keep showing the cached value instead of waiting for the gateway; an early refresh that fails keeps the still valid value until its cache period ends. After a start the viewer reads all figures once in the background. The request of the 31-day chart gets at least 30 seconds for its first attempt (`GATEWAY_TIMEOUT` if longer, the token request keeps `GATEWAY_TIMEOUT`), and its retrieval as a whole 45 seconds more, so a slow first count after a gateway start no longer ends as "Not available". The event statistics are requested with `fields=hourly` (semantic-knx-gateway `v2026.12.18.1`), which spares the gateway its most expensive queries; older gateways ignore the parameter.
 - **Documentation** (#21): `docs/configuration.md` (all environment variables with defaults, ranges and rules), `docs/deployment.md` (Docker Compose installation, Keycloak client, gateway client, Nginx Proxy Manager at its own host name or below a path, operation and troubleshooting) and `docs/development.md` (running with the mock gateway and mock OIDC provider, tests, CI, conventions, releases).
