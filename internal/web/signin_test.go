@@ -348,3 +348,21 @@ func TestLoginShowsErrorWhenProviderUnreachable(t *testing.T) {
 	}
 	assertContains(t, body, "Keycloak is not reachable", `href="/auth/login?next=%2Fdatapoints"`)
 }
+
+func TestSignInStartedInTwoTabs(t *testing.T) {
+	viewer, provider := authServer(t, "")
+	client := browser(t)
+	// Two tabs start a sign-in; the first one finishes after the second started.
+	resp, _ := fetch(t, client, http.MethodGet, viewer.URL+"/auth/login", nil, nil)
+	first := resp.Header.Get("Location")
+	resp, _ = fetch(t, client, http.MethodGet, viewer.URL+"/auth/login", nil, nil)
+	second := resp.Header.Get("Location")
+
+	user := authtest.User{Username: "alice", Roles: []string{"knx-viewer"}}
+	if resp, _ := fetch(t, client, http.MethodGet, provider.Authorize(t, first, user), nil, nil); resp.StatusCode != http.StatusSeeOther {
+		t.Errorf("first tab: status %d", resp.StatusCode)
+	}
+	if resp, _ := fetch(t, client, http.MethodGet, provider.Authorize(t, second, user), nil, nil); resp.StatusCode != http.StatusSeeOther {
+		t.Errorf("second tab: status %d", resp.StatusCode)
+	}
+}

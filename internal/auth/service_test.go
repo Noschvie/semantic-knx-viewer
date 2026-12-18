@@ -340,11 +340,40 @@ func TestCookiePathsAndPostLogoutURL(t *testing.T) {
 		if got := tc.s.StateCookie("state").Path; got != tc.state {
 			t.Errorf("%s: state cookie path %q, want %q", tc.name, got, tc.state)
 		}
-		if got := tc.s.ClearStateCookie().Path; got != tc.state {
+		if got := tc.s.ClearStateCookie("state").Path; got != tc.state {
 			t.Errorf("%s: cleared state cookie path %q, want %q", tc.name, got, tc.state)
 		}
 		if got := tc.s.PostLogoutURL(); got != tc.post {
 			t.Errorf("%s: post-logout URL %q, want %q", tc.name, got, tc.post)
 		}
+	}
+}
+
+func TestExpiredSessionsAreSweptOnAccess(t *testing.T) {
+	p := authtest.New(t)
+	s := newService(p)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	idleID, _, _, err := signIn(t, s, p, viewerUser, "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	activeID, active, _, err := signIn(t, s, p, viewerUser, "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := requestWithSession(s, activeID, active)
+	// The active session is used regularly, the other one not at all.
+	for elapsed := time.Duration(0); elapsed <= testIdleTimeout+2*pruneInterval; elapsed += pruneInterval / 2 {
+		now = now.Add(pruneInterval / 2)
+		if s.Session(req) == nil {
+			t.Fatal("active session ended")
+		}
+	}
+	s.mu.Lock()
+	_, kept := s.sessions[idleID]
+	s.mu.Unlock()
+	if kept {
+		t.Error("expired session still in memory without another sign-in")
 	}
 }

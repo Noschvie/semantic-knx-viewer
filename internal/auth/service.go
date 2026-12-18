@@ -33,13 +33,18 @@ import (
 
 const (
 	sessionCookieName = "knx_viewer_session"
-	stateCookieName   = "knx_viewer_auth_state"
+	// stateCookiePrefix plus the start of the state names the cookie of one
+	// sign-in flow, so sign-ins started in several tabs do not overwrite each
+	// other's cookie.
+	stateCookiePrefix = "knx_viewer_auth_state_"
+	stateCookieKeyLen = 16
 	authFlowDuration  = 5 * time.Minute
 	// maxPendingFlows bounds the memory used by abandoned sign-in attempts.
 	maxPendingFlows = 1000
 	// Used when the config carries no session times, e.g. in tests.
 	defaultSessionMaxAge     = 8 * time.Hour
 	defaultSessionIdleTimout = time.Hour
+	pruneInterval            = time.Minute
 )
 
 // Session is a signed-in user.
@@ -71,9 +76,10 @@ type Service struct {
 	maxAge      time.Duration
 	idleTimeout time.Duration
 
-	mu       sync.Mutex
-	sessions map[string]*Session
-	flows    map[string]authFlow
+	mu        sync.Mutex
+	sessions  map[string]*Session
+	flows     map[string]authFlow
+	lastPrune time.Time
 
 	providerMu     sync.Mutex
 	provider       *oidc.Provider
@@ -266,6 +272,11 @@ func (s *Service) Session(r *http.Request) *Session {
 	now := s.now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Expired sessions are also swept here, at most once a minute, not only
+	// on the next sign-in, so their ID tokens do not stay in memory.
+	if now.Sub(s.lastPrune) >= pruneInterval {
+		s.pruneLocked(now)
+	}
 	session, ok := s.sessions[id]
 	if !ok {
 		return nil
@@ -390,7 +401,7 @@ func (s *Service) ClearCookie() *http.Cookie {
 // StateCookie binds a sign-in flow to the browser that started it.
 func (s *Service) StateCookie(state string) *http.Cookie {
 	return &http.Cookie{
-		Name:     stateCookieName,
+		Name:     stateCookieName(state),
 		Value:    state,
 		Path:     s.stateCookiePath(),
 		HttpOnly: true,
@@ -400,15 +411,25 @@ func (s *Service) StateCookie(state string) *http.Cookie {
 	}
 }
 
-// ClearStateCookie removes the state cookie.
-func (s *Service) ClearStateCookie() *http.Cookie {
-	return &http.Cookie{Name: stateCookieName, Path: s.stateCookiePath(), HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: -1}
+// ClearStateCookie removes the state cookie of the flow state.
+func (s *Service) ClearStateCookie(state string) *http.Cookie {
+	return &http.Cookie{Name: stateCookieName(state), Path: s.stateCookiePath(), HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: -1}
 }
 
-// StateCookieMatches checks the state of the callback against the cookie.
+// StateCookieMatches checks the state of the callback against the cookie of
+// its flow.
 func (s *Service) StateCookieMatches(r *http.Request, state string) bool {
-	cookie, err := r.Cookie(stateCookieName)
-	return err == nil && state != "" && subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(state)) == 1
+	if len(state) < stateCookieKeyLen {
+		return false
+	}
+	cookie, err := r.Cookie(stateCookieName(state))
+	return err == nil && subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(state)) == 1
+}
+
+// stateCookieName is the cookie name of a flow. The state is base64url, so
+// its start is a valid cookie name character sequence.
+func stateCookieName(state string) string {
+	return stateCookiePrefix + state[:min(len(state), stateCookieKeyLen)]
 }
 
 // SafeNext keeps only local paths ("/datapoints?q=x"), so the sign-in
@@ -482,6 +503,7 @@ func (s *Service) expiredLocked(session *Session, now time.Time) bool {
 }
 
 func (s *Service) pruneLocked(now time.Time) {
+	s.lastPrune = now
 	for state, flow := range s.flows {
 		if !now.Before(flow.expiresAt) {
 			delete(s.flows, state)

@@ -98,7 +98,7 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 		failed(http.StatusBadRequest, "The sign-in has expired or was started in another browser. Please sign in again.")
 		return
 	}
-	http.SetCookie(w, h.Auth.ClearStateCookie())
+	http.SetCookie(w, h.Auth.ClearStateCookie(state))
 	if query.Get("error") != "" {
 		failed(http.StatusUnauthorized, "Keycloak did not sign you in ("+query.Get("error")+").")
 		return
