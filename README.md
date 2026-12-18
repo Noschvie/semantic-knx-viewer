@@ -1,0 +1,68 @@
+# Semantic KNX Viewer
+
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
+
+Read-only web GUI for [semantic-knx-gateway](https://github.com/Noschvie/semantic-knx-gateway). It shows the gateway's health, event statistics and datapoints in a browser: a dashboard for the state of the installation, a datapoint browser with current values, and the history of each datapoint.
+
+The viewer talks to the gateway only through its REST API (KNX IoT 3rd Party API plus vendor extensions). It never accesses the database, the KNX bus or gateway internals directly, and it never writes values to the bus.
+
+> **Status:** Specification phase. There is no code yet; the design is being reviewed in the gateway repository (see [Specification](#specification)).
+
+## Planned Features
+
+- **Overview (dashboard)**, modelled on the Phylax Syslog Viewer:
+  - Status tiles for gateway health, events in the last 24 hours, datapoints with state / total, and database size
+  - Events per hour (last 24 hours) and events per day (last 31 days) as server-rendered SVG charts, each also available as a table
+  - The five most active datapoints of the last 24 hours, linked to their detail page
+- **Service page** with the gateway's individual health checks (API, database, KNX connection, semantic layer, age of the last event)
+- **Datapoints**: list with full-text search across name, group address, DPT and ID, and a detail page with properties, semantic context and history
+- **History** for selectable time ranges up to one calendar month, as a chart suited to the datapoint type and as an accessible table
+- **Sign-in with Keycloak** (OIDC Authorization Code with PKCE); the gateway is accessed with a dedicated client that has `read` scope only
+- **Container time zone** (`TZ`) for all times, shown in the status bar
+- Light and dark theme, usable on desktop, tablet and phone, WCAG 2.2 AA as the target
+
+## Architecture
+
+```text
+Browser ── HTTPS ──► Keycloak (OIDC sign-in)
+   │
+   │ HTTPS
+   ▼
+semantic-knx-viewer (Go: session, authorization, API client, cache)
+   │ HTTPS, own gateway token (client_credentials, read)
+   ▼
+semantic-knx-gateway REST API (/api/v2)
+```
+
+- Go web server as Backend for Frontend; HTML rendered on the server, small amounts of browser JavaScript for interaction
+- Look and feel follow the Phylax Syslog Viewer and TasmoFleet
+- Statistics are cached in the viewer and shared by all sessions, so the gateway is queried at most once per cache period
+- Distributed as a Docker image for `linux/amd64` and `linux/arm64`
+
+## Specification
+
+The functional and technical specification lives in the gateway repository, because it also defines the API contract the viewer depends on:
+
+- [WEB_GUI_SPECIFICATION.md](https://github.com/Noschvie/semantic-knx-gateway/blob/docs/web-gui-specification/docs/specifications/web-gui/WEB_GUI_SPECIFICATION.md) (branch `docs/web-gui-specification`)
+
+Gateway changes the viewer depends on:
+
+- [semantic-knx-gateway#83](https://github.com/Noschvie/semantic-knx-gateway/issues/83): complete, pageable datapoint history (A1)
+- [semantic-knx-gateway#98](https://github.com/Noschvie/semantic-knx-gateway/issues/98): reliable health and statistics endpoints (A5)
+
+## Related Projects
+
+- [semantic-knx-gateway](https://github.com/Noschvie/semantic-knx-gateway): KNX backend implementing the KNX IoT 3rd Party API with a semantic layer
+- [phylax-syslog-service](https://github.com/Noschvie/phylax-syslog-service): syslog service whose viewer is the design template for this project
+
+## License
+
+Copyright (C) 2026 Noschvie
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [GNU Affero General Public License](LICENSE) for more details.
+
+SPDX-License-Identifier: `AGPL-3.0-or-later`
+
+> KNX is a trademark of the KNX Association. This project is independent and not affiliated with or endorsed by the KNX Association.
