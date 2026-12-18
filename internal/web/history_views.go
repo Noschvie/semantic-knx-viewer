@@ -262,7 +262,7 @@ func newHistoryChart(p history.Plot, dpt string, snap history.Snapshot, loc *tim
 	}
 	c.Summary = fmt.Sprintf("Chart of %s over the last 24 hours, %s.", plural(len(p.Points), "event"), what)
 	if p.Uncertain > 0 {
-		c.Uncertain = fmt.Sprintf("The chart reads %s with the current DPT %s although their DPT at capture is not known, so this reading is uncertain. The table shows them as sent.",
+		c.Uncertain = fmt.Sprintf("The chart reads %s with the current DPT %s although their DPT at capture is not known, so this reading is uncertain.",
 			plural(p.Uncertain, "event"), dpt)
 		c.Summary += " The reading of some events is uncertain."
 	}

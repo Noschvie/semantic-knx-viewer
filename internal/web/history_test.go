@@ -324,8 +324,9 @@ func TestHistoryChartMarksAReadingWithoutCaptureDPTAsUncertain(t *testing.T) {
 	_, body := get(t, dpHandler(t, gw, ""), "/datapoints/"+motionID)
 	assertContains(t, body,
 		`class="chart-svg"`,
-		`The chart reads 1 event with the current DPT 1.001 although their DPT at capture is not known, so this reading is uncertain.`,
-		`the table shows their values as sent.`,
+		`The chart reads 1 event with the current DPT 1.001 although their DPT at capture is not known, so this reading is uncertain.</p>`,
+		// The note on imported events says how the table shows them.
+		`1 event was imported from knx-lens. Their DPT at capture is not known, so the table shows their values as sent.`,
 	)
 }
 

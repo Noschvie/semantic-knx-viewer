@@ -30,11 +30,6 @@ func (h *handler) datapointsFragment(w http.ResponseWriter, r *http.Request) {
 func (h *handler) datapoint(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), pageWait)
 	defer cancel()
-	// The status bar does not wait for the history: both share the page's
-	// time budget, so they are read side by side.
-	statusc := make(chan dashboard.Status, 1)
-	go func() { statusc <- h.Dashboard.Status(ctx, false) }()
-
 	id := r.PathValue("id")
 	state := parseListState(r.URL.Query())
 	dp, fetched, err := h.Datapoints.Get(ctx, id)
@@ -45,6 +40,10 @@ func (h *handler) datapoint(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, state.withEvents("/datapoints/"+url.PathEscape(dp.ID), state.Events), http.StatusFound)
 		return
 	}
+	// The status bar does not wait for the history: both share the page's
+	// time budget, so they are read side by side.
+	statusc := make(chan dashboard.Status, 1)
+	go func() { statusc <- h.Dashboard.Status(ctx, false) }()
 	view := newDatapointView(id, dp, fetched, err, state, h.Location)
 	if err == nil {
 		view = view.WithHistory(h.History.Recent(ctx, dp.ID, forced(r)))
