@@ -61,27 +61,33 @@ func TestSummarize(t *testing.T) {
 		ev(2*time.Minute, `"3"`, "1.001"),
 		{Time: t0, Value: json.RawMessage(`null`), Imported: true},
 	}
-	got := Summarize(events, "9.001")
+	got := Analyze(NewSeries(events), "9.001", t0, t0.Add(24*time.Hour)).Summary
 	want := Summary{Total: 4, Imported: 1, Unknown: 1, Changed: 1, Null: 1}
 	if got != want {
 		t.Errorf("summary = %+v, want %+v", got, want)
 	}
 }
 
+// plotOf draws events over the 24 hours from t0.
+func plotOf(events []Event, dpt string) (Plot, NoChart) {
+	a := Analyze(NewSeries(events), dpt, t0, t0.Add(24*time.Hour))
+	return a.Plot, a.NoChart
+}
+
 func TestPlot(t *testing.T) {
 	temp := []Event{ev(0, `"20"`, "9.001"), ev(time.Hour, `21.5`, "9.001"), ev(2*time.Hour, `"19"`, "")}
-	p, why := NewPlot(temp, "9.001")
+	p, why := plotOf(temp, "9.001")
 	if why != ChartOK || p.Kind != datapoints.KindNumeric || len(p.Points) != 3 || p.Min != 19 || p.Max != 21.5 || p.Unit != "°C" {
 		t.Errorf("numeric: %+v, %q", p, why)
 	}
 
 	sw := []Event{ev(0, `true`, "1.001"), ev(time.Hour, `"0"`, "1.001"), ev(2*time.Hour, `1`, "")}
-	p, why = NewPlot(sw, "1.001")
+	p, why = plotOf(sw, "1.001")
 	if why != ChartOK || p.Kind != datapoints.KindBinary || p.On != "On" || p.Off != "Off" ||
 		p.Points[0].Value != 1 || p.Points[1].Value != 0 || p.Points[2].Value != 1 {
 		t.Errorf("binary: %+v, %q", p, why)
 	}
-	if p, _ = NewPlot([]Event{ev(0, `1`, "1.018")}, "1.018"); p.On != "1" || p.Off != "0" {
+	if p, _ = plotOf([]Event{ev(0, `1`, "1.018")}, "1.018"); p.On != "1" || p.Off != "0" {
 		t.Errorf("an unknown switching subtype keeps the digits: %q / %q", p.Off, p.On)
 	}
 }
@@ -105,20 +111,60 @@ func TestNoPlot(t *testing.T) {
 		{"object", []Event{ev(0, `{"a":1}`, "9.001")}, "9.001", NoChartInvalid},
 	}
 	for _, tt := range tests {
-		if _, why := NewPlot(tt.events, tt.dpt); why != tt.want {
+		if _, why := plotOf(tt.events, tt.dpt); why != tt.want {
 			t.Errorf("%s: reason %q, want %q", tt.name, why, tt.want)
 		}
 	}
+}
 
+// A longer history is reduced to slices of the range, each with the lowest,
+// the highest and the last value; up to the limit every event is a point.
+func TestAChartOfManyEventsIsReduced(t *testing.T) {
 	many := make([]Event, MaxChartEvents+1)
 	for i := range many {
 		many[i] = ev(time.Duration(i)*time.Second, `"20"`, "9.001")
 	}
-	if _, why := NewPlot(many, "9.001"); why != NoChartTooMany {
-		t.Errorf("too many events: %q", why)
+	many[100].Value = json.RawMessage(`"25"`)
+	many[len(many)-1].Value = json.RawMessage(`"18"`)
+
+	p, why := plotOf(many, "9.001")
+	if why != ChartOK || !p.Reduced || p.Points != nil || p.Count != len(many) || p.Min != 18 || p.Max != 25 {
+		t.Fatalf("reduced: why %q, reduced %v, points %d, count %d, %v–%v", why, p.Reduced, len(p.Points), p.Count, p.Min, p.Max)
 	}
-	if _, why := NewPlot(many[:MaxChartEvents], "9.001"); why != ChartOK {
-		t.Errorf("at the limit: %q", why)
+	// The events span 2,001 s of 24 h: they all fall into the first slice
+	// (172.8 s each) and the following ones.
+	total := 0
+	for _, s := range p.Slices {
+		total += s.Count
+		if s.Min > s.Last || s.Last > s.Max {
+			t.Errorf("slice %d: last %v outside %v–%v", s.Index, s.Last, s.Min, s.Max)
+		}
+	}
+	if total != len(many) {
+		t.Errorf("slices hold %d events, want %d", total, len(many))
+	}
+	first := p.Slices[0]
+	if first.Index != 0 || first.Max != 25 || first.Min != 20 {
+		t.Errorf("first slice = %+v, want the 25 among the 20s", first)
+	}
+	if last := p.Slices[len(p.Slices)-1]; last.Last != 18 {
+		t.Errorf("last slice = %+v, want the final value 18", last)
+	}
+
+	if p, why := plotOf(many[:MaxChartEvents], "9.001"); why != ChartOK || p.Reduced || len(p.Points) != MaxChartEvents {
+		t.Errorf("at the limit: why %q, reduced %v, points %d", why, p.Reduced, len(p.Points))
+	}
+}
+
+func TestEventsOutsideTheRangeFallIntoTheOuterSlices(t *testing.T) {
+	events := make([]Event, MaxChartEvents+2)
+	for i := range events {
+		events[i] = ev(24*time.Hour+time.Duration(i)*time.Second, `"20"`, "9.001")
+	}
+	events[0].Time = t0.Add(-time.Hour)
+	p, _ := plotOf(events, "9.001")
+	if p.Slices[0].Index != 0 || p.Slices[len(p.Slices)-1].Index != ChartSlices-1 {
+		t.Errorf("slices from %d to %d", p.Slices[0].Index, p.Slices[len(p.Slices)-1].Index)
 	}
 }
 
@@ -150,11 +196,11 @@ func TestPlotCountsUncertainPoints(t *testing.T) {
 		{ID: "imported", Time: t0.Add(time.Minute), Value: json.RawMessage(`"0"`), Imported: true},
 		{ID: "unknown", Time: t0.Add(2 * time.Minute), Value: json.RawMessage(`"1"`)},
 	}
-	p, why := NewPlot(events, "1.001")
+	p, why := plotOf(events, "1.001")
 	if why != ChartOK || len(p.Points) != 3 || p.Uncertain != 2 {
 		t.Errorf("plot = %+v, %q; want 3 points, 2 uncertain", p, why)
 	}
-	if certain, _ := NewPlot(events[:1], "1.001"); certain.Uncertain != 0 {
+	if certain, _ := plotOf(events[:1], "1.001"); certain.Uncertain != 0 {
 		t.Errorf("certain plot has %d uncertain points", certain.Uncertain)
 	}
 }

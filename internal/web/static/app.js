@@ -150,7 +150,9 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 				el.querySelector(focus)?.focus({ preventScroll: true });
 			}
 		};
-		window.htmx.ajax("GET", url, { target: el, swap: "innerHTML" }).then(done, done);
+		// Each part is its own source: otherwise htmx queues the requests on
+		// <body> and drops all but the last when several parts reload at once.
+		window.htmx.ajax("GET", url, { source: el, target: el, swap: "innerHTML" }).then(done, done);
 	};
 
 	const due = (el, now) => {

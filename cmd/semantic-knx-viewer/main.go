@@ -160,7 +160,7 @@ func newServices(cfg config.Config) (web.Dashboard, web.Catalog, web.History, er
 		Logger:             slog.Default(),
 	})
 	list := datapoints.New(listSource, datapoints.Config{TTL: cfg.MetricsTTL, Logger: slog.Default()})
-	events := history.New(eventSource, history.Config{TTL: cfg.MetricsTTL, Logger: slog.Default()})
+	events := history.New(eventSource, history.Config{TTL: cfg.MetricsTTL, Location: cfg.Location, Logger: slog.Default()})
 	return board, list, events, nil
 }
 

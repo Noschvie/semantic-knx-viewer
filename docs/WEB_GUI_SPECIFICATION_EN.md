@@ -675,8 +675,19 @@ based on real operating data.
    deviations are still to be reviewed.
 2. **History / A1:** Time ranges up to one calendar month are accepted.
    The API contract is implemented as the vendor extension `history-events`
-   ([#83](https://github.com/Noschvie/semantic-knx-gateway/issues/83), section 4.2). Still open is the exact calculation of the
-   month boundary at month ends and daylight saving time changes.
+   ([#83](https://github.com/Noschvie/semantic-knx-gateway/issues/83), section 4.2). The exact calculation of the
+   month boundary at month ends and daylight saving time changes:
+   Decided in phase 6b: "7 days" and "1 month" count calendar days and
+   months in the container time zone back from the end (the end 31 Mar
+   gives 28 Feb as the earliest start, 29 Feb in leap years, clamped to the
+   last day of a shorter month; a custom range may start at that moment at
+   the earliest); "24 hours" is an absolute 24 hours. A non-existent or
+   ambiguous local time is rejected, and so is a year before 1970 or after
+   2200. The viewer reads at most 1,000,000 events per range and runs at
+   most 2 reads at a time (further ones wait); the cache keeps at most 8
+   histories and drops the least recently used finished ones while more
+   than 2,000,000 events are held, the reads in progress included. The chart draws up to 500 time slices above 2,000 events, the
+   table stays complete.
    The number of events does not result from the time range alone.
 3. **Semantics / A2:** Only the assignments made possible by the existing backend
    are taken into account.

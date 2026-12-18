@@ -136,7 +136,7 @@ func TestHistoryPagesTheTable(t *testing.T) {
 
 	_, body = get(t, h, "/viewer/datapoints/"+kitchenID+"?hp=99")
 	assertContains(t, body, `Showing 201–250 of 250 events`, `Page 3 of 3`,
-		`data-refresh-url="/viewer/fragments/datapoints/`+kitchenID+`?hp=3"`)
+		`data-refresh-url="/viewer/fragments/datapoints/`+kitchenID+`/history?hp=3"`)
 	if strings.Count(body, `scope="row"`) != 50 {
 		t.Errorf("rows on the last page = %d, want 50", strings.Count(body, `scope="row"`))
 	}
@@ -185,10 +185,15 @@ func TestHistoryEscapesGatewayText(t *testing.T) {
 // stubHistory serves a fixed snapshot.
 type stubHistory struct{ snap history.Snapshot }
 
-func (s stubHistory) Recent(context.Context, string, bool) history.Snapshot { return s.snap }
+func (s stubHistory) Read(context.Context, history.Query, bool) history.Snapshot { return s.snap }
+
+const day = 24 * time.Hour
 
 func stubbedHistory(t *testing.T, snap history.Snapshot) string {
 	t.Helper()
+	if snap.Events != nil {
+		snap.Analysis = history.Analyze(snap.Events, "9.001", snap.Start, snap.End)
+	}
 	dp := datapoints.Datapoint{ID: "x", Title: "Kitchen temperature", GA: "2/0/1", DPT: "9.001", HasState: true, Value: json.RawMessage(`21.4`)}
 	h := NewHandler(Dependencies{
 		Version: "test", Location: time.UTC, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -206,8 +211,8 @@ func event(at time.Time, value string) history.Event {
 }
 
 func TestHistoryStates(t *testing.T) {
-	start := fixtureNow.Add(-history.Window)
-	two := []history.Event{event(start.Add(time.Hour), `20`), event(start.Add(2*time.Hour), `21`)}
+	start := fixtureNow.Add(-day)
+	two := history.NewSeries([]history.Event{event(start.Add(time.Hour), `20`), event(start.Add(2*time.Hour), `21`)})
 	base := history.Snapshot{Events: two, Start: start, End: fixtureNow, Fetched: fixtureNow}
 	broken := &gateway.Error{Kind: gateway.KindServer}
 
@@ -227,7 +232,7 @@ func TestHistoryStates(t *testing.T) {
 			[]string{`The history is possibly incomplete`, `Only 2 events could be read.`, `Showing 1–2 of 2 events, newest first read so far`, `data-refresh-now="history">Retry`},
 			[]string{`No events`}},
 		{"too many", func() history.Snapshot { s := base; s.Err = history.ErrTooMany; return s }(),
-			[]string{`The history is possibly incomplete`, `more events in this range than the viewer reads (50,000)`, `These are the oldest 2 events of the range.`},
+			[]string{`The history is possibly incomplete`, `more events in this range than the viewer reads (1,000,000)`, `Choose a shorter range.`, `These are the oldest 2 events of the range.`},
 			[]string{`>Retry<`}},
 		{"changed while read", func() history.Snapshot { s := base; s.Err = history.ErrChanged; return s }(),
 			[]string{`The events changed while they were read.`, `>Retry<`}, nil},
@@ -259,48 +264,94 @@ func TestHistoryStates(t *testing.T) {
 }
 
 func TestHistoryChartGeometry(t *testing.T) {
-	start := fixtureNow.Add(-history.Window)
+	start := fixtureNow.Add(-day)
 	snap := history.Snapshot{Start: start, End: fixtureNow}
 	point := func(d time.Duration, v float64) history.Point { return history.Point{Time: start.Add(d), Value: v} }
+	times := func(t [4]Tick) [4]string { return [4]string{t[0].Time, t[1].Time, t[2].Time, t[3].Time} }
 
 	c := newHistoryChart(history.Plot{
-		Kind: datapoints.KindNumeric, Min: 10, Max: 20, Unit: "°C",
-		Points: []history.Point{point(0, 10), point(12*time.Hour, 20), point(history.Window, 15)},
-	}, "9.001", snap, time.UTC)
+		Kind: datapoints.KindNumeric, Min: 10, Max: 20, Unit: "°C", Count: 3,
+		Points: []history.Point{point(0, 10), point(12*time.Hour, 20), point(day, 15)},
+	}, "9.001", "the last 24 hours", snap, time.UTC)
 	if c.Line != "M0.0 94.0H500.0V6.0H1000.0V50.0" {
 		t.Errorf("line = %q", c.Line)
 	}
-	if c.Dots != "M0.0 94.0h.1M500.0 6.0h.1M1000.0 50.0h.1" {
-		t.Errorf("dots = %q", c.Dots)
+	if c.Dots != "M0.0 94.0h.1M500.0 6.0h.1M1000.0 50.0h.1" || c.Bars != "" || c.Reduced != "" {
+		t.Errorf("dots = %q, bars = %q, reduced = %q", c.Dots, c.Bars, c.Reduced)
 	}
 	if c.Top != "20 °C" || c.Bottom != "10 °C" || c.Flat {
 		t.Errorf("labels = %q, %q, flat %v", c.Top, c.Bottom, c.Flat)
 	}
-	if want := [4]string{"12:00", "20:00", "04:00", "12:00"}; c.Ticks != want {
+	if want := [4]string{"12:00", "20:00", "04:00", "12:00"}; times(c.Ticks) != want || c.Tall {
 		t.Errorf("ticks = %v, want %v", c.Ticks, want)
+	}
+	if want := "Chart of 3 events over the last 24 hours, values from 10 °C to 20 °C."; c.Summary != want {
+		t.Errorf("summary = %q", c.Summary)
 	}
 	vienna, err := time.LoadLocation("Europe/Vienna")
 	if err != nil {
 		t.Fatal(err)
 	}
-	local := newHistoryChart(history.Plot{Kind: datapoints.KindNumeric, Min: 1, Max: 2, Points: []history.Point{point(0, 1)}}, "9.001", snap, vienna)
-	if want := [4]string{"13:00", "21:00", "05:00", "13:00"}; local.Ticks != want {
+	local := newHistoryChart(history.Plot{Kind: datapoints.KindNumeric, Min: 1, Max: 2, Count: 1, Points: []history.Point{point(0, 1)}}, "9.001", "the last 24 hours", snap, vienna)
+	if want := [4]string{"13:00", "21:00", "05:00", "13:00"}; times(local.Ticks) != want {
 		t.Errorf("ticks in Vienna = %v, want %v", local.Ticks, want)
 	}
 	if c.Uncertain != "" {
 		t.Errorf("a chart of certain points is marked uncertain: %q", c.Uncertain)
 	}
 
-	flat := newHistoryChart(history.Plot{Kind: datapoints.KindNumeric, Min: 7, Max: 7, Points: []history.Point{point(time.Hour, 7)}}, "9.001", snap, time.UTC)
+	flat := newHistoryChart(history.Plot{Kind: datapoints.KindNumeric, Min: 7, Max: 7, Count: 1, Points: []history.Point{point(time.Hour, 7)}}, "9.001", "the last 24 hours", snap, time.UTC)
 	if !flat.Flat || !strings.HasPrefix(flat.Line, "M41.7 50.0") {
 		t.Errorf("flat = %+v", flat)
 	}
 
 	sw := newHistoryChart(history.Plot{
-		Kind: datapoints.KindBinary, Off: "Off", On: "On", Points: []history.Point{point(time.Hour, 1), point(2*time.Hour, 0)},
-	}, "1.001", snap, time.UTC)
+		Kind: datapoints.KindBinary, Off: "Off", On: "On", Count: 2, Points: []history.Point{point(time.Hour, 1), point(2*time.Hour, 0)},
+	}, "1.001", "the last 24 hours", snap, time.UTC)
 	if sw.Top != "On" || sw.Bottom != "Off" || !strings.Contains(sw.Line, "V94.0") || !strings.HasPrefix(sw.Line, "M41.7 6.0") {
 		t.Errorf("switch = %+v", sw)
+	}
+}
+
+func TestHistoryChartTicksFollowTheRange(t *testing.T) {
+	vienna, err := time.LoadLocation("Europe/Vienna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 12, 1, 7, 0, 0, 0, time.UTC)
+
+	week, tall := ticks(start, start.Add(7*day), vienna)
+	if !tall || week[0] != (Tick{"1 Dec", "08:00"}) || week[1] != (Tick{"3 Dec", "16:00"}) || week[3] != (Tick{"8 Dec", "08:00"}) {
+		t.Errorf("7 days: %+v, tall %v", week, tall)
+	}
+	hours, tall := ticks(start, start.Add(36*time.Hour), vienna)
+	if tall || hours[0] != (Tick{"", "08:00"}) {
+		t.Errorf("36 hours: %+v, tall %v", hours, tall)
+	}
+	minutes, tall := ticks(start, start.Add(5*time.Minute), vienna)
+	if tall || minutes[0] != (Tick{"", "08:00:00"}) || minutes[3] != (Tick{"", "08:05:00"}) {
+		t.Errorf("5 minutes: %+v, tall %v", minutes, tall)
+	}
+}
+
+func TestHistoryReducedChartDrawsSlicesAndSaysSo(t *testing.T) {
+	start := fixtureNow.Add(-30 * day)
+	snap := history.Snapshot{Start: start, End: fixtureNow}
+	c := newHistoryChart(history.Plot{
+		Kind: datapoints.KindNumeric, Min: 10, Max: 20, Count: 3000, Reduced: true,
+		Slices: []history.Slice{
+			{Index: 0, Min: 10, Max: 10, Last: 10, Count: 5},
+			{Index: 250, Min: 10, Max: 20, Last: 15, Count: 9},
+		},
+	}, "9.001", "the last month", snap, time.UTC)
+	if c.Line != "M1.0 94.0H501.0V50.0" || c.Dots != "M1.0 94.0h.1M501.0 50.0h.1" || c.Bars != "M501.0 6.0V94.0" {
+		t.Errorf("line %q, dots %q, bars %q", c.Line, c.Dots, c.Bars)
+	}
+	if !strings.HasPrefix(c.Reduced, "Reduced: the 3,000 events are drawn as up to 500 time slices.") || !strings.Contains(c.Reduced, "The table lists every event.") {
+		t.Errorf("reduced = %q", c.Reduced)
+	}
+	if !c.Tall || !strings.Contains(c.Summary, "over the last month") || !strings.Contains(c.Summary, "Reduced to time slices.") {
+		t.Errorf("tall %v, summary %q", c.Tall, c.Summary)
 	}
 }
 
@@ -308,11 +359,21 @@ func TestHistoryFragmentKeepsThePageAndRequiresNoGatewayDetail(t *testing.T) {
 	gw := gatewaytest.New(t)
 	gw.SetHistory(kitchenID, kitchenEvents(150))
 	h := dpHandler(t, gw, "")
-	resp, body := get(t, h, "/fragments/datapoints/"+kitchenID+"?hp=2")
+	resp, body := get(t, h, "/fragments/datapoints/"+kitchenID+"/history?hp=2")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %s", resp.Status)
 	}
-	assertContains(t, body, `Showing 101–150 of 150 events`, `Page 2 of 2`, `<title>Kitchen temperature`)
+	assertContains(t, body, `Showing 101–150 of 150 events`, `Page 2 of 2`)
+	if strings.Contains(body, `id="history"`) || strings.Contains(body, "hist-custom") || strings.Contains(body, "<title>") {
+		t.Error("the history fragment carries the controls of the page")
+	}
+
+	// The part of the detail page that shows the value no longer holds the history.
+	_, live := get(t, h, "/fragments/datapoints/"+kitchenID)
+	if strings.Contains(live, "hist-table") || gw.Count("GET /api/v2/datapoints/"+kitchenID+"/history-events") != 1 {
+		t.Error("the datapoint fragment reads or shows the history")
+	}
+	assertContains(t, live, `<title>Kitchen temperature`)
 }
 
 func TestHistoryChartMarksAReadingWithoutCaptureDPTAsUncertain(t *testing.T) {
@@ -343,7 +404,7 @@ func TestHistoryPageSurvivesARedirectAndALoadingRead(t *testing.T) {
 	slow.SetHistory(kitchenID, kitchenEvents(150))
 	slow.Script("GET /api/v2/datapoints/"+kitchenID+"/history-events", gatewaytest.Slow(3*time.Second))
 	_, body := get(t, dpHandler(t, slow, ""), "/datapoints/"+kitchenID+"?hp=2")
-	assertContains(t, body, `data-refresh-url="/fragments/datapoints/`+kitchenID+`?hp=2"`)
+	assertContains(t, body, `data-refresh-url="/fragments/datapoints/`+kitchenID+`/history?hp=2"`)
 }
 
 func TestStatusBarDoesNotWaitForTheHistory(t *testing.T) {

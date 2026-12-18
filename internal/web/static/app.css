@@ -761,6 +761,26 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 .hist-sent { margin-left: 8px; color: var(--muted); font-size: var(--fs-meta); }
 .pager [aria-disabled="true"] { color: var(--subtle); cursor: default; }
 
+/* History ranges (phase 6b) */
+.hist-ranges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+/* As specific as .button.secondary:hover, and later: the current range keeps its look on hover. */
+.hist-ranges .button.current { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.hist-custom { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 12px; }
+.hist-field { display: grid; flex: 1 1 12rem; gap: 4px; min-width: 0; max-width: 16rem; color: var(--muted); font-size: var(--fs-meta); }
+.hist-input {
+	min-width: 0;
+	min-height: var(--ctl);
+	padding: 0 11px;
+	border: 1px solid var(--control-border);
+	border-radius: 7px;
+	background: var(--surface);
+	color: var(--ink);
+	font: 400 var(--fs-body) / 1.3 var(--font-sans), sans-serif;
+}
+.hist-bars { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.chart-x.tall { height: 2.8rem; }
+.tick-date { display: block; }
+
 .dp-big { margin: 10px 0 0; font-size: var(--fs-h1); font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .dp-original { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-meta); overflow-wrap: anywhere; }
 .dp-note-inline { margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--warn); border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); font-size: var(--fs-meta); line-height: var(--lh-body); }

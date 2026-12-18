@@ -31,6 +31,12 @@ const (
 // datapoint service.
 func dpHandler(t *testing.T, gw *gatewaytest.Server, basePath string) http.Handler {
 	t.Helper()
+	return dpHandlerIn(t, gw, basePath, time.UTC)
+}
+
+// dpHandlerIn is dpHandler with the viewer in another time zone.
+func dpHandlerIn(t *testing.T, gw *gatewaytest.Server, basePath string, loc *time.Location) http.Handler {
+	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	client, err := gateway.New(gateway.Config{
 		BaseURL: gw.URL, ClientID: gatewaytest.ClientID, ClientSecret: gatewaytest.ClientSecret,
@@ -42,11 +48,11 @@ func dpHandler(t *testing.T, gw *gatewaytest.Server, basePath string) http.Handl
 	return NewHandler(Dependencies{
 		Version:    "test",
 		BasePath:   basePath,
-		Location:   time.UTC,
+		Location:   loc,
 		Logger:     logger,
-		Dashboard:  dashboard.New(client, dashboard.Config{TTL: time.Minute, TTLDaily: time.Hour, Location: time.UTC, Logger: logger}),
+		Dashboard:  dashboard.New(client, dashboard.Config{TTL: time.Minute, TTLDaily: time.Hour, Location: loc, Logger: logger}),
 		Datapoints: datapoints.New(client, datapoints.Config{TTL: time.Minute, Logger: logger}),
-		History:    history.New(client, history.Config{TTL: time.Minute, Logger: logger}),
+		History:    history.New(client, history.Config{TTL: time.Minute, Location: loc, Logger: logger}),
 	})
 }
 
@@ -286,7 +292,7 @@ func TestDatapointDetailEscapesText(t *testing.T) {
 func TestDatapointFragmentsRequireSignIn(t *testing.T) {
 	srv, _ := authServer(t, "")
 	client := browser(t)
-	for _, path := range []string{"/fragments/datapoints", "/fragments/datapoints/abc", "/datapoints/abc"} {
+	for _, path := range []string{"/fragments/datapoints", "/fragments/datapoints/abc", "/fragments/datapoints/abc/history", "/datapoints/abc"} {
 		resp, _ := fetch(t, client, http.MethodGet, srv.URL+path, nil, map[string]string{"HX-Request": "true"})
 		if resp.StatusCode != http.StatusUnauthorized {
 			t.Errorf("%s without session: %s", path, resp.Status)

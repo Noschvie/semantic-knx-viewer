@@ -8,7 +8,7 @@ Read-only web GUI for [semantic-knx-gateway](https://github.com/Noschvie/semanti
 
 The viewer talks to the gateway only through its REST API (KNX IoT 3rd Party API plus vendor extensions). It never accesses the database, the KNX bus or gateway internals directly, and it never writes values to the bus.
 
-> **Status:** In development, not released yet. Done: sign-in with Keycloak, the gateway client, Overview, Service, Datapoints and the history of the last 24 hours. Next: longer history ranges (see [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)).
+> **Status:** In development, not released yet. Done: sign-in with Keycloak, the gateway client, Overview, Service, Datapoints and the history with ranges up to one calendar month. Next: quality, documentation and release (see [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)).
 
 ## Features
 
@@ -20,14 +20,13 @@ Implemented:
   - The five most active datapoints of the last 24 hours, linked to their detail page
 - **Service page** with the gateway's individual health checks (API, database, KNX connection, semantic layer, age of the last event)
 - **Datapoints**: list with search across name, group address, DPT and ID, and a detail page with the current value and properties
-- **History of the last 24 hours** on the detail page: a step chart where the type allows it and an event table, newest first, with imported events and DPT changes marked
+- **History** on the detail page for 24 hours, 7 days, 1 month or a custom range up to one calendar month (entered in `TZ`; ambiguous or non-existent local times at daylight saving changes are rejected): a step chart where the type allows it (reduced to time slices for very many events, the table stays complete) and an event table, newest first, with imported events and DPT changes marked
 - **Sign-in with Keycloak** (OIDC Authorization Code with PKCE, client role check, session timeouts, Keycloak sign-out); the gateway is accessed with a dedicated client that has `read` scope only
 - **Container time zone** (`TZ`) for all times, shown in the status bar
 - Light and dark theme, usable on desktop, tablet and phone
 
 Planned:
 
-- **History** for selectable time ranges up to one calendar month
 - WCAG 2.2 AA as the target, checked in phase 7
 
 ## Architecture

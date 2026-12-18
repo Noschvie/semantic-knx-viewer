@@ -9,6 +9,8 @@ import (
 	"net/url"
 
 	"github.com/noschvie/semantic-knx-viewer/internal/dashboard"
+	"github.com/noschvie/semantic-knx-viewer/internal/datapoints"
+	"github.com/noschvie/semantic-knx-viewer/internal/history"
 )
 
 func (h *handler) datapoints(w http.ResponseWriter, r *http.Request) {
@@ -45,8 +47,10 @@ func (h *handler) datapoint(w http.ResponseWriter, r *http.Request) {
 	statusc := make(chan dashboard.Status, 1)
 	go func() { statusc <- h.Dashboard.Status(ctx, false) }()
 	view := newDatapointView(id, dp, fetched, err, state, h.Location)
-	if err == nil {
-		view = view.WithHistory(h.History.Recent(ctx, dp.ID, forced(r)))
+	if !view.NotFound() {
+		// The requested ID: after a failed datapoint read dp is empty, and the
+		// history's links and reload must still name the datapoint.
+		view.History = h.historyView(ctx, id, dp, err, state, forced(r))
 	}
 	meta := h.meta(r, view.Heading(), "datapoints")
 	meta.Crumbs = view.Crumbs()
@@ -63,9 +67,29 @@ func (h *handler) datapointFragment(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	id := r.PathValue("id")
 	dp, fetched, err := h.Datapoints.Get(ctx, id)
-	view := newDatapointView(id, dp, fetched, err, parseListState(r.URL.Query()), h.Location)
-	if err == nil {
-		view = view.WithHistory(h.History.Recent(ctx, dp.ID, forced(r)))
+	h.render(w, r, datapointFragment(newDatapointView(id, dp, fetched, err, parseListState(r.URL.Query()), h.Location)))
+}
+
+// historyFragment is the reload of the events of the history, for the range
+// in the query.
+func (h *handler) historyFragment(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), fragmentWait)
+	defer cancel()
+	id := r.PathValue("id")
+	dp, _, err := h.Datapoints.Get(ctx, id)
+	h.render(w, r, historyContent(h.historyView(ctx, id, dp, err, parseListState(r.URL.Query()), forced(r))))
+}
+
+// historyView reads the history of a datapoint for the range of the request.
+// An invalid range is not read at all.
+func (h *handler) historyView(ctx context.Context, id string, dp datapoints.Datapoint, dpErr error, state listState, force bool) HistoryView {
+	v := newHistoryView(id, state, h.Location, h.Now())
+	if v.RangeErr != nil {
+		return v
 	}
-	h.render(w, r, datapointFragment(view))
+	if dpErr != nil {
+		v.ReadErr = dpErr
+		return v
+	}
+	return v.withSnapshot(dp, h.History.Read(ctx, history.Query{ID: id, DPT: dp.DPT, Range: v.Range}, force))
 }
