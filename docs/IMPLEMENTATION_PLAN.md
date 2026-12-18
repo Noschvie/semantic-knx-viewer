@@ -78,12 +78,12 @@ Issue: [#1](https://github.com/Noschvie/semantic-knx-viewer/issues/1)
 
 Issue: [#2](https://github.com/Noschvie/semantic-knx-viewer/issues/2)
 
-- [ ] Configuration loader with validation: `HTTP_ADDR` (default `:8091`), `BASE_PATH`, `TZ`, `GATEWAY_URL`, poll interval; unknown `TZ` stops start-up (D6, K14)
-- [ ] App shell from `phylax-syslog-viewer`: top bar with Overview / Datapoints / Service, user menu, phone header and drawer, status bar, skip link, light/dark/auto theme, design tokens and breakpoints
-- [ ] Status bar: gateway and database status (placeholders until phase 4), "times in <TZ> (UTC±hh:mm)", version
-- [ ] `/healthz` at `/` and under `BASE_PATH`; `healthcheck` subcommand for Docker
-- [ ] Security headers (CSP, `X-Content-Type-Options`, `Referrer-Policy`, frame options)
-- [ ] Empty pages for Overview, Datapoints and Service with the "Read-only" marker
+- [x] Configuration loader with validation: `HTTP_ADDR` (default `:8091`), `BASE_PATH`, `TZ`, `GATEWAY_URL`, poll interval; unknown `TZ` stops start-up (D6, K14)
+- [x] App shell from `phylax-syslog-viewer`: top bar with Overview / Datapoints / Service, user menu, phone header and drawer, status bar, skip link, light/dark/auto theme, design tokens and breakpoints
+- [x] Status bar: gateway and database status (placeholders until phase 4), "times in <TZ> (UTC±hh:mm)", version
+- [x] `/healthz` at `/` and under `BASE_PATH`; `healthcheck` subcommand for Docker
+- [x] Security headers (CSP, `X-Content-Type-Options`, `Referrer-Policy`, frame options)
+- [x] Empty pages for Overview, Datapoints and Service with the "Read-only" marker
 
 **Done when:** the shell renders at all breakpoints with both themes, and the base-path and shell tests from the template pass.
 

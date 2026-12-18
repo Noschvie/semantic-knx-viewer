@@ -21,6 +21,11 @@ services:
         limits:
           cpus: '0.5'
           memory: 64M
+    environment:
+      TZ: ${TZ:-UTC}
+      BASE_PATH: ${BASE_PATH:-}
+      GATEWAY_URL: ${GATEWAY_URL:-}
+      POLL_INTERVAL: ${POLL_INTERVAL:-30s}
     restart: unless-stopped
     logging:
       driver: "json-file"

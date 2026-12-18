@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/noschvie/semantic-knx-viewer/internal/config"
 )
 
 func TestRunVersion(t *testing.T) {
@@ -41,36 +43,33 @@ func TestRunVersion(t *testing.T) {
 	}
 }
 
-func TestHandler(t *testing.T) {
-	tests := []struct {
-		name       string
-		method     string
-		path       string
-		wantStatus int
-		wantBody   string
-	}{
-		{name: "healthz", method: http.MethodGet, path: "/healthz", wantStatus: http.StatusOK, wantBody: "ok\n"},
-		{name: "healthz wrong method", method: http.MethodPost, path: "/healthz", wantStatus: http.StatusMethodNotAllowed},
-		{name: "unknown path", method: http.MethodGet, path: "/nope", wantStatus: http.StatusNotFound},
+func TestRunRejectsUnknownTimeZone(t *testing.T) {
+	t.Setenv("TZ", "Mars/Olympus")
+	var out bytes.Buffer
+	err := run(nil, &out)
+	if err == nil || !strings.Contains(err.Error(), "Mars/Olympus") {
+		t.Fatalf("run() = %v, want an error naming the time zone", err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			newHandler().ServeHTTP(rec, httptest.NewRequest(tt.method, tt.path, nil))
-			if rec.Code != tt.wantStatus {
-				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
-			}
-			if tt.wantBody != "" && rec.Body.String() != tt.wantBody {
-				t.Errorf("body = %q, want %q", rec.Body.String(), tt.wantBody)
-			}
-		})
+}
+
+func testConfig(t *testing.T, addr string) config.Config {
+	t.Helper()
+	cfg, err := config.Load(func(name string) (string, bool) {
+		if name == "HTTP_ADDR" {
+			return addr, true
+		}
+		return "", false
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
+	return cfg
 }
 
 func TestServeStopsOnContextCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, "127.0.0.1:0") }()
+	go func() { done <- serve(ctx, testConfig(t, "127.0.0.1:0")) }()
 
 	cancel()
 	select {
@@ -90,8 +89,59 @@ func TestServeAddressInUse(t *testing.T) {
 	}
 	defer l.Close()
 
-	err = serve(context.Background(), l.Addr().String())
+	err = serve(context.Background(), testConfig(t, l.Addr().String()))
 	if err == nil || !strings.Contains(err.Error(), "listen on") {
 		t.Fatalf("serve() = %v, want listen error", err)
 	}
+}
+
+func TestHealthcheck(t *testing.T) {
+	tests := []struct {
+		name    string
+		status  int
+		wantErr bool
+	}{
+		{name: "healthy", status: http.StatusOK},
+		{name: "unhealthy", status: http.StatusServiceUnavailable, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/healthz" {
+					t.Errorf("path = %q, want /healthz", r.URL.Path)
+				}
+				w.WriteHeader(tt.status)
+			}))
+			defer srv.Close()
+
+			_, port, err := net.SplitHostPort(srv.Listener.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("HTTP_ADDR", " :"+port+" ") // trimmed like at start-up
+			if err := healthcheck(); (err != nil) != tt.wantErr {
+				t.Errorf("healthcheck() = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+
+	t.Run("nothing listening", func(t *testing.T) {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr := l.Addr().String()
+		l.Close()
+		t.Setenv("HTTP_ADDR", addr)
+		if err := healthcheck(); err == nil {
+			t.Error("healthcheck() = nil, want error")
+		}
+	})
+
+	t.Run("invalid address", func(t *testing.T) {
+		t.Setenv("HTTP_ADDR", "8091")
+		if err := healthcheck(); err == nil {
+			t.Error("healthcheck() = nil, want error")
+		}
+	})
 }

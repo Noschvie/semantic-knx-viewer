@@ -22,4 +22,6 @@ FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=build /out/semantic-knx-viewer /semantic-knx-viewer
 EXPOSE 8091
 USER nonroot:nonroot
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD ["/semantic-knx-viewer", "healthcheck"]
 ENTRYPOINT ["/semantic-knx-viewer"]
