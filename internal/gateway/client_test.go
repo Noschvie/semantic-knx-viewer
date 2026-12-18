@@ -732,3 +732,14 @@ func TestAttemptTimeoutCanBeRaisedPerRequest(t *testing.T) {
 		t.Errorf("a shorter override shortened the timeout: %v", err)
 	}
 }
+
+// A raised attempt timeout is for the slow read only: the token request it
+// starts keeps the configured timeout, so it cannot hold up other callers.
+func TestRaisedAttemptTimeoutDoesNotApplyToTheTokenRequest(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.Timeout = time.Second; c.MaxAttempts = 1 })
+	h.gw.Script(tokenPOST, gatewaytest.Slow(1500*time.Millisecond))
+
+	var out struct{}
+	err := h.client.GetJSON(WithAttemptTimeout(context.Background(), 3*time.Second), "/health", nil, &out)
+	wantKind(t, err, KindTimeout)
+}

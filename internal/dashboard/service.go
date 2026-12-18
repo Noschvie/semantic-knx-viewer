@@ -34,6 +34,9 @@ type Config struct {
 	TTL time.Duration
 	// TTLDaily is the cache period of the 31-day chart (METRICS_CACHE_TTL_DAILY).
 	TTLDaily time.Duration
+	// GatewayTimeout is the timeout of one gateway attempt (GATEWAY_TIMEOUT);
+	// the 31-day request gets at least dailyAttemptTimeout.
+	GatewayTimeout time.Duration
 	// LastEventWarnAfter is the age from which the last-event check warns.
 	LastEventWarnAfter time.Duration
 	// Location splits the days of the daily chart (TZ).
@@ -124,6 +127,7 @@ func New(src Source, cfg Config) *Service {
 		}
 		return src.EventStats(gateway.WithAttemptTimeout(ctx, dailyAttemptTimeout), dailyFetchHours(cfg.Now(), loc))
 	})
+	s.daily.deadline = dailyDeadline(cfg.GatewayTimeout)
 	s.top = newCellFor(s, "top-active", cfg.TTL, minForceAge, errorTTL, report, func(ctx context.Context) ([]gateway.TopDatapoint, error) {
 		if src == nil {
 			return nil, ErrNotConfigured
@@ -142,7 +146,8 @@ func (s *Service) Warm() {
 }
 
 func newCellFor[T any](s *Service, name string, ttl, minForce, errTTL time.Duration, report func(string, error), fetch func(context.Context) (T, error)) *cell[T] {
-	return &cell[T]{name: name, clock: s.cfg.Now, ttl: ttl, minForce: min(minForce, ttl), errTTL: min(errTTL, ttl), fetch: fetch, report: report}
+	return &cell[T]{name: name, clock: s.cfg.Now, ttl: ttl, minForce: min(minForce, ttl), errTTL: min(errTTL, ttl),
+		deadline: fetchTimeout, fetch: fetch, report: report}
 }
 
 // Status returns the overall status and its checks. Waiting is bounded by

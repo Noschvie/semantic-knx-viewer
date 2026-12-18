@@ -286,9 +286,16 @@ type attemptTimeoutKey struct{}
 
 // WithAttemptTimeout lets the requests made with ctx take up to d per
 // attempt, for a request known to be slow (the 31-day statistics). It never
-// shortens the configured timeout; the deadline of ctx still applies.
+// shortens the configured timeout and does not apply to the token request;
+// the deadline of ctx still applies.
 func WithAttemptTimeout(ctx context.Context, d time.Duration) context.Context {
 	return context.WithValue(ctx, attemptTimeoutKey{}, d)
+}
+
+// withoutAttemptTimeout drops a raised attempt timeout from ctx, for requests
+// that are not the slow one, such as the token request a slow read starts.
+func withoutAttemptTimeout(ctx context.Context) context.Context {
+	return context.WithValue(ctx, attemptTimeoutKey{}, time.Duration(0))
 }
 
 // attemptTimeout is the configured timeout, or the longer one of ctx.

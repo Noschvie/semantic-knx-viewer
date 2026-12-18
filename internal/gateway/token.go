@@ -134,6 +134,9 @@ func (ts *tokenSource) deny(err *Error) {
 func (ts *tokenSource) request(ctx context.Context) (string, time.Time, error) {
 	c := ts.client
 	start := c.now()
+	// The token request is fast; a raised timeout of the read that started it
+	// must not let it hold up every caller waiting for the token.
+	ctx = withoutAttemptTimeout(ctx)
 	resp, err := c.send(ctx, func(ctx context.Context) (*http.Request, error) {
 		body := strings.NewReader("grant_type=client_credentials&scope=" + tokenScope)
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+tokenPath, body)

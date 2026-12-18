@@ -169,6 +169,7 @@ func newServices(cfg config.Config) (web.Dashboard, web.Catalog, web.History, er
 	board := dashboard.New(boardSource, dashboard.Config{
 		TTL:                cfg.MetricsTTL,
 		TTLDaily:           cfg.MetricsTTLDaily,
+		GatewayTimeout:     cfg.GatewayTimeout,
 		LastEventWarnAfter: cfg.LastEventWarnAfter,
 		Location:           cfg.Location,
 		Logger:             slog.Default(),

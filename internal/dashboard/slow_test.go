@@ -63,3 +63,22 @@ func TestWarmStartsTheRetrievalsWithoutWaiting(t *testing.T) {
 		t.Errorf("%d gateway requests, want the 5 of the warm-up", src.total())
 	}
 }
+
+// The 31-day retrieval as a whole outlasts its first attempt by fetchTimeout,
+// so neither the 30-second floor nor a longer GATEWAY_TIMEOUT is cut short;
+// the other figures keep fetchTimeout.
+func TestTheDailyRetrievalOutlastsItsFirstAttempt(t *testing.T) {
+	for _, tc := range []struct{ gatewayTimeout, want time.Duration }{
+		{0, 75 * time.Second},
+		{10 * time.Second, 75 * time.Second},
+		{90 * time.Second, 135 * time.Second},
+	} {
+		svc := New(nil, Config{TTL: time.Minute, TTLDaily: 15 * time.Minute, GatewayTimeout: tc.gatewayTimeout})
+		if svc.daily.deadline != tc.want {
+			t.Errorf("GATEWAY_TIMEOUT %s: 31-day deadline %s, want %s", tc.gatewayTimeout, svc.daily.deadline, tc.want)
+		}
+		if svc.stats.deadline != fetchTimeout {
+			t.Errorf("GATEWAY_TIMEOUT %s: statistics deadline %s, want %s", tc.gatewayTimeout, svc.stats.deadline, fetchTimeout)
+		}
+	}
+}

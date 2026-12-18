@@ -38,6 +38,12 @@ const (
 	refreshShare = 0.8
 )
 
+// dailyDeadline bounds one retrieval of the 31-day chart: its first attempt
+// gets its full time, and fetchTimeout remains for the token and a retry.
+func dailyDeadline(gatewayTimeout time.Duration) time.Duration {
+	return max(gatewayTimeout, dailyAttemptTimeout) + fetchTimeout
+}
+
 // Metric is one cached measurement with the time it was retrieved.
 type Metric[T any] struct {
 	// Value is only meaningful when Err is nil and Fetched is not zero.
@@ -67,8 +73,10 @@ type cell[T any] struct {
 	minForce time.Duration
 	// errTTL is how long a failure is served before asking again.
 	errTTL time.Duration
-	fetch  func(ctx context.Context) (T, error)
-	report func(name string, err error)
+	// deadline bounds one retrieval including its retries.
+	deadline time.Duration
+	fetch    func(ctx context.Context) (T, error)
+	report   func(name string, err error)
 
 	mu       sync.Mutex
 	key      string
@@ -176,7 +184,11 @@ func (c *cell[T]) due() bool {
 
 func (c *cell[T]) run(f *flight) {
 	key := f.key
-	ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
+	deadline := c.deadline
+	if deadline <= 0 {
+		deadline = fetchTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	value, err := c.fetch(ctx)
 	cancel()
 
