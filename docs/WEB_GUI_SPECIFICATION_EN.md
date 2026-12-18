@@ -570,9 +570,9 @@ Flow:
    a GUI session. Unknown or missing authorizations deny access.
 3. The Go service checks the valid session and GUI authorization on every
    protected request, including direct detail URLs and
-   data queries. A logout ends at least the local session; renewed
-   access requires a valid sign-in. Whether a Keycloak-wide
-   logout should additionally take place is to be decided in the review.
+   data queries. A logout ends the local session and also signs out at
+   Keycloak (RP-initiated logout, see above); renewed access requires a
+   valid sign-in.
 4. For gateway calls, the Go service requests its own token at `/oauth/access` with
    `client_credentials` and `read`, independently of the
    user sign-in. It may be used for protected content only after successful

@@ -16,6 +16,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -106,7 +108,7 @@ func (p *Provider) Authorize(t *testing.T, authURL string, user User) string {
 	q := u.Query()
 	if q.Get("client_id") != p.ClientID || q.Get("response_type") != "code" ||
 		q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" ||
-		q.Get("nonce") == "" || q.Get("state") == "" {
+		q.Get("nonce") == "" || q.Get("state") == "" || !slices.Contains(strings.Fields(q.Get("scope")), "openid") {
 		t.Fatalf("invalid authorization request: %s", authURL)
 	}
 	code := randomString()

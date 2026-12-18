@@ -270,6 +270,8 @@ func TestSafeNext(t *testing.T) {
 		"datapoints":           "/",
 		"/auth/login":          "/",
 		"/x\r\nSet-Cookie: a":  "/",
+		"/\t/evil.example":     "/",
+		"/x\x7f":               "/",
 	} {
 		if got := SafeNext(in); got != want {
 			t.Errorf("SafeNext(%q) = %q, want %q", in, got, want)

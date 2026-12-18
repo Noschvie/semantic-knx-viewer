@@ -574,9 +574,9 @@ Ablauf:
    eine GUI-Sitzung. Unbekannte oder fehlende Berechtigungen verweigern Zugriff.
 3. Der Go-Dienst prüft die gültige Sitzung und GUI-Berechtigung bei jedem
    geschützten Request, einschließlich direkter Detail-URLs und
-   Datenabfragen. Ein Logout beendet mindestens die lokale Sitzung; erneuter
-   Zugriff erfordert eine gültige Anmeldung. Ob zusätzlich ein Keycloak-weites
-   Logout erfolgen soll, ist im Review zu entscheiden.
+   Datenabfragen. Ein Logout beendet die lokale Sitzung und meldet auch bei
+   Keycloak ab (RP-initiated Logout, siehe oben); erneuter Zugriff erfordert
+   eine gültige Anmeldung.
 4. Für Gateway-Aufrufe fordert der Go-Dienst unabhängig von der
    Benutzeranmeldung ein eigenes Token bei `/oauth/access` mit
    `client_credentials` und `read` an. Es darf nur nach erfolgreicher

@@ -87,18 +87,20 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	http.SetCookie(w, h.Auth.ClearStateCookie())
 	failed := func(status int, message string) {
 		h.renderStatus(w, r, status, SignInPage(h.meta(r, "Sign in", ""), SignInView{Next: "/", Error: message}))
 	}
 	query := r.URL.Query()
-	if query.Get("error") != "" {
-		failed(http.StatusUnauthorized, "Keycloak did not sign you in ("+query.Get("error")+").")
-		return
-	}
+	// The state is checked first: an unsolicited callback (also one with an
+	// error) must not cancel a sign-in in progress.
 	state := query.Get("state")
 	if !h.Auth.StateCookieMatches(r, state) {
 		failed(http.StatusBadRequest, "The sign-in has expired or was started in another browser. Please sign in again.")
+		return
+	}
+	http.SetCookie(w, h.Auth.ClearStateCookie())
+	if query.Get("error") != "" {
+		failed(http.StatusUnauthorized, "Keycloak did not sign you in ("+query.Get("error")+").")
 		return
 	}
 	sessionID, session, next, err := h.Auth.CompleteLogin(r.Context(), state, query.Get("code"))

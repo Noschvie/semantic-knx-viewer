@@ -601,3 +601,10 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 .auth-panel h2 { margin: 0 0 8px; font-size: var(--fs-h2); font-weight: 600; }
 .auth-panel p { margin: 0 0 16px; color: var(--muted); font-size: var(--fs-meta); line-height: var(--lh-body); }
 .auth-panel code { color: var(--ink); font-family: var(--font-mono), monospace; }
+
+/* Sign-in and access denied pages have no navigation: on phones the header is
+   the single top bar line, with or without JavaScript (no second row, no
+   phone header), so the block is centred under that. */
+@media (max-width: 44.99rem) {
+	:root:has(header.top:not(:has(.tb-groups))) { --header-h: 53px; }
+}

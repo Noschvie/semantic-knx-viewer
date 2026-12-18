@@ -6,7 +6,8 @@ Playwright tests of the viewer. `playwright.config.js` starts:
 - a second viewer with `BASE_PATH=/knx` on `4185`, behind `base-path-proxy.js` on
   `4186` (a reverse proxy that keeps the path and sends misleading
   `X-Forwarded-*` headers), project `base-path`;
-- `mock-oidc.js`, a mock Keycloak realm on `4184` (users `alice` with the role
+- `mock-oidc.js`, a mock OIDC provider that emulates the Keycloak endpoints of a
+  realm (not a real Keycloak) on `4184` (users `alice` with the role
   `knx-viewer` and `bob` without it, password `test-password`), and a third
   viewer on `4187` with sign-in enabled against it, project `auth`.
 

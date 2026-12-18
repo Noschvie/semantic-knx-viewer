@@ -416,8 +416,15 @@ func (s *Service) StateCookieMatches(r *http.Request, state string) bool {
 // the caller adds it when redirecting.
 func SafeNext(next string) string {
 	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") ||
-		strings.HasPrefix(next, "/auth/") || strings.ContainsAny(next, "\r\n") {
+		strings.HasPrefix(next, "/auth/") {
 		return "/"
+	}
+	// Browsers drop tabs and line breaks from a Location header, so
+	// "/\t/evil.com" would become "//evil.com": no control characters at all.
+	for _, r := range next {
+		if r < 0x20 || r == 0x7f {
+			return "/"
+		}
 	}
 	return next
 }

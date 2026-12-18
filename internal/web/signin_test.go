@@ -246,7 +246,26 @@ func TestCallbackRejectsForeignState(t *testing.T) {
 		t.Errorf("victim got a session: %d", resp.StatusCode)
 	}
 
-	resp, body = fetch(t, browser(t), http.MethodGet, viewer.URL+"/auth/callback?error=access_denied", nil, nil)
+	// An unsolicited callback with an error must not cancel a sign-in in progress.
+	user := browser(t)
+	resp, _ = fetch(t, user, http.MethodGet, viewer.URL+"/auth/login", nil, nil)
+	authURL := resp.Header.Get("Location")
+	if resp, _ := fetch(t, user, http.MethodGet, viewer.URL+"/auth/callback?error=access_denied", nil, nil); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("unsolicited error callback: status %d", resp.StatusCode)
+	}
+	callback = provider.Authorize(t, authURL, authtest.User{Username: "alice", Roles: []string{"knx-viewer"}})
+	if resp, _ := fetch(t, user, http.MethodGet, callback, nil, nil); resp.StatusCode != http.StatusSeeOther {
+		t.Errorf("sign-in after unsolicited callback: status %d", resp.StatusCode)
+	}
+
+	// A provider error for the browser's own sign-in is shown.
+	other := browser(t)
+	resp, _ = fetch(t, other, http.MethodGet, viewer.URL+"/auth/login", nil, nil)
+	login, err := url.Parse(resp.Header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, body = fetch(t, other, http.MethodGet, viewer.URL+"/auth/callback?error=access_denied&state="+url.QueryEscape(login.Query().Get("state")), nil, nil)
 	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(body, "access_denied") {
 		t.Errorf("provider error: status %d", resp.StatusCode)
 	}

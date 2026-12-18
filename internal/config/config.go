@@ -145,11 +145,11 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 func loadOIDC(get func(name, fallback string) string, basePath string) (OIDCConfig, error) {
 	cfg := OIDCConfig{
 		BasePath:     basePath,
-		IssuerURL:    strings.TrimRight(get("OIDC_ISSUER_URL", ""), "/"),
+		IssuerURL:    get("OIDC_ISSUER_URL", ""),
 		InternalURL:  strings.TrimRight(get("OIDC_INTERNAL_URL", ""), "/"),
 		ClientID:     get("OIDC_CLIENT_ID", "semantic-knx-viewer"),
 		ClientSecret: get("OIDC_CLIENT_SECRET", ""),
-		CallbackURL:  get("OIDC_CALLBACK_URL", "http://localhost:8091"+basePath+"/auth/callback"),
+		CallbackURL:  get("OIDC_CALLBACK_URL", ""),
 		RequiredRole: get("OIDC_REQUIRED_ROLE", "knx-viewer"),
 	}
 
@@ -175,6 +175,10 @@ func loadOIDC(get func(name, fallback string) string, basePath string) (OIDCConf
 		}
 		*d.target = duration
 	}
+	if cfg.SessionIdleTimeout > cfg.SessionMaxAge {
+		return OIDCConfig{}, fmt.Errorf("SESSION_IDLE_TIMEOUT (%s) must not exceed SESSION_MAX_AGE (%s)",
+			cfg.SessionIdleTimeout, cfg.SessionMaxAge)
+	}
 
 	if !cfg.Enabled() {
 		if cfg.ClientSecret != "" {
@@ -185,25 +189,39 @@ func loadOIDC(get func(name, fallback string) string, basePath string) (OIDCConf
 	if cfg.ClientSecret == "" {
 		return OIDCConfig{}, errors.New("OIDC_CLIENT_SECRET is required with OIDC_ISSUER_URL (confidential client)")
 	}
-	for name, value := range map[string]string{
-		"OIDC_ISSUER_URL":   cfg.IssuerURL,
-		"OIDC_INTERNAL_URL": cfg.InternalURL,
-		"OIDC_CALLBACK_URL": cfg.CallbackURL,
+	// Validated as given: a malformed value (e.g. only slashes) must fail the
+	// start, never turn sign-in off. Issuer identifiers and the callback have
+	// no query or fragment.
+	for _, check := range []struct {
+		name, value string
+		plain       bool
+	}{
+		{"OIDC_ISSUER_URL", cfg.IssuerURL, true},
+		{"OIDC_INTERNAL_URL", cfg.InternalURL, true},
+		{"OIDC_CALLBACK_URL", cfg.CallbackURL, true},
 	} {
-		if value == "" {
+		if check.value == "" {
 			continue
 		}
-		u, err := url.Parse(value)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return OIDCConfig{}, fmt.Errorf("%s must be an http(s) URL, got %q", name, value)
+		u, err := url.Parse(check.value)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+			(check.plain && (u.RawQuery != "" || u.ForceQuery || u.Fragment != "")) {
+			return OIDCConfig{}, fmt.Errorf("%s must be an http(s) URL without query or fragment, got %q", check.name, check.value)
 		}
 	}
-	// The callback must reach the viewer below its base path; a mismatch
-	// would only show up as a failed sign-in, so the viewer refuses to start.
+	cfg.IssuerURL = strings.TrimRight(cfg.IssuerURL, "/")
+	cfg.InternalURL = strings.TrimRight(cfg.InternalURL, "/")
+
+	// The callback is the address the browser reaches the viewer at, so there
+	// is no sensible default. It must be exactly the callback route below the
+	// base path; a mismatch would only show up as a failed sign-in.
 	callbackPath := basePath + "/auth/callback"
+	if cfg.CallbackURL == "" {
+		return OIDCConfig{}, fmt.Errorf("OIDC_CALLBACK_URL is required with OIDC_ISSUER_URL, e.g. https://knx.example.com%s", callbackPath)
+	}
 	callback, _ := url.Parse(cfg.CallbackURL)
-	if callback.RawQuery != "" || callback.Fragment != "" || !strings.HasSuffix(callback.Path, callbackPath) {
-		return OIDCConfig{}, fmt.Errorf("OIDC_CALLBACK_URL must end with %s, got %q", callbackPath, cfg.CallbackURL)
+	if callback.Path != callbackPath {
+		return OIDCConfig{}, fmt.Errorf("OIDC_CALLBACK_URL must have the path %s, got %q", callbackPath, cfg.CallbackURL)
 	}
 	return cfg, nil
 }

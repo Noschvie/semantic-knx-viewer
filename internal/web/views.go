@@ -44,7 +44,7 @@ type Crumb struct {
 }
 
 // ShowNav reports whether the page shows the navigation. Sign-in and access
-// denied pages (no Nav key) show the brand and the theme only.
+// denied pages (no Nav key) hide it; brand and user menu stay.
 func (m PageMeta) ShowNav() bool { return m.Nav != "" }
 
 // SignInView is the sign-in page.

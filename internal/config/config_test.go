@@ -75,6 +75,13 @@ func TestLoadErrors(t *testing.T) {
 		{"cookie secure not a bool", map[string]string{"OIDC_COOKIE_SECURE": "sometimes"}, "OIDC_COOKIE_SECURE"},
 		{"session max age too short", map[string]string{"SESSION_MAX_AGE": "10s"}, "SESSION_MAX_AGE"},
 		{"session idle timeout not a duration", map[string]string{"SESSION_IDLE_TIMEOUT": "soon"}, "SESSION_IDLE_TIMEOUT"},
+		{"idle timeout longer than max age", map[string]string{"SESSION_MAX_AGE": "1h", "SESSION_IDLE_TIMEOUT": "2h"}, "SESSION_IDLE_TIMEOUT"},
+		{"issuer of slashes only", map[string]string{"OIDC_ISSUER_URL": "///", "OIDC_CLIENT_SECRET": "s"}, "OIDC_ISSUER_URL"},
+		{"issuer with query", map[string]string{"OIDC_ISSUER_URL": "https://auth.example.com/realms/home?x=1", "OIDC_CLIENT_SECRET": "s"}, "OIDC_ISSUER_URL"},
+		{"issuer with fragment", map[string]string{"OIDC_ISSUER_URL": "https://auth.example.com/realms/home#a", "OIDC_CLIENT_SECRET": "s"}, "OIDC_ISSUER_URL"},
+		{"callback missing with issuer", map[string]string{"OIDC_ISSUER_URL": "https://auth.example.com/realms/home", "OIDC_CLIENT_SECRET": "s"}, "OIDC_CALLBACK_URL is required"},
+		{"callback with extra prefix", map[string]string{"OIDC_ISSUER_URL": "https://auth.example.com/realms/home", "OIDC_CLIENT_SECRET": "s", "OIDC_CALLBACK_URL": "https://knx.example.com/x/auth/callback"}, "OIDC_CALLBACK_URL"},
+		{"callback with query", map[string]string{"OIDC_ISSUER_URL": "https://auth.example.com/realms/home", "OIDC_CLIENT_SECRET": "s", "OIDC_CALLBACK_URL": "https://knx.example.com/auth/callback?x=1"}, "OIDC_CALLBACK_URL"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
