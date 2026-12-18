@@ -113,6 +113,9 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 (() => {
 	const lastLoad = new WeakMap();
 	const busy = new WeakSet();
+	// A Retry that comes while a part is reloading runs right after it, so the
+	// click is never lost (it also renews the idle timeout of the session).
+	const forceNext = new WeakSet();
 	const pendingDelay = 1500;
 
 	const pollMs = () => {
@@ -135,7 +138,11 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 	};
 
 	const refresh = (el, force) => {
-		if (busy.has(el) || !window.htmx) return;
+		if (!window.htmx) return;
+		if (busy.has(el)) {
+			if (force) forceNext.add(el);
+			return;
+		}
 		const base = el.dataset.refreshUrl;
 		if (!base) return;
 		busy.add(el);
@@ -152,6 +159,7 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 			if (focus && (!document.activeElement || document.activeElement === document.body)) {
 				el.querySelector(focus)?.focus({ preventScroll: true });
 			}
+			if (forceNext.delete(el)) refresh(el, true);
 		};
 		// Each part is its own source: otherwise htmx queues the requests on
 		// <body> and drops all but the last when several parts reload at once.
