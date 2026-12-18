@@ -66,7 +66,7 @@ Issue: [#1](https://github.com/Noschvie/semantic-knx-viewer/issues/1)
 - [x] Go module `github.com/noschvie/semantic-knx-viewer`, `cmd/` with version flag (`-ldflags -X main.version`)
 - [x] SPDX headers (`AGPL-3.0-or-later`, `Noschvie`) in all source files
 - [x] Workflow `test.yml` adapted from `phylax-syslog-service` (viewer job): `go mod tidy -diff`, check that generated templ files are current, `gofmt`, `go vet ./...`, `go test -race ./...`, build; plus a Playwright job in the Playwright container, uploading the report as an artifact
-- [ ] Branch protection for `main` and `development`: the test jobs must pass before merging
+- [x] Branch protection for `main` and `development`: ruleset `protect-main-development` (restrict deletions, block force pushes); required pull requests and test checks follow together with a bypass for the release workflow, as in [gateway #104](https://github.com/Noschvie/semantic-knx-gateway/issues/104)
 - [x] Workflow `docker-build.yml`: multi-arch build (`linux/amd64`, `linux/arm64`) to `ghcr.io/noschvie/semantic-knx-viewer` for `main`, `development`, `feature/**` and `v*` tags
 - [x] Workflows `create-release.yml` and `cleanup-ghcr.yml` taken from `phylax-syslog-service`
 - [x] `CHANGELOG.md`, `.env.example`, `docker-compose.yml`, `.gitignore`, `.dockerignore`
