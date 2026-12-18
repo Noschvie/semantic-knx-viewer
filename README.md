@@ -1,5 +1,7 @@
 # Semantic KNX Viewer
 
+[![Test](https://github.com/Noschvie/semantic-knx-viewer/actions/workflows/test.yml/badge.svg)](https://github.com/Noschvie/semantic-knx-viewer/actions/workflows/test.yml)
+[![Docker Build](https://github.com/Noschvie/semantic-knx-viewer/actions/workflows/docker-build.yml/badge.svg)](https://github.com/Noschvie/semantic-knx-viewer/actions/workflows/docker-build.yml)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 
 Read-only web GUI for [semantic-knx-gateway](https://github.com/Noschvie/semantic-knx-gateway). It shows the gateway's health, event statistics and datapoints in a browser: a dashboard for the state of the installation, a datapoint browser with current values, and the history of each datapoint.

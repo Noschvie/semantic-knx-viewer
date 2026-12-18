@@ -1,0 +1,29 @@
+# Semantic KNX Viewer - operation with the pre-built image from GHCR
+#
+#   docker compose up -d                          # start
+#   docker compose pull && docker compose up -d   # update
+#
+# IMAGE_TAG (in .env) selects the version: latest (newest release, default),
+# development, or a pinned release such as 0.1.0 (recommended for production).
+#
+# For work on the code, build locally: docker build -t semantic-knx-viewer .
+
+services:
+  semantic-knx-viewer:
+    image: ghcr.io/noschvie/semantic-knx-viewer:${IMAGE_TAG:-latest}
+    container_name: semantic-knx-viewer
+    # The viewer listens on 8091 inside the container; change VIEWER_PORT to
+    # publish it on another host port.
+    ports:
+      - "${VIEWER_PORT:-8091}:8091"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 64M
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

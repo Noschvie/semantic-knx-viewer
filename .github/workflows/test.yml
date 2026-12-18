@@ -1,0 +1,92 @@
+name: Test
+
+on:
+  push:
+    branches: [main, development]
+  pull_request:
+    branches: [main, development]
+
+permissions:
+  contents: read
+
+jobs:
+  viewer:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Use Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+
+      - name: Check go.mod and go.sum
+        run: go mod tidy -diff
+
+      - name: Check generated templates
+        run: |
+          go generate ./...
+          # Changed tracked files and new untracked files both mean outdated output
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short
+            echo "Run 'go generate ./...' and commit the result"
+            exit 1
+          fi
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race ./...
+
+      - name: Build
+        run: go build -o /dev/null ./cmd/semantic-knx-viewer
+
+  # Playwright flows against the viewer binary, the fake gateway and the mock
+  # OIDC provider in e2e/.
+  viewer-e2e:
+    runs-on: ubuntu-latest
+    needs: viewer
+    # Chromium and its system libraries of Playwright 1.56.1, independent of
+    # the runner OS (same version as e2e/package.json).
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+      options: --ipc=host
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Use Node.js 26.x
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+          cache: 'npm'
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Use Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+
+      - name: Install Playwright
+        working-directory: e2e
+        run: npm ci --no-audit --no-fund
+
+      - name: Browser tests
+        working-directory: e2e
+        run: npm run test:e2e
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: viewer-playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          if-no-files-found: ignore
