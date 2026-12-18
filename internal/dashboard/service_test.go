@@ -6,6 +6,7 @@ package dashboard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -193,23 +194,38 @@ func TestFiveSessionsShareOneRetrievalPerMetric(t *testing.T) {
 		}
 	}
 
-	// Within the cache periods nothing is retrieved again.
-	c.Advance(50 * time.Second)
+	// Before refreshShare of the cache periods nothing is retrieved again.
+	first := results[0].Events24.Fetched
+	c.Advance(40 * time.Second)
 	svc.Overview(context.Background(), false)
 	if src.total() != 5 {
-		t.Errorf("%d gateway requests within the TTL, want 5", src.total())
+		t.Errorf("%d gateway requests before the refresh point, want 5", src.total())
 	}
 
-	// After the short TTL everything but the daily chart is read again.
-	c.Advance(20 * time.Second)
-	svc.Overview(context.Background(), false)
-	if src.total() != 9 || src.count("events:daily") != 1 {
+	// From 80 % of the 60s period on, a read gets the cached values at once
+	// and refreshes everything but the daily chart in the background.
+	c.Advance(10 * time.Second)
+	if o := svc.Overview(context.Background(), false); !o.Events24.OK() || !o.Events24.Fetched.Equal(first) {
+		t.Errorf("read at the refresh point = %+v, want the cached value at once", o.Events24)
+	}
+	waitForCalls(t, src, 9)
+	if src.count("events:daily") != 1 {
 		t.Errorf("calls = %v", src.calls)
 	}
-	c.Advance(15 * time.Minute)
+
+	// The daily chart (15 min) is refreshed from 12 min on.
+	c.Advance(12 * time.Minute)
 	svc.Overview(context.Background(), false)
-	if src.count("events:daily") != 2 {
-		t.Errorf("daily chart not refreshed after its TTL: %v", src.calls)
+	waitFor(t, "the daily chart's background refresh", func() bool { return src.count("events:daily") == 2 })
+}
+
+// waitForCalls waits until the fake gateway got n requests in total.
+func waitForCalls(t *testing.T, src *fakeSource, n int) {
+	t.Helper()
+	waitFor(t, fmt.Sprintf("%d gateway requests", n), func() bool { return src.total() == n })
+	time.Sleep(20 * time.Millisecond)
+	if got := src.total(); got != n {
+		t.Fatalf("%d gateway requests, want %d", got, n)
 	}
 }
 

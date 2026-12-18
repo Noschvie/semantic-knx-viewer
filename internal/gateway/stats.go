@@ -181,7 +181,11 @@ func (c *Client) EventStats(ctx context.Context, hours int) (*EventStats, error)
 	if hours < 1 || hours > MaxEventHours {
 		return nil, &Error{Kind: KindInvalid, cause: fmt.Errorf("hours %d out of range", hours)}
 	}
-	resp, err := c.get(ctx, "/stats/events", url.Values{"hours": {strconv.Itoa(hours)}})
+	// The viewer needs only the total and the hours: fields=hourly spares the
+	// gateway its COUNT(DISTINCT …) queries, and the total is then the sum of
+	// the hours (gateway #110). A gateway before that ignores the parameter and
+	// sends the full answer, which reads the same.
+	resp, err := c.get(ctx, "/stats/events", url.Values{"hours": {strconv.Itoa(hours)}, "fields": {"hourly"}})
 	if err != nil {
 		return nil, err
 	}

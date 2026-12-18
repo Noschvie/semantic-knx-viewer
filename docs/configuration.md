@@ -83,7 +83,7 @@ The viewer reads from [semantic-knx-gateway](https://github.com/Noschvie/semanti
 | `GATEWAY_URL` | `http` or `https` URL of the gateway without credentials, query or fragment; a trailing slash is removed. Empty means no gateway: every figure reads "Not available" and the status is "Unknown". Use `https` and a certificate that the container trusts; certificates are always verified. |
 | `GATEWAY_CLIENT_ID` | ID of the client defined in the gateway's `OAUTH_CLIENTS`. |
 | `GATEWAY_CLIENT_SECRET` | Required with `GATEWAY_URL`; setting it without `GATEWAY_URL` is an error. |
-| `GATEWAY_TIMEOUT` | 1 second to 2 minutes. Applies to each attempt; temporary failures are retried a few times. |
+| `GATEWAY_TIMEOUT` | 1 second to 2 minutes. Applies to each attempt; temporary failures are retried a few times. The request of the 31-day chart, which makes the gateway count a month of events, gets at least 30 seconds for its first attempt; the whole retrieval, including the token and any retry, ends 45 seconds after that. Every other figure is retrieved within 45 seconds in all. |
 
 Define the client in the gateway and give the same values to the viewer:
 
@@ -103,7 +103,7 @@ The token stays in memory and is renewed automatically, for example after a gate
 | `METRICS_CACHE_TTL_DAILY` | 1m to 24h | The same for the events per day (31 days). |
 | `LAST_EVENT_WARN_AFTER` | 1m to 30d (`720h`) | The `last-event` check turns to a warning when the newest event is older. |
 
-The caches are shared by all sessions, so the load on the gateway does not grow with the number of users. A failed retrieval is repeated after 10 seconds at the earliest (1 minute for the 31-day chart), so a gateway that is down is not asked on every page view. The Retry button may ask again after 2 seconds.
+The caches are shared by all sessions, so the load on the gateway does not grow with the number of users. From 80 % of its cache period on, a figure is refreshed in the background: pages keep showing the cached value without waiting, and the new one is usually there before the old one expires. If that early refresh fails, the cached value stays until its cache period ends. After a start the viewer reads all figures once in the background, so the first Overview usually finds them; a figure still being read is waited for briefly and otherwise shown as loading. A failed retrieval is repeated after 10 seconds at the earliest (1 minute for the 31-day chart), so a gateway that is down is not asked on every page view. The Retry button may ask again after 2 seconds.
 
 Choose `POLL_INTERVAL` and `METRICS_CACHE_TTL` together: reloading more often than the cache expires shows no newer data. A long cache period saves gateway requests and shows older values.
 

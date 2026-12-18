@@ -137,5 +137,5 @@ Example: `https://home.example.com/knx/`, where `home.example.com` already serve
 | Links or the style sheet fail below a path (404) | `BASE_PATH` and the proxy disagree: the proxy strips the prefix, or `BASE_PATH` is missing. The proxy must keep `/knx`. |
 | Times are one or two hours off | `TZ` is not set; the default is `UTC`. |
 | The history is cut off or says it may be incomplete | The gateway answered with errors part way, or the range holds more than 1,000,000 events. The table shows what was read. |
-| "Not available" for the 31-day chart only | The gateway failed on that request; it is retried after one minute at the earliest. |
+| "Not available" for the 31-day chart only | The gateway failed on that request, or took longer than 30 seconds (or `GATEWAY_TIMEOUT`, if longer) to count the events of the month; it is retried after one minute at the earliest. With a gateway before `v2026.12.18.1` the request also runs the expensive summary queries; update the gateway. |
 | The container is `unhealthy` | Inspect `docker inspect`'s health log for the check error. The check connects to `HTTP_ADDR` inside the container; map the published host port to that container port separately if the viewer must be reachable externally. |

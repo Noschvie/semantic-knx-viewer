@@ -381,11 +381,34 @@ func (s *Server) eventStats(w http.ResponseWriter, r *http.Request) {
 	if hourly == nil {
 		hourly = []map[string]any{}
 	}
-	body, _ := json.Marshal(map[string]any{
-		"period":  map[string]any{"hours": hours, "sinceISO": since.Format(time.RFC3339Nano)},
-		"summary": map[string]int{"total_events": total},
-		"hourly":  hourly,
-	})
+
+	// fields as in gateway #110: the parts to compute; without summary the
+	// total is the sum of the hours and the unique_* counts are left out.
+	fields := map[string]bool{"summary": true, "hourly": true, "byType": true}
+	if raw, ok := r.URL.Query()["fields"]; ok {
+		fields = map[string]bool{}
+		for _, value := range strings.Split(strings.Join(raw, ","), ",") {
+			if value != "summary" && value != "hourly" && value != "byType" {
+				writeJSON(w, http.StatusBadRequest, "application/json", errorBody(400, "Bad Request", "Unknown fields value"))
+				return
+			}
+			fields[value] = true
+		}
+	}
+	out := map[string]any{"period": map[string]any{"hours": hours, "sinceISO": since.Format(time.RFC3339Nano)}}
+	switch {
+	case fields["summary"]:
+		out["summary"] = map[string]int{"total_events": total, "unique_gas": 3, "unique_sources": 2, "unique_datapoints": 3}
+	case fields["hourly"]:
+		out["summary"] = map[string]int{"total_events": total}
+	}
+	if fields["hourly"] {
+		out["hourly"] = hourly
+	}
+	if fields["byType"] {
+		out["byType"] = []map[string]any{{"event_type": "GroupValue_Write", "count": strconv.Itoa(total)}}
+	}
+	body, _ := json.Marshal(out)
 	writeJSON(w, http.StatusOK, "application/json", string(body))
 }
 

@@ -28,7 +28,21 @@ const (
 	minForceDailyAge = time.Minute
 	// fetchTimeout bounds one retrieval that runs detached from any request.
 	fetchTimeout = 45 * time.Second
+	// dailyAttemptTimeout is the least time one attempt of the 31-day request
+	// gets, GATEWAY_TIMEOUT if that is longer: the gateway counts a month of
+	// events for it, which can take longer than other requests after a start.
+	dailyAttemptTimeout = 30 * time.Second
+	// refreshShare is the part of its cache period after which a value is
+	// refreshed in the background: the next read still gets it at once, and
+	// the new one is usually there before the old one expires.
+	refreshShare = 0.8
 )
+
+// dailyDeadline bounds one retrieval of the 31-day chart: its first attempt
+// gets its full time, and fetchTimeout remains for the token and a retry.
+func dailyDeadline(gatewayTimeout time.Duration) time.Duration {
+	return max(gatewayTimeout, dailyAttemptTimeout) + fetchTimeout
+}
 
 // Metric is one cached measurement with the time it was retrieved.
 type Metric[T any] struct {
@@ -59,8 +73,10 @@ type cell[T any] struct {
 	minForce time.Duration
 	// errTTL is how long a failure is served before asking again.
 	errTTL time.Duration
-	fetch  func(ctx context.Context) (T, error)
-	report func(name string, err error)
+	// deadline bounds one retrieval including its retries.
+	deadline time.Duration
+	fetch    func(ctx context.Context) (T, error)
+	report   func(name string, err error)
 
 	mu       sync.Mutex
 	key      string
@@ -71,18 +87,25 @@ type cell[T any] struct {
 	failedAt time.Time
 	inflight *flight
 	failing  bool
+	// refreshFailedAt is when a background refresh failed while the value was
+	// still valid; the next one waits errTTL.
+	refreshFailedAt time.Time
 }
 
-// flight is one running retrieval and the key it is for.
+// flight is one running retrieval and the key it is for. background marks a
+// refresh of a value that is still valid.
 type flight struct {
-	key  string
-	done chan struct{}
+	key        string
+	done       chan struct{}
+	background bool
 }
 
 // get returns the cached metric, retrieving it first when it is older than
-// the TTL. key partitions the cache: a changed key (e.g. a new calendar day)
-// drops the cached value. force skips the TTL, but not the minimum age.
-// Waiting is bounded by ctx; the retrieval itself continues without it.
+// the TTL. From refreshShare of the TTL on, a read starts a refresh in the
+// background and still returns the cached value at once. key partitions the
+// cache: a changed key (e.g. a new calendar day) drops the cached value. force
+// skips the TTL, but not the minimum age. Waiting is bounded by ctx; the
+// retrieval itself continues without it.
 func (c *cell[T]) get(ctx context.Context, key string, force bool) Metric[T] {
 	c.mu.Lock()
 	if key != c.key {
@@ -99,6 +122,9 @@ func (c *cell[T]) get(ctx context.Context, key string, force bool) Metric[T] {
 			go c.run(c.inflight)
 		}
 		wait = c.inflight.done
+	} else if c.inflight == nil && c.due() {
+		c.inflight = &flight{key: key, done: make(chan struct{}), background: true}
+		go c.run(c.inflight)
 	}
 	c.mu.Unlock()
 
@@ -144,19 +170,41 @@ func (c *cell[T]) fresh(force bool) bool {
 	return age < c.ttl
 }
 
+// due reports whether a valid value should be refreshed in the background:
+// it has reached refreshShare of the TTL, and no background refresh failed
+// within errTTL. It is called with c.mu held, for a fresh cell.
+func (c *cell[T]) due() bool {
+	if c.err != nil || c.fetched.IsZero() {
+		return false
+	}
+	now := c.clock()
+	refreshAfter := time.Duration(float64(c.ttl) * refreshShare)
+	return now.Sub(c.fetched) >= refreshAfter && now.Sub(c.refreshFailedAt) >= c.errTTL
+}
+
 func (c *cell[T]) run(f *flight) {
 	key := f.key
-	ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
+	deadline := c.deadline
+	if deadline <= 0 {
+		deadline = fetchTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	value, err := c.fetch(ctx)
 	cancel()
 
 	c.mu.Lock()
 	if c.key == key {
 		now := c.clock()
-		if err != nil {
-			c.err, c.failedAt = err, now
-		} else {
+		switch {
+		case err == nil:
 			c.value, c.fetched, c.lastOK, c.err = value, now, now, nil
+			c.refreshFailedAt = time.Time{}
+		case f.background && !c.fetched.IsZero() && now.Sub(c.fetched) < c.ttl:
+			// The value is still valid: keep serving it until it expires;
+			// then a read fetches in the foreground and shows the failure.
+			c.refreshFailedAt = now
+		default:
+			c.err, c.failedAt = err, now
 		}
 	}
 	changed := c.key == key && (err != nil) != c.failing
