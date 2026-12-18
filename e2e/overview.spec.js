@@ -179,3 +179,30 @@ for (const width of [320, 375, 820]) {
     }
   });
 }
+
+// Wide: the Gateway tile and the health checks share a row. Phone: they are
+// stacked, and each check keeps name and state on one line.
+test('Service puts status and checks side by side on wide screens', async ({ page }) => {
+  const tile = page.locator('.service-top .tile');
+  const checks = page.locator('.service-top .panel');
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/service');
+  await expect(page.locator('.check')).toHaveCount(5);
+  let t = await tile.boundingBox();
+  let c = await checks.boundingBox();
+  expect(Math.abs(t.y - c.y)).toBeLessThan(2);
+  expect(c.x).toBeGreaterThan(t.x + t.width);
+  expect(t.width).toBeLessThan(c.width);
+
+  await page.setViewportSize({ width: 390, height: 900 });
+  t = await tile.boundingBox();
+  c = await checks.boundingBox();
+  expect(c.y).toBeGreaterThan(t.y + t.height);
+  for (const row of await page.locator('.check').all()) {
+    const name = await row.locator('.check-name').boundingBox();
+    const state = await row.locator('.check-state').boundingBox();
+    expect(Math.abs(name.y - state.y)).toBeLessThan(4);
+    expect(state.x).toBeGreaterThan(name.x + name.width);
+  }
+});

@@ -265,30 +265,33 @@ templ topPanel(v OverviewView) {
 
 // serviceContent is what app.js reloads into #service-live.
 templ serviceContent(v ServiceView) {
-	<section class="tiles tiles-service" aria-label="Status">
-		<div class="tile">
-			<h2 class="tile-label">Gateway</h2>
-			<div class="tile-value tile-word">
-				<span class={ "status-indicator", levelClass(v.Status.Level) } aria-hidden="true"></span>
-				{ v.StatusLabel() }
+	// Status and checks side by side on wide screens, stacked on narrow ones.
+	<div class="service-top">
+		<section class="tiles tiles-service" aria-label="Status">
+			<div class="tile">
+				<h2 class="tile-label">Gateway</h2>
+				<div class="tile-value tile-word">
+					<span class={ "status-indicator", levelClass(v.Status.Level) } aria-hidden="true"></span>
+					{ v.StatusLabel() }
+				</div>
+				<p class="tile-note">{ v.StatusNote() }</p>
+				<div class="tile-foot">@statusRetrieved(v.Status, v.Loc)</div>
 			</div>
-			<p class="tile-note">{ v.StatusNote() }</p>
-			<div class="tile-foot">@statusRetrieved(v.Status, v.Loc)</div>
-		</div>
-	</section>
-	<section class="panel" aria-labelledby="checks-heading">
-		@panelHeading("Service", "checks-heading", "Health checks")
-		<ul class="checks">
-			for _, check := range v.Status.Checks {
-				<li class="check">
-					<span class={ "status-indicator", stateClass(check.State) } aria-hidden="true"></span>
-					<code class="check-name">{ check.Name }</code>
-					<span class="check-state">{ check.State.Label() }</span>
-					<span class="check-detail">{ check.Detail }</span>
-				</li>
-			}
-		</ul>
-	</section>
+		</section>
+		<section class="panel" aria-labelledby="checks-heading">
+			@panelHeading("Service", "checks-heading", "Health checks")
+			<ul class="checks">
+				for _, check := range v.Status.Checks {
+					<li class="check">
+						<span class={ "status-indicator", stateClass(check.State) } aria-hidden="true"></span>
+						<code class="check-name">{ check.Name }</code>
+						<span class="check-state">{ check.State.Label() }</span>
+						<span class="check-detail">{ check.Detail }</span>
+					</li>
+				}
+			</ul>
+		</section>
+	</div>
 	<section class="panel" aria-labelledby="info-heading">
 		@panelHeading("Service", "info-heading", "General information")
 		<dl class="facts">
