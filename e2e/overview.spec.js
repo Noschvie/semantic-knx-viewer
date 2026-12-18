@@ -113,6 +113,48 @@ test('a failed figure stands alone and Retry fetches it again', async ({ page, r
   await expect(page.getByText('Not available')).toHaveCount(0);
 });
 
+// A Retry pressed while a reload on the timer is still running aborts that
+// reload and is sent at once (it renews the idle timeout of the session), and
+// the keyboard focus stays on Retry.
+test('Retry during a slow reload is sent at once and keeps the focus', async ({ page, request }) => {
+  await scenario(request, { fail: ['/api/v2/stats/top-active'] });
+  await expect
+    .poll(async () => (await (await request.get('/fragments/overview?force=1')).text()).includes('Not available'),
+      { timeout: 20_000, intervals: [1000] })
+    .toBe(true);
+
+  // Hold every reload on the timer for 8 s, longer than the test waits.
+  let held = 0;
+  const aborted = [];
+  await page.route('**/fragments/overview*', async (route) => {
+    if (route.request().headers()['x-viewer-poll'] !== '1') return route.continue();
+    held++;
+    await new Promise((resolve) => setTimeout(resolve, 8000));
+    await route.continue().catch(() => {}); // the page may have aborted it
+  });
+  page.on('requestfailed', (r) => {
+    if (r.url().includes('/fragments/overview')) aborted.push(r.url());
+  });
+  const retries = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/fragments/overview?force=1')) retries.push(Date.now());
+  });
+
+  await page.goto('/');
+  const retry = page.locator('.top-panel').getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
+  await expect.poll(() => held, { timeout: 15_000 }).toBe(1); // a reload is in flight
+
+  await retry.focus();
+  const pressed = Date.now();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => retries.length, { timeout: 2_000 }).toBe(1);
+  expect(retries[0] - pressed).toBeLessThan(1_000);
+  await expect.poll(() => aborted.length).toBe(1);
+  await expect(page.locator('.top-panel')).toContainText('Not available');
+  await expect(page.locator('.top-panel').getByRole('button', { name: 'Retry' })).toBeFocused();
+});
+
 test('the page reloads itself while visible, keeps an open table and stops while hidden', async ({ page }) => {
   const fragments = [];
   page.on('request', (r) => {

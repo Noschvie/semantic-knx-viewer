@@ -112,9 +112,12 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 // with HX-Refresh and the browser shows the sign-in page.
 (() => {
 	const lastLoad = new WeakMap();
-	const busy = new WeakSet();
-	// A Retry that comes while a part is reloading runs right after it, so the
-	// click is never lost (it also renews the idle timeout of the session).
+	// busy maps a part with a request in flight to whether it is a Retry.
+	const busy = new WeakMap();
+	// A Retry that comes while a part is reloading on the timer aborts that
+	// reload and is sent at once: the click is never lost, renews the idle
+	// timeout of the session right away, and the focus stays on Retry because
+	// the aborted reload swaps nothing.
 	const forceNext = new WeakSet();
 	const pendingDelay = 1500;
 
@@ -140,12 +143,16 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 	const refresh = (el, force) => {
 		if (!window.htmx) return;
 		if (busy.has(el)) {
-			if (force) forceNext.add(el);
+			// A second Retry while one is in flight changes nothing.
+			if (force && !busy.get(el) && !forceNext.has(el)) {
+				forceNext.add(el);
+				window.htmx.trigger(el, "htmx:abort"); // done() then sends the Retry
+			}
 			return;
 		}
 		const base = el.dataset.refreshUrl;
 		if (!base) return;
-		busy.add(el);
+		busy.set(el, force);
 		const open = [...el.querySelectorAll("details[id][open]")].map((d) => d.id);
 		const focus = focusKey(el);
 		const url = force ? `${base}${base.includes("?") ? "&" : "?"}force=1` : base;
