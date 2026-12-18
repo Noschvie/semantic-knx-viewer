@@ -16,12 +16,18 @@ services:
     # publish it on another host port.
     ports:
       - "${VIEWER_PORT:-8091}:8091"
+    # The history cache holds up to 2,000,000 events; while cached histories
+    # are refreshed, their old versions stay until the new ones are read, so
+    # up to 4,000,000 events (about 110 MB of heap, up to 175 MB at the peak
+    # of the reads). GOMEMLIMIT makes the Go runtime collect garbage before
+    # it reaches the container limit.
     deploy:
       resources:
         limits:
           cpus: '0.5'
-          memory: 64M
+          memory: 384M
     environment:
+      GOMEMLIMIT: 300MiB
       TZ: ${TZ:-UTC}
       BASE_PATH: ${BASE_PATH:-}
       # Required: without sign-in everyone who reaches the port can read the

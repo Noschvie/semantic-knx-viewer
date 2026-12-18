@@ -245,7 +245,8 @@ func loadOIDC(get func(name, fallback string) string, basePath string) (OIDCConf
 	}
 	// Validated as given: a malformed value (e.g. only slashes) must fail the
 	// start, never turn sign-in off. Issuer identifiers and the callback have
-	// no query or fragment.
+	// no query or fragment, and none of them carries credentials. Errors show
+	// the value redacted, so a password in a URL never reaches the log.
 	for _, check := range []struct {
 		name, value string
 		plain       bool
@@ -258,9 +259,9 @@ func loadOIDC(get func(name, fallback string) string, basePath string) (OIDCConf
 			continue
 		}
 		u, err := url.Parse(check.value)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil ||
 			(check.plain && (u.RawQuery != "" || u.ForceQuery || u.Fragment != "")) {
-			return OIDCConfig{}, fmt.Errorf("%s must be an http(s) URL without query or fragment, got %q", check.name, check.value)
+			return OIDCConfig{}, fmt.Errorf("%s must be an http(s) URL without credentials, query or fragment, got %q", check.name, redactURL(check.value))
 		}
 	}
 	cfg.IssuerURL = strings.TrimRight(cfg.IssuerURL, "/")
@@ -275,7 +276,7 @@ func loadOIDC(get func(name, fallback string) string, basePath string) (OIDCConf
 	}
 	callback, _ := url.Parse(cfg.CallbackURL)
 	if callback.Path != callbackPath {
-		return OIDCConfig{}, fmt.Errorf("OIDC_CALLBACK_URL must have the path %s, got %q", callbackPath, cfg.CallbackURL)
+		return OIDCConfig{}, fmt.Errorf("OIDC_CALLBACK_URL must have the path %s, got %q", callbackPath, redactURL(cfg.CallbackURL))
 	}
 	return cfg, nil
 }
