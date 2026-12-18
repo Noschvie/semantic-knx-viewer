@@ -670,13 +670,10 @@ func TestAFinishedReadMakesRoomInTheCache(t *testing.T) {
 
 func TestMaxEventsCannotBeRaisedAboveTheCap(t *testing.T) {
 	s := New(&stub{}, Config{MaxEvents: 5 * MaxEvents})
-	if s.maxEvents != MaxEvents || s.maxPages != 2*MaxEvents/pageSize+1 {
+	if s.maxEvents != MaxEvents || s.maxPages != MaxEvents+1 {
 		t.Errorf("maxEvents %d, maxPages %d", s.maxEvents, s.maxPages)
 	}
-	small := New(&stub{}, Config{MaxEvents: 1500})
-	if small.maxPages != 5 {
-		t.Errorf("maxPages for 1500 events = %d, want 5", small.maxPages)
-	}
+
 }
 
 func TestASeriesRejectsTimesItCannotHold(t *testing.T) {
@@ -688,5 +685,24 @@ func TestASeriesRejectsTimesItCannotHold(t *testing.T) {
 	}
 	if s.Len() != 0 {
 		t.Errorf("%d rows", s.Len())
+	}
+}
+
+// A gateway may send short pages: up to the event cap, a history is still
+// read in full however small its pages are.
+func TestShortPagesAreReadUpToTheEventCap(t *testing.T) {
+	const asOf = "2026-12-18T07:00:00.000000Z"
+	var pages []page
+	for i := range 10 {
+		next := fmt.Sprintf("c%d", i+1)
+		if i == 9 {
+			next = ""
+		}
+		stamp := time.Date(2026, 12, 18, 6, 0, i, 0, time.UTC).Format(time.RFC3339)
+		pages = append(pages, page{events: []gateway.Resource{resource(fmt.Sprintf("e%d", i), stamp, "1")}, meta: meta(asOf, next)})
+	}
+	snap := stubbedWith(t, Config{MaxEvents: 10}, pages...)
+	if !snap.Complete || snap.Events.Len() != 10 {
+		t.Errorf("snapshot = complete %v, %d events, err %v; want all 10", snap.Complete, snap.Events.Len(), snap.Err)
 	}
 }

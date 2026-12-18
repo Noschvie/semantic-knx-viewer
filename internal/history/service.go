@@ -39,8 +39,10 @@ const (
 	// minForceAge and minForceErrAge limit manual refreshes.
 	minForceAge    = 5 * time.Second
 	minForceErrAge = 2 * time.Second
-	// scanTimeout bounds one traversal, which runs detached from any request.
-	scanTimeout = 10 * time.Minute
+	// scanTimeout bounds one traversal, which runs detached from any request,
+	// once it has a slot; queueTimeout bounds the wait for the slot.
+	scanTimeout  = 10 * time.Minute
+	queueTimeout = 10 * time.Minute
 	// refreshGrace is how long a view with an older history waits for the
 	// traversal that replaces it.
 	refreshGrace = time.Second
@@ -135,8 +137,10 @@ type Service struct {
 	minForceErr time.Duration
 	loc         *time.Location
 	maxEvents   int
-	// maxPages bounds a traversal that does not end: twice the pages that
-	// maxEvents needs, so a gateway that sends short pages still fits.
+	// maxPages bounds a traversal that does not end. Every page that
+	// promises more has at least one event (traverse), so maxEvents bounds
+	// the pages; this guard only names that bound, and scanTimeout bounds
+	// the time.
 	maxPages int
 	now      func() time.Time
 	logger   *slog.Logger
@@ -204,7 +208,7 @@ func New(src Source, cfg Config) *Service {
 	if s.maxEvents <= 0 || s.maxEvents > MaxEvents {
 		s.maxEvents = MaxEvents
 	}
-	s.maxPages = 2*((s.maxEvents+pageSize-1)/pageSize) + 1
+	s.maxPages = s.maxEvents + 1
 	if s.ttl <= 0 {
 		s.ttl = defaultTTL
 	}
@@ -363,24 +367,27 @@ func (s *Service) snapshot(e *entry) Snapshot {
 }
 
 func (s *Service) scan(q Query, e *entry, r *run) {
-	ctx, cancel := context.WithTimeout(context.Background(), scanTimeout)
-	// Wait for a slot; the range is resolved once the read can start.
+	// Wait for a slot; the range is resolved and the traversal's time
+	// counted once the read can start.
 	var asOf time.Time
 	var err error
+	queued := time.NewTimer(queueTimeout)
 	select {
 	case s.slots <- struct{}{}:
 		r.started.Store(true)
-	case <-ctx.Done():
+	case <-queued.C:
 		err = &gateway.Error{Kind: gateway.KindTimeout}
 	}
+	queued.Stop()
 	began := s.now()
 	start, end := q.Range.Resolve(began, s.loc)
 	res := result{start: start, end: end, events: &Series{}}
 	if err == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), scanTimeout)
 		asOf, err = s.fetch(ctx, q.ID, &res, r)
+		cancel()
 		<-s.slots
 	}
-	cancel()
 	res.asOf = asOf
 	res.events.seal()
 	res.analysis = Analyze(res.events, q.DPT, start, end)
