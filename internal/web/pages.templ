@@ -3,10 +3,12 @@
 
 package web
 
-templ OverviewPage(meta PageMeta) {
+templ OverviewPage(meta PageMeta, v OverviewView) {
 	@Layout(meta) {
 		@pageHeading("", "Overview", "Live KNX data from the semantic-knx-gateway.")
-		@placeholderPanel("Overview", "The overview with the number of datapoints, rooms and recent changes arrives in a later phase.")
+		<div id="overview-live" data-refresh-url={ appURL(ctx, "/fragments/overview") }>
+			@overviewContent(v)
+		</div>
 	}
 }
 
@@ -17,10 +19,12 @@ templ DatapointsPage(meta PageMeta) {
 	}
 }
 
-templ ServicePage(meta PageMeta) {
+templ ServicePage(meta PageMeta, v ServiceView) {
 	@Layout(meta) {
 		@pageHeading("", "Service", "Status of the gateway and its database.")
-		@placeholderPanel("Service", "The status of the gateway and its database arrives in a later phase.")
+		<div id="service-live" data-refresh-url={ appURL(ctx, "/fragments/service") }>
+			@serviceContent(v)
+		</div>
 	}
 }
 

@@ -1,0 +1,157 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Package dashboard holds the statistics and health that Overview, Service
+// and the status bar show. All sessions share one cache, so the gateway is
+// asked at most once per metric and cache period no matter how many pages are
+// open (spec 4.1, D11, K15).
+package dashboard
+
+import (
+	"context"
+	"sync"
+	"time"
+)
+
+const (
+	// errorTTL is how long a failed retrieval is remembered. Without it every
+	// page view would hit a gateway that is down.
+	errorTTL = 10 * time.Second
+	// minForceAge and minForceErrAge limit manual retries: pressing "Refresh"
+	// repeatedly must not turn into a stream of gateway requests.
+	minForceAge    = 5 * time.Second
+	minForceErrAge = 2 * time.Second
+	// minForceDailyAge is longer for the 31-day chart, which reads the most.
+	minForceDailyAge = time.Minute
+	// fetchTimeout bounds one retrieval that runs detached from any request.
+	fetchTimeout = 45 * time.Second
+)
+
+// Metric is one cached measurement with the time it was retrieved.
+type Metric[T any] struct {
+	// Value is only meaningful when Err is nil and Fetched is not zero.
+	Value T
+	// Fetched is when Value was retrieved from the gateway.
+	Fetched time.Time
+	// Err is why the latest retrieval failed. A failed retrieval never serves
+	// the older value, so a page cannot show stale numbers as current.
+	Err error
+	// LastOK is the time of the latest successful retrieval, kept to tell the
+	// user how old the last known good data is.
+	LastOK time.Time
+	// Pending means there is nothing to show yet: the first retrieval is still
+	// running.
+	Pending bool
+}
+
+// OK reports whether Value can be shown.
+func (m Metric[T]) OK() bool { return m.Err == nil && !m.Pending && !m.Fetched.IsZero() }
+
+// cell caches one metric with a single-flight retrieval.
+type cell[T any] struct {
+	name  string
+	clock func() time.Time
+	ttl   time.Duration
+	// minForce is the age below which a manual refresh is not sent on.
+	minForce time.Duration
+	fetch    func(ctx context.Context) (T, error)
+	report   func(name string, err error)
+
+	mu       sync.Mutex
+	key      string
+	value    T
+	fetched  time.Time
+	lastOK   time.Time
+	err      error
+	failedAt time.Time
+	inflight chan struct{}
+	failing  bool
+}
+
+// get returns the cached metric, retrieving it first when it is older than
+// the TTL. key partitions the cache: a changed key (e.g. a new calendar day)
+// drops the cached value. force skips the TTL, but not the minimum age.
+// Waiting is bounded by ctx; the retrieval itself continues without it.
+func (c *cell[T]) get(ctx context.Context, key string, force bool) Metric[T] {
+	c.mu.Lock()
+	if key != c.key {
+		c.key = key
+		var zero T
+		c.value, c.fetched, c.lastOK, c.err, c.failedAt = zero, time.Time{}, time.Time{}, nil, time.Time{}
+	}
+	var wait chan struct{}
+	if !c.fresh(force) {
+		if c.inflight == nil {
+			c.inflight = make(chan struct{})
+			go c.run(c.inflight, key)
+		}
+		wait = c.inflight
+	}
+	c.mu.Unlock()
+
+	if wait != nil {
+		select {
+		case <-wait:
+		case <-ctx.Done():
+		}
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.key != key {
+		return Metric[T]{Pending: true}
+	}
+	m := Metric[T]{Err: c.err, LastOK: c.lastOK}
+	if c.err == nil {
+		m.Value, m.Fetched = c.value, c.fetched
+	}
+	// Nothing to show yet: the first retrieval is still running, or it was
+	// for a previous key and is being repeated.
+	m.Pending = c.err == nil && c.fetched.IsZero()
+	return m
+}
+
+// fresh is called with c.mu held.
+func (c *cell[T]) fresh(force bool) bool {
+	now := c.clock()
+	if c.err != nil {
+		age := now.Sub(c.failedAt)
+		if force {
+			return age < minForceErrAge
+		}
+		return age < errorTTL
+	}
+	if c.fetched.IsZero() {
+		return false
+	}
+	age := now.Sub(c.fetched)
+	if force {
+		return age < c.minForce
+	}
+	return age < c.ttl
+}
+
+func (c *cell[T]) run(done chan struct{}, key string) {
+	ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
+	value, err := c.fetch(ctx)
+	cancel()
+
+	c.mu.Lock()
+	if c.key == key {
+		now := c.clock()
+		if err != nil {
+			c.err, c.failedAt = err, now
+		} else {
+			c.value, c.fetched, c.lastOK, c.err = value, now, now, nil
+		}
+	}
+	changed := (err != nil) != c.failing
+	c.failing = err != nil
+	c.inflight = nil
+	c.mu.Unlock()
+	close(done)
+
+	if changed && c.report != nil {
+		c.report(c.name, err)
+	}
+}

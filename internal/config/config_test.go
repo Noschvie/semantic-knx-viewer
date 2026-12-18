@@ -52,6 +52,33 @@ func TestLoadValues(t *testing.T) {
 	}
 }
 
+func TestLoadMetricsSettings(t *testing.T) {
+	cfg, err := Load(lookupFrom(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.MetricsTTL != time.Minute || cfg.MetricsTTLDaily != 15*time.Minute || cfg.LastEventWarnAfter != time.Hour {
+		t.Errorf("defaults = %s, %s, %s", cfg.MetricsTTL, cfg.MetricsTTLDaily, cfg.LastEventWarnAfter)
+	}
+	cfg, err = Load(lookupFrom(map[string]string{
+		"METRICS_CACHE_TTL": "30s", "METRICS_CACHE_TTL_DAILY": "1h", "LAST_EVENT_WARN_AFTER": "6h",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.MetricsTTL != 30*time.Second || cfg.MetricsTTLDaily != time.Hour || cfg.LastEventWarnAfter != 6*time.Hour {
+		t.Errorf("values = %s, %s, %s", cfg.MetricsTTL, cfg.MetricsTTLDaily, cfg.LastEventWarnAfter)
+	}
+	for _, env := range []map[string]string{
+		{"METRICS_CACHE_TTL": "1s"}, {"METRICS_CACHE_TTL": "2h"}, {"METRICS_CACHE_TTL": "often"},
+		{"METRICS_CACHE_TTL_DAILY": "10s"}, {"LAST_EVENT_WARN_AFTER": "0s"}, {"LAST_EVENT_WARN_AFTER": "1000h"},
+	} {
+		if _, err := Load(lookupFrom(env)); err == nil {
+			t.Errorf("Load(%v) accepted", env)
+		}
+	}
+}
+
 func TestLoadGatewayDefaults(t *testing.T) {
 	cfg, err := Load(lookupFrom(map[string]string{
 		"GATEWAY_URL":           "http://gateway:3000",

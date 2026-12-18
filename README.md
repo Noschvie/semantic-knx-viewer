@@ -64,6 +64,10 @@ GATEWAY_CLIENT_SECRET=<secret>
 
 `GATEWAY_CLIENT_SECRET` is required when `GATEWAY_URL` is set. The token is kept in memory only and renewed automatically, for example after a gateway restart. Each attempt times out after `GATEWAY_TIMEOUT` (default `10s`); temporary failures are retried a few times. Error details from the gateway are never shown in the browser or the logs.
 
+### Overview and Service
+
+Without `GATEWAY_URL` every figure reads "Not available" and the status is "Unknown". With a gateway, the visible pages reload their live parts every `POLL_INTERVAL` (default `30s`); hidden tabs do not poll. The statistics are cached in the viewer and shared by all sessions: `METRICS_CACHE_TTL` (default `60s`) for the tiles, the hourly chart and the top list, `METRICS_CACHE_TTL_DAILY` (default `15m`) for the 31-day chart. `LAST_EVENT_WARN_AFTER` (default `60m`) sets when the `last-event` check turns to a warning. The day chart shows days before the oldest stored event as "No data" instead of 0, so a gateway that keeps fewer than 31 days of events is visible in the chart.
+
 ## Related Projects
 
 - [semantic-knx-gateway](https://github.com/Noschvie/semantic-knx-gateway): KNX backend implementing the KNX IoT 3rd Party API with a semantic layer

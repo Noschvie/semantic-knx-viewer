@@ -9,10 +9,14 @@ Playwright tests of the viewer. `playwright.config.js` starts:
 - `mock-oidc.js`, a mock OIDC provider that emulates the Keycloak endpoints of a
   realm (not a real Keycloak) on `4184` (users `alice` with the role
   `knx-viewer` and `bob` without it, password `test-password`), and a third
-  viewer on `4187` with sign-in enabled against it, project `auth`.
+  viewer on `4187` with sign-in enabled against it, project `auth`;
+- `mock-gateway.js`, a mock semantic-knx-gateway (token, health, statistics) on
+  `4188` whose events are dated relative to now, and a fourth viewer on `4189`
+  in front of it (`POLL_INTERVAL=5s`, `METRICS_CACHE_TTL=5s`), project
+  `gateway`. `POST /test/scenario` with `{"fail": ["/api/v2/stats"]}` switches
+  endpoints to errors, `POST /test/reset` restores it.
 
-The projects `chromium` and `base-path` run without sign-in; a later phase adds
-a fake gateway here.
+The projects `chromium` and `base-path` run without sign-in and without a gateway.
 
 ```bash
 cd e2e

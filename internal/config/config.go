@@ -38,6 +38,15 @@ type Config struct {
 	// PollInterval is how often visible pages refresh themselves (D5),
 	// default 30s.
 	PollInterval time.Duration
+	// MetricsTTL is how long a cached gateway statistic (events, health) stays
+	// fresh and is shared between all sessions (METRICS_CACHE_TTL, spec 4.1).
+	MetricsTTL time.Duration
+	// MetricsTTLDaily is the same for the 31-day chart, which reads a lot of
+	// history (METRICS_CACHE_TTL_DAILY).
+	MetricsTTLDaily time.Duration
+	// LastEventWarnAfter is the age of the newest event from which the
+	// "last-event" service check warns (LAST_EVENT_WARN_AFTER).
+	LastEventWarnAfter time.Duration
 	// OIDC is the Keycloak sign-in; disabled (development mode, "No sign-in")
 	// when OIDC_ISSUER_URL is empty.
 	OIDC OIDCConfig
@@ -145,6 +154,24 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 			minPollInterval, maxPollInterval, value)
 	}
 	cfg.PollInterval = interval
+
+	for _, d := range []struct {
+		name, fallback string
+		min, max       time.Duration
+		dst            *time.Duration
+	}{
+		{"METRICS_CACHE_TTL", "60s", 5 * time.Second, time.Hour, &cfg.MetricsTTL},
+		{"METRICS_CACHE_TTL_DAILY", "15m", time.Minute, 24 * time.Hour, &cfg.MetricsTTLDaily},
+		{"LAST_EVENT_WARN_AFTER", "60m", time.Minute, 30 * 24 * time.Hour, &cfg.LastEventWarnAfter},
+	} {
+		value := get(d.name, d.fallback)
+		parsed, err := time.ParseDuration(value)
+		if err != nil || parsed < d.min || parsed > d.max {
+			return Config{}, fmt.Errorf("%s must be a duration between %s and %s (e.g. %s), got %q",
+				d.name, d.min, d.max, d.fallback, value)
+		}
+		*d.dst = parsed
+	}
 
 	oidc, err := loadOIDC(get, cfg.BasePath)
 	if err != nil {

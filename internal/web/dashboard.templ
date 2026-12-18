@@ -1,0 +1,307 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import (
+	"strconv"
+	"time"
+)
+
+// overviewContent is what app.js reloads into #overview-live. Every tile and
+// panel stands alone: one that fails shows "Not available" and a retry, the
+// others keep their values (spec 3.7). A failed value is never shown as 0.
+templ overviewContent(v OverviewView) {
+	<section class="tiles" aria-label="Key figures">
+		@gatewayTile(v)
+		@eventsTile(v)
+		@datapointsTile(v)
+		@databaseTile(v)
+	</section>
+	<div class="panels">
+		@hourlyPanel(v)
+		@dailyPanel(v)
+		@topPanel(v)
+	</div>
+	if v.Pending() {
+		<span data-pending hidden></span>
+	}
+}
+
+templ gatewayTile(v OverviewView) {
+	<a class="tile tile-link" href={ appURL(ctx, "/service") }>
+		<h2 class="tile-label">Gateway</h2>
+		<div class="tile-value tile-word">
+			<span class={ "status-indicator", levelClass(v.O.Status.Level) } aria-hidden="true"></span>
+			{ v.O.Status.Level.String() }
+		</div>
+		<p class="tile-note">{ v.GatewayNote() }</p>
+		<div class="tile-foot">@retrieved(v.O.Status.Retrieved, v.Loc)</div>
+	</a>
+}
+
+templ eventsTile(v OverviewView) {
+	if v.O.Events24.OK() {
+		<div class="tile">
+			<h2 class="tile-label">Events · 24 h</h2>
+			<div class="tile-value">{ number(v.O.Events24.Value) }</div>
+			<p class="tile-note">stored in the last 24 hours</p>
+			<div class="tile-foot">@retrieved(v.O.Events24.Fetched, v.Loc)</div>
+		</div>
+	} else {
+		<div class="tile tile-problem">
+			@tileProblem("Events · 24 h", stateOf(v.O.Events24), v.Loc)
+		</div>
+	}
+}
+
+templ datapointsTile(v OverviewView) {
+	if v.O.Datapoints.OK() {
+		<a class="tile tile-link" href={ appURL(ctx, "/datapoints") }>
+			<h2 class="tile-label">Datapoints</h2>
+			<div class="tile-value">{ number(v.O.Datapoints.Value.WithState) } / { number(v.O.Datapoints.Value.Total) }</div>
+			<p class="tile-note">with state / total</p>
+			<div class="tile-foot">@retrieved(v.O.Datapoints.Fetched, v.Loc)</div>
+		</a>
+	} else {
+		<div class="tile tile-problem">
+			@tileProblem("Datapoints", stateOf(v.O.Datapoints), v.Loc)
+		</div>
+	}
+}
+
+templ databaseTile(v OverviewView) {
+	if v.O.Database.OK() {
+		<div class="tile">
+			<h2 class="tile-label">Database</h2>
+			if v.O.Database.Value.Size != "" {
+				<div class="tile-value">{ v.O.Database.Value.Size }</div>
+			} else {
+				<div class="tile-value tile-word">Not reported</div>
+			}
+			<p class="tile-note">
+				if v.O.Database.Value.FirstEvent.IsZero() {
+					no event stored yet
+				} else {
+					oldest event { dateTime(v.Loc, v.O.Database.Value.FirstEvent) }
+				}
+			</p>
+			<div class="tile-foot">@retrieved(v.O.Database.Fetched, v.Loc)</div>
+		</div>
+	} else {
+		<div class="tile tile-problem">
+			@tileProblem("Database", stateOf(v.O.Database), v.Loc)
+		</div>
+	}
+}
+
+templ tileProblem(label string, s metricState, loc *time.Location) {
+	<h2 class="tile-label">{ label }</h2>
+	@problemBody(s, loc)
+}
+
+// problemBody is shown in place of a value that could not be read: the
+// reason as text, when data was last good, and a retry where one can help.
+templ problemBody(s metricState, loc *time.Location) {
+	if s.Pending {
+		<div class="tile-value tile-word">Loading…</div>
+	} else {
+		<div class="tile-value tile-word">Not available</div>
+		<p class="tile-note">{ s.Message }</p>
+		<p class="tile-note">
+			if s.LastOK.IsZero() {
+				No data received yet.
+			} else {
+				Last data from <time datetime={ isoTime(s.LastOK) }>{ dateTime(loc, s.LastOK) }</time>.
+			}
+		</p>
+		if s.CanRetry {
+			<button type="button" class="button secondary" data-refresh-now>Retry</button>
+		}
+	}
+}
+
+// retrieved names the time of the retrieval behind a value (spec 3.2).
+templ retrieved(at time.Time, loc *time.Location) {
+	if !at.IsZero() {
+		<span class="retrieved">Updated <time datetime={ isoTime(at) }>{ clockTime(loc, at) }</time></span>
+	}
+}
+
+templ panelHeading(eyebrow, id, title string) {
+	<div class="panel-heading">
+		<div>
+			<div class="eyebrow">{ eyebrow }</div>
+			<h2 id={ id }>{ title }</h2>
+		</div>
+	</div>
+}
+
+templ hourlyPanel(v OverviewView) {
+	<section class="panel chart-panel" aria-labelledby="hourly-heading">
+		@panelHeading("Last 24 hours", "hourly-heading", "Events per hour")
+		if v.O.Hourly.OK() {
+			@barChart(v.Hourly)
+			<p class="retrieved">@retrieved(v.O.Hourly.Fetched, v.Loc)</p>
+		} else {
+			@problemBody(stateOf(v.O.Hourly), v.Loc)
+		}
+	</section>
+}
+
+templ dailyPanel(v OverviewView) {
+	<section class="panel chart-panel" aria-labelledby="daily-heading">
+		@panelHeading("Last 31 days", "daily-heading", "Events per day")
+		if v.O.Daily.OK() {
+			@barChart(v.Daily)
+			<p class="retrieved">@retrieved(v.O.Daily.Fetched, v.Loc)</p>
+		} else {
+			@problemBody(stateOf(v.O.Daily), v.Loc)
+		}
+	</section>
+}
+
+// barChart is a bar chart as SVG with the same values as a table. The table is a
+// <details>, so it opens without JavaScript.
+templ barChart(c ChartView) {
+	<div class="chart">
+		<div class="chart-y" aria-hidden="true">
+			<span>{ c.MaxLabel }</span>
+			<span>0</span>
+		</div>
+		<div class="chart-plot">
+			<svg class="chart-svg" viewBox={ c.ViewBox } preserveAspectRatio="none" role="img" aria-label={ c.Summary }>
+				<line class="chart-axis" x1="0" y1="100" x2={ strconv.Itoa(c.AxisEnd) } y2="100"></line>
+				for _, bar := range c.Bars {
+					<rect class={ bar.Class } x={ bar.X } y={ bar.Y } width={ bar.W } height={ bar.H }>
+						<title>{ bar.Title }</title>
+					</rect>
+				}
+			</svg>
+		</div>
+		<div class="chart-x" aria-hidden="true">
+			for _, l := range c.Labels {
+				if l.Late {
+					<span class="x-slot x-late"><span class="x-label">{ l.Text }</span></span>
+				} else {
+					<span class="x-slot"><span class="x-label">{ l.Text }</span></span>
+				}
+			}
+		</div>
+	</div>
+	<ul class="legend">
+		<li><span class="swatch" aria-hidden="true"></span>Events</li>
+		if c.HasPart {
+			<li><span class="swatch partial" aria-hidden="true"></span>Still running</li>
+		}
+		if c.HasNoData {
+			<li><span class="swatch nodata" aria-hidden="true"></span>No data</li>
+		}
+	</ul>
+	if c.Approximate {
+		<p class="chart-note">Approximate: the time zone has an offset that is not a whole hour, so the day limits follow the nearest whole hour.</p>
+	}
+	<details class="chart-table" id={ c.ID + "-table" }>
+		<summary>Show as table</summary>
+		<table>
+			<thead>
+				<tr><th scope="col">{ c.PeriodCol }</th><th scope="col" class="num">Events</th><th scope="col">Note</th></tr>
+			</thead>
+			<tbody>
+				for _, row := range c.Rows {
+					<tr><td>{ row.Period }</td><td class="num">{ row.Count }</td><td>{ row.Note }</td></tr>
+				}
+			</tbody>
+		</table>
+	</details>
+}
+
+templ topPanel(v OverviewView) {
+	<section class="panel top-panel" aria-labelledby="top-heading">
+		@panelHeading("Last 24 hours", "top-heading", "Most active datapoints")
+		if v.O.Top.OK() {
+			if len(v.O.Top.Value) == 0 {
+				<p class="empty-hint">No events in the last 24 hours.</p>
+			} else {
+				<ol class="top-list">
+					for _, dp := range v.O.Top.Value {
+						<li class="top-row">
+							<span class="top-name">
+								if dp.ID != "" {
+									<a href={ datapointURL(ctx, dp.ID) }>{ topName(dp) }</a>
+								} else {
+									{ topName(dp) }
+								}
+							</span>
+							<span class="top-ga mono">{ dp.GA }</span>
+							<span class="top-count">{ plural(dp.EventCount, "event") }</span>
+							if dp.CurrentValue != "" {
+								<span class="top-value"><span class="sr-only">Current value </span>{ dp.CurrentValue }</span>
+							} else {
+								<span class="top-value top-none">no value</span>
+							}
+						</li>
+					}
+				</ol>
+			}
+			<p class="retrieved">@retrieved(v.O.Top.Fetched, v.Loc)</p>
+		} else {
+			@problemBody(stateOf(v.O.Top), v.Loc)
+		}
+	</section>
+}
+
+// serviceContent is what app.js reloads into #service-live.
+templ serviceContent(v ServiceView) {
+	<section class="tiles tiles-service" aria-label="Status">
+		<div class="tile">
+			<h2 class="tile-label">Gateway</h2>
+			<div class="tile-value tile-word">
+				<span class={ "status-indicator", levelClass(v.Status.Level) } aria-hidden="true"></span>
+				{ v.StatusLabel() }
+			</div>
+			<p class="tile-note">{ v.StatusNote() }</p>
+			<div class="tile-foot">@retrieved(v.Status.Retrieved, v.Loc)</div>
+		</div>
+	</section>
+	<section class="panel" aria-labelledby="checks-heading">
+		@panelHeading("Service", "checks-heading", "Health checks")
+		<ul class="checks">
+			for _, check := range v.Status.Checks {
+				<li class="check">
+					<span class={ "status-indicator", stateClass(check.State) } aria-hidden="true"></span>
+					<code class="check-name">{ check.Name }</code>
+					<span class="check-state">{ check.State.Label() }</span>
+					<span class="check-detail">{ check.Detail }</span>
+				</li>
+			}
+		</ul>
+	</section>
+	<section class="panel" aria-labelledby="info-heading">
+		@panelHeading("Service", "info-heading", "General information")
+		<dl class="facts">
+			for _, fact := range v.Facts() {
+				<div class="fact"><dt>{ fact.Label }</dt><dd>{ fact.Value }</dd></div>
+			}
+		</dl>
+		if v.Status.Stats.OK() {
+			<p class="retrieved">@retrieved(v.Status.Stats.Fetched, v.Loc)</p>
+		} else {
+			@problemBody(stateOf(v.Status.Stats), v.Loc)
+		}
+	</section>
+	if v.Pending() {
+		<span data-pending hidden></span>
+	}
+}
+
+// statusSegments is the content of the status bar's segments; app.js reloads
+// it. The state is always written out, never shown by colour alone.
+templ statusSegments(v StatusView) {
+	<a class="status-segment status-gateway" href={ appURL(ctx, "/service") }><span class={ "status-indicator", v.GatewayClass() } aria-hidden="true"></span><strong>Gateway</strong><span class="status-detail">{ v.GatewayText() }</span></a>
+	<span class="status-segment status-db"><span class={ "status-indicator", stateClass(v.Database().State) } aria-hidden="true"></span><strong>Database</strong><span class="status-detail">{ v.Database().State.Label() }</span></span>
+	<span class="status-segment status-zone">times in { v.TimeZone }</span>
+	if v.Status.Pending {
+		<span data-pending hidden></span>
+	}
+}

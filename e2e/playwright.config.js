@@ -4,7 +4,7 @@
 // Browser tests of the Semantic KNX Viewer: the viewer (go run) on a fixed
 // local port, a second one with BASE_PATH=/knx behind a small reverse proxy,
 // and a third one with Keycloak sign-in against a mock OIDC provider
-// (mock-oidc.js). The fake gateway is added with the phase that needs it.
+// (mock-oidc.js), a fourth one in front of a mock gateway (mock-gateway.js).
 // See README.md in this folder.
 const { defineConfig } = require('@playwright/test');
 
@@ -18,6 +18,8 @@ const basePathPort = 4185;
 const proxyPort = 4186;
 const oidcPort = 4184;
 const authPort = 4187;
+const gatewayPort = 4188;
+const livePort = 4189;
 
 module.exports = defineConfig({
   testDir: '.',
@@ -45,6 +47,8 @@ module.exports = defineConfig({
     { name: 'base-path', testMatch: '**/base-path.spec.js', use: { baseURL: `http://127.0.0.1:${proxyPort}` } },
     // The viewer with Keycloak sign-in (mock-oidc.js).
     { name: 'auth', testMatch: '**/auth.spec.js', use: { baseURL: `http://127.0.0.1:${authPort}` } },
+    // The viewer with a gateway (mock-gateway.js): Overview and Service.
+    { name: 'gateway', testMatch: '**/overview.spec.js', use: { baseURL: `http://127.0.0.1:${livePort}` } },
   ],
   webServer: [
     {
@@ -84,6 +88,27 @@ module.exports = defineConfig({
         OIDC_COOKIE_SECURE: 'false',
       },
       url: `http://127.0.0.1:${authPort}/healthz`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+    {
+      command: 'node mock-gateway.js',
+      url: `http://127.0.0.1:${gatewayPort}/test/health`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+    {
+      command: 'go run ../cmd/semantic-knx-viewer',
+      env: {
+        HTTP_ADDR: `127.0.0.1:${livePort}`,
+        TZ: 'Europe/Vienna',
+        GATEWAY_URL: `http://127.0.0.1:${gatewayPort}`,
+        GATEWAY_CLIENT_SECRET: 'e2e-gateway-secret',
+        // The smallest values the viewer accepts, so the tests need not wait.
+        POLL_INTERVAL: '5s',
+        METRICS_CACHE_TTL: '5s',
+      },
+      url: `http://127.0.0.1:${livePort}/healthz`,
       reuseExistingServer: false,
       timeout: 180_000,
     },

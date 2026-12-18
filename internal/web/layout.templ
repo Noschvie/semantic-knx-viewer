@@ -3,6 +3,8 @@
 
 package web
 
+import "strconv"
+
 // Layout is the app shell, ported from the Phylax Syslog Viewer (design v2):
 // a sticky header with the top bar (brand, the pages, user menu), the page in
 // <main> and the status bar. Below 45rem the pages move into a second row of
@@ -29,7 +31,7 @@ templ Layout(meta PageMeta) {
 		<body hx-boost="true">
 			// The first thing a keyboard reaches (WCAG 2.4.1).
 			<a class="skip sr-only" href="#main">Skip to content</a>
-			<div class="app-shell">
+			<div class="app-shell" data-poll={ strconv.Itoa(meta.PollSeconds) }>
 				<header class="top">
 					<div class="tb">
 						<div class="shell-in tb-in">
@@ -257,15 +259,13 @@ templ pageHeading(eyebrow, title, subtitle string) {
 	</div>
 }
 
-// statusBar is fixed to the bottom of the window. The gateway and database
-// segments are placeholders until the gateway client exists (phase 3/4); the
-// state is always written out, never shown by colour alone.
+// statusBar is fixed to the bottom of the window. Its segments show the same
+// overall status as the Gateway tile and reload themselves (app.js); the state
+// is always written out, never shown by colour alone.
 templ statusBar(meta PageMeta) {
 	<footer class="status-bar" aria-label="Status">
-		<div class="status-bar-segments">
-			<span class="status-segment status-gateway"><span class="status-indicator muted" aria-hidden="true"></span><strong>Gateway</strong><span class="status-detail">Unknown</span></span>
-			<span class="status-segment status-db"><span class="status-indicator muted" aria-hidden="true"></span><strong>Database</strong><span class="status-detail">Unknown</span></span>
-			<span class="status-segment status-zone">times in { meta.TimeZone }</span>
+		<div class="status-bar-segments" data-refresh-url={ appURL(ctx, "/fragments/status") }>
+			@statusSegments(StatusView{Status: meta.Status, TimeZone: meta.TimeZone})
 		</div>
 		<span class="status-version" title="Semantic KNX Viewer">{ meta.Version }</span>
 	</footer>
