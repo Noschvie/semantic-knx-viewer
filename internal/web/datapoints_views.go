@@ -48,14 +48,42 @@ type listState struct {
 	// Events is the page of the event table of the detail page; the list
 	// and the breadcrumb do not carry it.
 	Events int
+	// Range, From and To are the history range of the detail page, as they
+	// were typed: the name of a preset or "custom", and the local times of a
+	// custom range. The list and the breadcrumb do not carry them either.
+	Range, From, To string
 }
 
+// inputLimit bounds the text of a range input; a time is 19 characters.
+const inputLimit = 40
+
 func parseListState(values url.Values) listState {
-	return listState{
+	s := listState{
 		Query:  datapoints.NormalizeQuery(values.Get("q")),
 		Page:   positive(values.Get("page")),
 		Events: positive(values.Get("hp")),
+		Range:  boundedInput(values.Get("range")),
+		From:   boundedInput(values.Get("from")),
+		To:     boundedInput(values.Get("to")),
 	}
+	if s.Range == "" && (s.From != "" || s.To != "") {
+		s.Range = string(history.Custom)
+	}
+	if s.Range != string(history.Custom) {
+		s.From, s.To = "", ""
+	}
+	if s.Range == string(history.Last24Hours) {
+		s.Range = ""
+	}
+	return s
+}
+
+func boundedInput(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) > inputLimit {
+		return s[:inputLimit]
+	}
+	return s
 }
 
 // positive reads a page number; anything else is page 1.
@@ -68,18 +96,37 @@ func positive(s string) int {
 }
 
 // withQuery appends the search and the page to a path as a query string.
-func (s listState) withQuery(path string) string { return s.encode(path, 1) }
+func (s listState) withQuery(path string) string { return s.encode(path, 1, false) }
 
-// withEvents is withQuery and the page of the event table.
-func (s listState) withEvents(path string, events int) string { return s.encode(path, events) }
+// withEvents is withQuery, the history range and the page of the event table.
+func (s listState) withEvents(path string, events int) string { return s.encode(path, events, true) }
 
-func (s listState) encode(path string, events int) string {
+// withPreset is withQuery and the range of a preset: the first page of its
+// events.
+func (s listState) withPreset(path string, preset history.Preset) string {
+	s.Range, s.From, s.To = string(preset), "", ""
+	if preset == history.Last24Hours {
+		s.Range = ""
+	}
+	return s.encode(path, 1, true)
+}
+
+func (s listState) encode(path string, events int, withRange bool) string {
 	values := url.Values{}
 	if s.Query != "" {
 		values.Set("q", s.Query)
 	}
 	if s.Page > 1 {
 		values.Set("page", strconv.Itoa(s.Page))
+	}
+	if withRange && s.Range != "" {
+		values.Set("range", s.Range)
+		if s.From != "" {
+			values.Set("from", s.From)
+		}
+		if s.To != "" {
+			values.Set("to", s.To)
+		}
 	}
 	if events > 1 {
 		values.Set("hp", strconv.Itoa(events))
@@ -203,8 +250,7 @@ type DatapointView struct {
 	Err   error
 	State listState
 	Loc   *time.Location
-	// History is the last 24 hours of the datapoint; only set once the
-	// datapoint could be read.
+	// History is the history panel of the datapoint, set by the handler.
 	History HistoryView
 }
 
@@ -212,17 +258,6 @@ func newDatapointView(id string, dp datapoints.Datapoint, fetched time.Time, err
 	v := DatapointView{ID: id, DP: dp, Fetched: fetched, Err: err, State: state, Loc: loc}
 	if err == nil {
 		v.Value = dp.Display()
-	}
-	return v
-}
-
-// WithHistory adds the history of the datapoint; the page of the event table
-// is kept in the state, so a reload stays on it. Until events are there
-// (loading, failed) the requested page is kept as it is, not reset to 1.
-func (v DatapointView) WithHistory(snap history.Snapshot) DatapointView {
-	v.History = newHistoryView(v.ID, v.DP, snap, v.State, v.Loc)
-	if len(snap.Events) > 0 {
-		v.State.Events = v.History.Page
 	}
 	return v
 }
@@ -276,9 +311,10 @@ func (v DatapointView) Crumbs() []Crumb {
 // ListPath is the list with the state the user came from.
 func (v DatapointView) ListPath() string { return v.State.withQuery("/datapoints") }
 
-// FragmentPath is where app.js reloads the live part from.
+// FragmentPath is where app.js reloads the live part from; the history has
+// its own (HistoryView.FragmentPath).
 func (v DatapointView) FragmentPath() string {
-	return v.State.withEvents("/fragments/datapoints/"+url.PathEscape(v.ID), v.State.Events)
+	return v.State.withQuery("/fragments/datapoints/" + url.PathEscape(v.ID))
 }
 
 // Problem is what the page shows when the datapoint could not be read.

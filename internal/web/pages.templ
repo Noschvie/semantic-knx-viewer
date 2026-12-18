@@ -41,6 +41,7 @@ templ DatapointPage(meta PageMeta, v DatapointView) {
 			<div id="datapoint-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
 				@datapointContent(v)
 			</div>
+			@historyPanel(v.History)
 		}
 	}
 }

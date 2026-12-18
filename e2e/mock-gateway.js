@@ -109,12 +109,15 @@ function datapoints(url, res) {
 // History events, relative to the start of the mock, so the last 24 hours of
 // the viewer hold them for the whole run. dp-4 has none; dp-129 and dp-130
 // have 1150, which takes two requests of 1000 (dp-130 pages, dp-129 fails on
-// the second request); dp-128 fails as a whole; dp-6 was captured under
-// another DPT.
+// the second request); dp-127 has 2600; dp-128 fails as a whole; dp-6 was
+// captured under another DPT. dp-120 also has events of 3, 12 and 45 days ago.
 const bootedAt = Date.now();
 const minute = 60_000;
+const dayMs = 24 * 60 * minute;
 const historyOf = {
-  'dp-120': { dpt: '9.001', values: [19.5, 20.1, 21.4, 22.8, 21.9, 20.7, 20.2, 21.0, 22.3, 23.1, 22.0, 21.4], every: 90 * minute },
+  // past: older events in days before the start of the mock, oldest first;
+  // they show in 7 days (3), in a month (12) and in neither (45).
+  'dp-120': { dpt: '9.001', values: [19.5, 20.1, 21.4, 22.8, 21.9, 20.7, 20.2, 21.0, 22.3, 23.1, 22.0, 21.4], every: 90 * minute, past: [[45, 15.5], [12, 17.5], [3, 18.5]] },
   'dp-1': { dpt: '1.001', values: [true, false, true, true, false, true], every: 120 * minute },
   'dp-5': { dpt: '16.000', values: ['Stage one', 'Stage two', 'Ventilation-stage-three-boost-mode-active-until-manual-reset'], every: 200 * minute },
   'dp-6': { dpt: '1.018', values: [true, false, true], every: 150 * minute },
@@ -122,7 +125,15 @@ const historyOf = {
   'dp-130': { dpt: '9.001', values: Array.from({ length: 1150 }, (_, i) => 18 + ((i * 7) % 90) / 10), every: minute },
   'dp-129': { dpt: '9.001', values: Array.from({ length: 1150 }, (_, i) => 18 + ((i * 7) % 90) / 10), every: minute },
   'dp-128': { dpt: '9.001', values: [20, 22, 21], every: 60 * minute },
+  // 2600 events every 3 minutes: 480 within 24 hours, all of them within 7 days.
+  'dp-127': { dpt: '9.001', values: Array.from({ length: 2600 }, (_, i) => 18 + ((i * 7) % 90) / 10), every: 3 * minute },
 };
+
+function historyOfDatapoint(spec) {
+  const past = (spec.past ?? []).map(([days, value]) => ({ at: bootedAt - days * dayMs, value }));
+  const recent = spec.values.map((value, i, list) => ({ at: bootedAt - (list.length - i) * spec.every, value }));
+  return [...past, ...recent].map((e, i) => ({ ...e, i }));
+}
 
 function historyEvents(key, url, res) {
   const found = datapointList.find((dp) => dp.id === key || dp.meta.datapointId === key || dp.meta.ga === key);
@@ -138,6 +149,10 @@ function historyEvents(key, url, res) {
   }
   if (scenario.failCursor && url.searchParams.get('cursor')) {
     return json(res, 503, { errors: [{ status: '503', title: 'Service Unavailable' }] }, apiType);
+  }
+  if (scenario.badCursorOnce && url.searchParams.get('cursor')) {
+    scenario.badCursorOnce = false;
+    return json(res, 400, { errors: [{ status: '400', title: 'Bad Request', detail: 'invalid cursor' }] }, apiType);
   }
   // Like the gateway, the cursor is bound to datapoint, range and limit; a
   // cursor that does not decode or belongs to another query is a 400.
@@ -160,13 +175,7 @@ function historyEvents(key, url, res) {
   }
 
   const spec = historyOf[found.id];
-  const all = (spec?.values ?? [])
-    .map((value, i, list) => ({
-      at: bootedAt - (list.length - i) * spec.every,
-      value,
-      i,
-    }))
-    .filter((e) => e.at >= start && e.at < asOf);
+  const all = (spec ? historyOfDatapoint(spec) : []).filter((e) => e.at >= start && e.at < asOf);
   const page = all.slice(offset, offset + limit);
   const next = offset + limit < all.length ? Buffer.from(JSON.stringify({ bound, offset: offset + limit, asOf })).toString('base64url') : null;
   const data = page.map((e) => ({

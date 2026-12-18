@@ -158,10 +158,10 @@ Issue: [#6](https://github.com/Noschvie/semantic-knx-viewer/issues/6)
 
 **6b — Ranges up to one calendar month.** Issue: [#8](https://github.com/Noschvie/semantic-knx-viewer/issues/8)
 
-- [ ] Ranges 24 hours, 7 days, 1 month and custom up to one calendar month; longer ranges rejected with a message
-- [ ] Time input in `TZ` and conversion to RFC 3339; ambiguous or non-existent local times at DST changes are rejected, not guessed
-- [ ] Paging through large results (many pages) with progress; restart on `400` for a cursor that no longer matches
-- [ ] Chart reduction only when visible and with the full table still reachable
+- [x] Ranges 24 hours, 7 days, 1 month and custom up to one calendar month; longer ranges rejected with a message
+- [x] Time input in `TZ` and conversion to RFC 3339; ambiguous or non-existent local times at DST changes are rejected, not guessed
+- [x] Paging through large results (many pages) with progress; restart on `400` for a cursor that no longer matches
+- [x] Chart reduction only when visible and with the full table still reachable
 
 **Done when:** 6a meets K3 for history values; 6b meets K4 and K5.
 

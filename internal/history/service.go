@@ -8,8 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -20,29 +20,33 @@ import (
 )
 
 const (
-	// Window is the range of the history view: the last 24 hours.
-	Window = 24 * time.Hour
-
 	// pageSize is the events per request, the most the gateway allows.
 	pageSize = 1000
 	// MaxEvents bounds what one traversal keeps. More is not read; the
-	// result then says it is incomplete instead of looking complete.
-	MaxEvents = 50000
+	// result then says it is incomplete instead of looking complete. At one
+	// event per minute a month has 43,200 events, at one per second 2.6
+	// million: those are read up to this bound and no further.
+	MaxEvents = 1_000_000
 	// maxPages bounds a traversal that does not end.
 	maxPages = 2 * MaxEvents / pageSize
+	// maxTotalEvents bounds the events of all cached histories together.
+	maxTotalEvents = 2 * MaxEvents
 
 	defaultTTL = time.Minute
+	// closedTTL is how long a range that ended before it was read is kept:
+	// only late imports can still change it.
+	closedTTL = 15 * time.Minute
 	// errTTL is how long a failed traversal is remembered.
 	errTTL = 10 * time.Second
 	// minForceAge and minForceErrAge limit manual refreshes.
 	minForceAge    = 5 * time.Second
 	minForceErrAge = 2 * time.Second
 	// scanTimeout bounds one traversal, which runs detached from any request.
-	scanTimeout = 2 * time.Minute
+	scanTimeout = 10 * time.Minute
 	// refreshGrace is how long a view with an older history waits for the
 	// traversal that replaces it.
 	refreshGrace = time.Second
-	// maxEntries bounds the datapoints kept in the cache.
+	// maxEntries bounds the histories kept in the cache.
 	maxEntries = 8
 	// maxIDLength bounds the ID of a request.
 	maxIDLength = 200
@@ -55,8 +59,8 @@ var (
 	// events read are the oldest ones of the range.
 	ErrTooMany = errors.New("history: more events than the viewer reads")
 	// ErrChanged is the failure of a traversal whose pages do not fit
-	// together (a repeated event, or another upper bound than the first
-	// page). The result is not complete.
+	// together (a repeated event, events out of order, or another upper
+	// bound than the first page). The result is not complete.
 	ErrChanged = errors.New("history: the events changed while they were read")
 )
 
@@ -68,17 +72,33 @@ type Source interface {
 // Config tunes the Service.
 type Config struct {
 	// TTL is how long a complete history is served to all sessions; one
-	// minute if zero.
+	// minute if zero. A history that took long to read is kept longer.
 	TTL time.Duration
+	// Location is the time zone of the calendar days and months of the
+	// ranges (TZ); UTC if nil.
+	Location *time.Location
+	// MaxEvents is how many events one traversal keeps; the package's
+	// MaxEvents if zero.
+	MaxEvents int
 	// Now is the clock; time.Now if nil.
 	Now    func() time.Time
 	Logger *slog.Logger
 }
 
-// Snapshot is the history of one datapoint as the latest traversal delivered it.
+// Query is a history to read: the events of the datapoint with the public
+// resource ID ID in Range, read under its current DPT.
+type Query struct {
+	ID    string
+	DPT   string
+	Range Range
+}
+
+// Snapshot is a history as the latest traversal delivered it.
 type Snapshot struct {
-	// Events are in ascending order of time.
-	Events []Event
+	// Events are in ascending order of time; nil until something was read.
+	Events *Series
+	// Analysis counts the events and draws the chart.
+	Analysis
 	// Start and End are the requested range [Start, End).
 	Start, End time.Time
 	// AsOf is the upper bound the gateway froze for the traversal: events
@@ -101,15 +121,17 @@ type Snapshot struct {
 	Pending bool
 }
 
-// Service reads the last 24 hours of datapoints and shares the result between
-// all sessions: one traversal per datapoint and cache period, however many
-// sessions look at it.
+// Service reads the histories of datapoints and shares the result between
+// all sessions: one traversal per datapoint, range and cache period, however
+// many sessions look at it.
 type Service struct {
 	src         Source
 	ttl         time.Duration
 	errTTL      time.Duration
 	minForce    time.Duration
 	minForceErr time.Duration
+	loc         *time.Location
+	maxEvents   int
 	now         func() time.Time
 	logger      *slog.Logger
 
@@ -117,7 +139,7 @@ type Service struct {
 	entries map[string]*entry
 }
 
-// entry is the cache of one datapoint.
+// entry is the cache of one history.
 type entry struct {
 	good    *result
 	bad     *failure
@@ -126,10 +148,25 @@ type entry struct {
 	used    time.Time
 }
 
+// events is what the entry holds in memory.
+func (e *entry) events() int {
+	n := 0
+	if e.good != nil {
+		n += e.good.events.Len()
+	}
+	if e.bad != nil {
+		n += e.bad.events.Len()
+	}
+	return n
+}
+
 type result struct {
-	events           []Event
+	events           *Series
+	analysis         Analysis
 	start, end, asOf time.Time
 	at               time.Time
+	// ttl is how long the result is served without a new traversal.
+	ttl time.Duration
 }
 
 // failure is the latest failed traversal. Its events are kept only while no
@@ -148,9 +185,15 @@ type run struct {
 // New creates a Service. A nil src means no gateway is configured: every read
 // then fails with ErrNotConfigured.
 func New(src Source, cfg Config) *Service {
-	s := &Service{src: src, ttl: cfg.TTL, now: cfg.Now, logger: cfg.Logger, entries: map[string]*entry{}}
+	s := &Service{src: src, ttl: cfg.TTL, loc: cfg.Location, maxEvents: cfg.MaxEvents, now: cfg.Now, logger: cfg.Logger, entries: map[string]*entry{}}
+	if s.maxEvents <= 0 {
+		s.maxEvents = MaxEvents
+	}
 	if s.ttl <= 0 {
 		s.ttl = defaultTTL
+	}
+	if s.loc == nil {
+		s.loc = time.UTC
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -164,24 +207,27 @@ func New(src Source, cfg Config) *Service {
 	return s
 }
 
-// Recent returns the events of the last 24 hours of the datapoint with the
-// public resource ID id. The range ends when the traversal starts, so it
-// moves on with every cache period. With force the TTL is skipped, but not
-// the minimum age. Waiting is bounded by ctx; the traversal itself continues
-// without it.
-func (s *Service) Recent(ctx context.Context, id string, force bool) Snapshot {
+// Read returns the history of q. A range that moves with the time (the last
+// 24 hours, 7 days, month) ends when the traversal starts, so it moves on
+// with every cache period. With force the TTL is skipped, but not the minimum
+// age. Waiting is bounded by ctx; the traversal itself continues without it.
+func (s *Service) Read(ctx context.Context, q Query, force bool) Snapshot {
 	if s.src == nil {
 		return Snapshot{Err: ErrNotConfigured}
 	}
-	if id == "" || len(id) > maxIDLength {
+	if q.ID == "" || len(q.ID) > maxIDLength || len(q.DPT) > maxIDLength {
 		return Snapshot{Err: &gateway.Error{Kind: gateway.KindNotFound}}
 	}
+	if err := q.Range.Validate(s.loc); err != nil {
+		return Snapshot{Err: err}
+	}
+	key := q.ID + "\x00" + q.DPT + "\x00" + q.Range.key()
 
 	s.mu.Lock()
-	e := s.entry(id)
+	e := s.entry(key)
 	if e.cur == nil && !s.fresh(e, force) {
 		e.cur = &run{done: make(chan struct{})}
-		go s.scan(id, e, e.cur)
+		go s.scan(q, e, e.cur)
 	}
 	var wait <-chan struct{}
 	var grace <-chan time.Time
@@ -208,31 +254,41 @@ func (s *Service) Recent(ctx context.Context, id string, force bool) Snapshot {
 	return s.snapshot(e)
 }
 
-// entry returns the cache entry of id, evicting the least recently used ones
-// that are not being read. It is called with s.mu held.
-func (s *Service) entry(id string) *entry {
-	e, ok := s.entries[id]
+// entry returns the cache entry of key, evicting the least recently used ones
+// that are not being read until few enough histories with few enough events
+// are kept. It is called with s.mu held.
+func (s *Service) entry(key string) *entry {
+	e, ok := s.entries[key]
 	if !ok {
 		e = &entry{}
-		s.entries[id] = e
+		s.entries[key] = e
 	}
 	e.used = s.now()
-	for len(s.entries) > maxEntries {
-		oldest, oldestID := time.Time{}, ""
-		for key, other := range s.entries {
+	for len(s.entries) > maxEntries || s.total() > maxTotalEvents {
+		oldest, oldestKey := time.Time{}, ""
+		for k, other := range s.entries {
 			if other == e || other.cur != nil {
 				continue
 			}
-			if oldestID == "" || other.used.Before(oldest) {
-				oldest, oldestID = other.used, key
+			if oldestKey == "" || other.used.Before(oldest) {
+				oldest, oldestKey = other.used, k
 			}
 		}
-		if oldestID == "" {
+		if oldestKey == "" {
 			break
 		}
-		delete(s.entries, oldestID)
+		delete(s.entries, oldestKey)
 	}
 	return e
+}
+
+// total is called with s.mu held.
+func (s *Service) total() int {
+	n := 0
+	for _, e := range s.entries {
+		n += e.events()
+	}
+	return n
 }
 
 // fresh is called with s.mu held.
@@ -250,7 +306,7 @@ func (s *Service) fresh(e *entry, force bool) bool {
 		if force {
 			return age < s.minForce
 		}
-		return age < s.ttl
+		return age < e.good.ttl
 	}
 	return false
 }
@@ -263,7 +319,7 @@ func (s *Service) snapshot(e *entry) Snapshot {
 		snap.Loaded = int(e.cur.loaded.Load())
 	}
 	from := func(r result) {
-		snap.Events, snap.Start, snap.End, snap.AsOf, snap.Fetched = r.events, r.start, r.end, r.asOf, r.at
+		snap.Events, snap.Analysis, snap.Start, snap.End, snap.AsOf, snap.Fetched = r.events, r.analysis, r.start, r.end, r.asOf, r.at
 	}
 	switch {
 	case e.good != nil:
@@ -281,23 +337,26 @@ func (s *Service) snapshot(e *entry) Snapshot {
 	return snap
 }
 
-func (s *Service) scan(id string, e *entry, r *run) {
+func (s *Service) scan(q Query, e *entry, r *run) {
 	ctx, cancel := context.WithTimeout(context.Background(), scanTimeout)
-	end := s.now().UTC().Truncate(time.Millisecond)
-	res := result{start: end.Add(-Window), end: end}
-	asOf, err := s.fetch(ctx, id, &res, r)
+	began := s.now()
+	start, end := q.Range.Resolve(began, s.loc)
+	res := result{start: start, end: end, events: &Series{}}
+	asOf, err := s.fetch(ctx, q.ID, &res, r)
 	cancel()
 	res.asOf = asOf
-	sort.SliceStable(res.events, func(i, j int) bool { return res.events[i].Time.Before(res.events[j].Time) })
+	res.events.seal()
+	res.analysis = Analyze(res.events, q.DPT, start, end)
 
 	s.mu.Lock()
 	res.at = s.now()
+	res.ttl = s.keepFor(q.Range, end, began, res.at.Sub(began))
 	if err == nil {
 		e.good, e.bad = &res, nil
 	} else {
 		e.bad = &failure{result: res, err: err}
 		if e.good != nil {
-			e.bad.events = nil
+			e.bad.events, e.bad.analysis = nil, Analysis{}
 		}
 	}
 	changed := (err != nil) != e.failing
@@ -308,40 +367,76 @@ func (s *Service) scan(id string, e *entry, r *run) {
 
 	if changed {
 		if err != nil {
-			s.logger.Warn("history read failed", "datapoint", id, "events", len(res.events), "error", err.Error())
+			s.logger.Warn("history read failed", "datapoint", q.ID, "range", q.Range.key(), "events", res.events.Len(), "error", err.Error())
 		} else {
-			s.logger.Info("history read succeeded again", "datapoint", id, "events", len(res.events))
+			s.logger.Info("history read succeeded again", "datapoint", q.ID, "range", q.Range.key(), "events", res.events.Len())
 		}
 	}
+}
+
+// keepFor is how long a history is served from the cache. A long traversal is
+// not repeated at every period, and a range that was over before it was read
+// only changes with late imports.
+func (s *Service) keepFor(r Range, end, began time.Time, took time.Duration) time.Duration {
+	ttl := max(s.ttl, 10*took)
+	if r.Preset == Custom && !end.After(began) {
+		ttl = max(ttl, closedTTL)
+	}
+	return ttl
 }
 
 // fetch follows the cursors of all pages of [res.start, res.end). Only a nil
 // error means the history is complete; the events read so far are in res with
 // any error.
 //
+// A cursor that the gateway no longer accepts (400 after the first page)
+// starts the traversal again once, with a new upper bound.
+func (s *Service) fetch(ctx context.Context, id string, res *result, r *run) (asOf time.Time, err error) {
+	for attempt := 0; ; attempt++ {
+		var rejected bool
+		asOf, rejected, err = s.traverse(ctx, id, res, r)
+		if !rejected || attempt > 0 {
+			return asOf, err
+		}
+		res.events = &Series{}
+		r.loaded.Store(0)
+	}
+}
+
+// traverse is one pass over the pages. rejected means a page after the first
+// was refused as a bad request: the cursor no longer matches.
+//
 // The first request freezes the upper bound of the traversal (spec 4.2), so
 // later telegrams cannot shift pages. Backdated imports and deletions can
 // still change the range meanwhile; the page shows asOf, not a claim of
 // completeness against those.
-func (s *Service) fetch(ctx context.Context, id string, res *result, r *run) (asOf time.Time, err error) {
+func (s *Service) traverse(ctx context.Context, id string, res *result, r *run) (asOf time.Time, rejected bool, err error) {
 	query := url.Values{
 		"start": {res.start.Format(time.RFC3339Nano)},
 		"end":   {res.end.Format(time.RFC3339Nano)},
 		"limit": {strconv.Itoa(pageSize)},
 	}
 	path := gateway.Path("datapoints", id, "history-events")
-	seen := map[string]struct{}{}
+	invalid := &gateway.Error{Kind: gateway.KindInvalid}
+	events := res.events
+
+	// Events come in ascending order of time. One that goes back in time, or
+	// one of the latest timestamp that is repeated, shows pages that do not
+	// fit together.
+	var last time.Time
+	tied := map[string]struct{}{}
 	cursor := ""
 	for pages := 0; ; pages++ {
 		if pages >= maxPages {
-			return asOf, &gateway.Error{Kind: gateway.KindInvalid}
+			return asOf, false, invalid
 		}
 		if cursor != "" {
 			query.Set("cursor", cursor)
 		}
 		col, err := s.src.GetCollection(ctx, path, query)
 		if err != nil {
-			return asOf, err
+			var gwErr *gateway.Error
+			return asOf, pages > 0 && errors.As(err, &gwErr) && gwErr.Status == http.StatusBadRequest, err
 		}
 
 		var meta struct {
@@ -355,7 +450,7 @@ func (s *Service) fetch(ctx context.Context, id string, res *result, r *run) (as
 		// Without meta.page nothing says whether pages follow, so the result
 		// could not be called complete.
 		if err := col.DecodeMeta(&meta); err != nil || meta.Page == nil || len(meta.Page.NextCursor) == 0 {
-			return asOf, &gateway.Error{Kind: gateway.KindInvalid}
+			return asOf, false, invalid
 		}
 		// An asOf that does not parse cannot show that the pages share one
 		// upper bound, so the answer breaks the contract.
@@ -363,7 +458,7 @@ func (s *Service) fetch(ctx context.Context, id string, res *result, r *run) (as
 		if meta.Query.AsOf != "" {
 			parsed, perr := time.Parse(time.RFC3339Nano, meta.Query.AsOf)
 			if perr != nil {
-				return asOf, &gateway.Error{Kind: gateway.KindInvalid}
+				return asOf, false, invalid
 			}
 			got = parsed
 		}
@@ -372,38 +467,47 @@ func (s *Service) fetch(ctx context.Context, id string, res *result, r *run) (as
 			asOf = got
 		case got.IsZero() != asOf.IsZero():
 			// One page names the upper bound, another does not.
-			return asOf, &gateway.Error{Kind: gateway.KindInvalid}
+			return asOf, false, invalid
 		case !got.Equal(asOf):
-			return asOf, ErrChanged
+			return asOf, false, ErrChanged
 		}
 
 		for _, resource := range col.Data {
 			ev, err := decodeEvent(resource)
 			if err != nil {
-				return asOf, err
+				return asOf, false, err
 			}
-			if _, dup := seen[ev.ID]; dup {
-				return asOf, ErrChanged
+			switch {
+			case ev.Time.Before(last):
+				return asOf, false, ErrChanged
+			case ev.Time.After(last):
+				last = ev.Time
+				clear(tied)
 			}
-			seen[ev.ID] = struct{}{}
-			if len(res.events) >= MaxEvents {
-				return asOf, ErrTooMany
+			if _, dup := tied[ev.ID]; dup {
+				return asOf, false, ErrChanged
 			}
-			res.events = append(res.events, ev)
+			tied[ev.ID] = struct{}{}
+			if events.Len() >= s.maxEvents {
+				return asOf, false, ErrTooMany
+			}
+			if err := events.add(ev); err != nil {
+				return asOf, false, err
+			}
 		}
-		r.loaded.Store(int64(len(res.events)))
+		r.loaded.Store(int64(events.Len()))
 
 		var next *string
 		if err := json.Unmarshal(meta.Page.NextCursor, &next); err != nil {
-			return asOf, &gateway.Error{Kind: gateway.KindInvalid}
+			return asOf, false, invalid
 		}
 		if next == nil {
-			return asOf, nil
+			return asOf, false, nil
 		}
 		// A cursor that does not advance, or a page that claims more to come
 		// but is empty, would loop for ever.
 		if *next == "" || *next == cursor || len(col.Data) == 0 {
-			return asOf, &gateway.Error{Kind: gateway.KindInvalid}
+			return asOf, false, invalid
 		}
 		cursor = *next
 	}

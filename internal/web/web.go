@@ -45,8 +45,8 @@ type Dependencies struct {
 	// Datapoints supplies the datapoint list and details; nil means no
 	// gateway is configured.
 	Datapoints Catalog
-	// History supplies the events of the last 24 hours of a datapoint; nil
-	// means no gateway is configured.
+	// History supplies the events of a datapoint for a range of up to one
+	// calendar month; nil means no gateway is configured.
 	History History
 	// PollInterval is how often visible pages reload their live parts (D5);
 	// 30 seconds if zero.
@@ -87,7 +87,7 @@ func NewHandler(deps Dependencies) http.Handler {
 		deps.Datapoints = datapoints.New(nil, datapoints.Config{Now: deps.Now, Logger: deps.Logger})
 	}
 	if deps.History == nil {
-		deps.History = history.New(nil, history.Config{Now: deps.Now, Logger: deps.Logger})
+		deps.History = history.New(nil, history.Config{Location: deps.Location, Now: deps.Now, Logger: deps.Logger})
 	}
 	h := &handler{Dependencies: deps, assetVersion: assetVersion(deps.Version, deps.Now())}
 
@@ -104,6 +104,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	pages.HandleFunc("GET /service", h.service)
 	pages.HandleFunc("GET /fragments/datapoints", h.datapointsFragment)
 	pages.HandleFunc("GET /fragments/datapoints/{id}", h.datapointFragment)
+	pages.HandleFunc("GET /fragments/datapoints/{id}/history", h.historyFragment)
 	pages.HandleFunc("GET /fragments/overview", h.overviewFragment)
 	pages.HandleFunc("GET /fragments/service", h.serviceFragment)
 	pages.HandleFunc("GET /fragments/status", h.statusFragment)
