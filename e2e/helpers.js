@@ -21,4 +21,21 @@ function nav(page, name) {
   return page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name, exact: true });
 }
 
-module.exports = { watchConsole, nav };
+// A failed read of the gateway stays in the viewer's cache for at least 10 s,
+// whatever the test did to the mock afterwards. Resets the mock and waits
+// until the overview and the service page of the viewer show data again.
+async function healthy(request, viewer) {
+  await request.post('http://127.0.0.1:4188/test/reset');
+  for (let i = 0; i < 30; i++) {
+    const [overview, service] = await Promise.all([
+      request.get(`${viewer}/fragments/overview`),
+      request.get(`${viewer}/fragments/service`),
+    ]);
+    const bad = (await overview.text()).includes('Not available') || (await service.text()).includes('Not available');
+    if (!bad) return;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new Error('the viewer did not recover from the failed reads');
+}
+
+module.exports = { watchConsole, nav, healthy };

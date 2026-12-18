@@ -1,0 +1,127 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Visual snapshots of every page in both themes at the reference sizes (see
+// the visual-* projects). The pixels depend on the fonts and the rasteriser
+// of the machine, so the baselines come from one pinned environment, the
+// Playwright container of CI (E2E_VISUAL_CONTAINER=1); everywhere else
+// the tests are skipped. visual.css hides what changes from run to run.
+// Update the baselines with the "Visual baselines" workflow (README.md).
+const path = require('path');
+const { test, expect } = require('@playwright/test');
+const { healthy } = require('./helpers');
+
+const enabled = process.env.E2E_VISUAL_CONTAINER === '1';
+const gateway = 'http://127.0.0.1:4188';
+const auth = 'http://127.0.0.1:4187';
+const stylePath = path.join(__dirname, 'visual.css');
+
+test.skip(!enabled, 'baselines exist for the pinned container only (E2E_VISUAL_CONTAINER=1)');
+// stylePath is a file of this folder; the page's CSP must not block it.
+test.use({ bypassCSP: true });
+
+test.beforeEach(async ({ request }, testInfo) => {
+  await healthy(request, testInfo.project.use.baseURL);
+});
+
+// Waits for the data of the page and the fonts, then compares the whole page.
+// The status bar is fixed to the bottom of the window: the window is made as
+// tall as the page, so the bar sits below the content as it does when scrolled
+// to the end, instead of across the middle of a full-page capture.
+async function shot(page, name) {
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => document.fonts.ready);
+  const { width } = page.viewportSize();
+  let height = 0;
+  for (let i = 0; i < 4; i++) {
+    const next = await page.evaluate(() =>
+      Math.ceil(Math.max(document.documentElement.scrollHeight, document.querySelector('.app-shell').getBoundingClientRect().bottom + scrollY)),
+    );
+    if (next === height) break;
+    height = next;
+    await page.setViewportSize({ width, height: Math.min(Math.max(height, 400), 10000) });
+    await page.waitForTimeout(200);
+  }
+  await expect(page).toHaveScreenshot(`${name}.png`, {
+    animations: 'disabled',
+    caret: 'hide',
+    stylePath,
+    // the age of the oldest event is relative to now
+    mask: [page.locator('.tile-note', { hasText: 'oldest event' })],
+    maxDiffPixelRatio: 0.002,
+  });
+}
+
+for (const scheme of ['light', 'dark']) {
+  test.describe(`${scheme} theme`, () => {
+    test.use({ colorScheme: scheme });
+
+    test('overview', async ({ page }) => {
+      await page.goto('/');
+      await expect(page.locator('.tile').first()).toBeVisible();
+      await expect(page.locator('.tile-problem')).toHaveCount(0);
+      await shot(page, `overview-${scheme}`);
+    });
+
+    test('service', async ({ page }) => {
+      await page.goto('/service');
+      await expect(page.locator('.checks')).toBeVisible();
+      await shot(page, `service-${scheme}`);
+    });
+
+    test('datapoints', async ({ page }) => {
+      await page.goto('/datapoints?page=3');
+      await expect(page.locator('.dp-table tbody tr').first()).toBeVisible();
+      await shot(page, `datapoints-${scheme}`);
+    });
+
+    test('datapoint with history', async ({ page }) => {
+      await page.goto('/datapoints/dp-120');
+      await expect(page.locator('.hist-table tbody tr').first()).toBeVisible();
+      await shot(page, `datapoint-${scheme}`);
+    });
+
+    test('history, rejected range', async ({ page }) => {
+      await page.goto('/datapoints/dp-120?range=custom&from=2026-12-02T10:00&to=2026-12-01T10:00');
+      await expect(page.getByRole('alert').first()).toBeVisible();
+      await shot(page, `history-rejected-${scheme}`);
+    });
+
+    test('menu', async ({ page }) => {
+      await page.goto('/service');
+      await expect(page.locator('.checks')).toBeVisible();
+      if (page.viewportSize().width >= 720) {
+        await page.locator('summary.um-btn').click();
+        await expect(page.locator('details.usermenu[open]')).toBeVisible();
+      } else {
+        await page.getByRole('button', { name: 'Open navigation' }).click();
+        await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeVisible();
+      }
+      await shot(page, `menu-${scheme}`);
+    });
+
+    test('sign-in and access denied', async ({ page }) => {
+      await page.goto(`${auth}/`);
+      await expect(page.getByRole('heading', { name: 'Sign in', level: 1 })).toBeVisible();
+      await shot(page, `signin-${scheme}`);
+      await page.getByRole('link', { name: 'Sign in with Keycloak' }).click();
+      await page.getByLabel('Username').fill('bob');
+      await page.getByLabel('Password').fill('test-password');
+      await page.getByRole('button', { name: 'Sign in' }).click();
+      await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+      await shot(page, `access-denied-${scheme}`);
+    });
+  });
+}
+
+// Last, in both themes: a failed read stays in the viewer's cache for 10 s,
+// and healthy() lets every other test wait that out.
+test('overview, not available', async ({ page, request }) => {
+  await request.post(`${gateway}/test/scenario`, { data: { fail: ['/api/v2/stats', '/api/v2/health'] } });
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Retry' }).first()).toBeVisible();
+    await shot(page, `overview-failed-${scheme}`);
+  }
+});
