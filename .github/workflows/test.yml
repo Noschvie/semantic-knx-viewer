@@ -79,7 +79,8 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       # The visual snapshots only compare in this container; without images
-      # (see visual-baselines.yml) the visual projects skip their tests.
+      # (see visual-baselines.yml) the visual projects skip their tests. Once the
+      # baselines are committed, this step must fail when they are missing.
       - name: Enable visual snapshots
         run: |
           if ls e2e/visual.spec.js-snapshots/*-linux.png > /dev/null 2>&1; then

@@ -20,6 +20,12 @@ const oidcPort = 4184;
 const authPort = 4187;
 const gatewayPort = 4188;
 const livePort = 4189;
+
+// Optional: a locally installed Chrome instead of Playwright's Chromium (not for WebKit).
+const chromiumLaunchOptions = process.env.E2E_CHROMIUM_PATH
+  ? { executablePath: process.env.E2E_CHROMIUM_PATH }
+  : {};
+
 const authIdlePort = 4190;
 
 module.exports = defineConfig({
@@ -37,10 +43,7 @@ module.exports = defineConfig({
     locale: 'en-US',
     timezoneId: 'UTC',
     trace: 'retain-on-failure',
-    // Optional: a locally installed Chrome instead of Playwright's Chromium.
-    launchOptions: process.env.E2E_CHROMIUM_PATH
-      ? { executablePath: process.env.E2E_CHROMIUM_PATH }
-      : {},
+    launchOptions: chromiumLaunchOptions,
   },
   projects: [
     { name: 'chromium', testMatch: ['**/smoke.spec.js', '**/shell.spec.js'] },
@@ -64,6 +67,7 @@ module.exports = defineConfig({
       use: {
         baseURL: `http://127.0.0.1:${livePort}`,
         browserName: 'webkit',
+        launchOptions: {}, // E2E_CHROMIUM_PATH is for Chromium only
         viewport: orientation === 'portrait' ? { width: 820, height: 1180 } : { width: 1180, height: 820 },
         hasTouch: true,
         isMobile: false,
@@ -84,6 +88,7 @@ module.exports = defineConfig({
       use: {
         baseURL: `http://127.0.0.1:${livePort}`,
         browserName: name.endsWith('-webkit') ? 'webkit' : 'chromium',
+        launchOptions: name.endsWith('-webkit') ? {} : chromiumLaunchOptions,
         viewport: { width, height },
         hasTouch: name.endsWith('-webkit'),
         isMobile: false,

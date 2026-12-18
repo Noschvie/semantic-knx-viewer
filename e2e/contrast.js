@@ -205,29 +205,25 @@ async function focusRings(page, limit = 80) {
   await page.evaluate(() => {
     document.activeElement?.blur();
     window.scrollTo(0, 0);
+    // elements, not their text: a page may have two identical controls
+    window.__focusSeen = new WeakSet();
   });
-  const seen = new Set();
   const out = [];
   for (let i = 0; i < limit; i++) {
     await page.keyboard.press('Tab');
     const stop = await page.evaluate(() => {
       const el = document.activeElement;
       if (!el || el === document.body) return null;
+      if (window.__focusSeen.has(el)) return { cycled: true };
+      window.__focusSeen.add(el);
       const { parse, paint, chainOf, describe } = window.__contrast;
       const cs = getComputedStyle(el);
-      const key =
-        describe(el) +
-        '|' +
-        (el.textContent || '').trim().slice(0, 30) +
-        '|' +
-        el.getAttribute('href');
       const width = parseFloat(cs.outlineWidth);
       const visible = cs.outlineStyle !== 'none' && width > 0;
       const offset = parseFloat(cs.outlineOffset) || 0;
       const chain = chainOf(el);
       const ground = offset < 0 ? paint(chain, null) : paint(chain.slice(0, -1), null);
       return {
-        key,
         where: describe(el),
         text: (el.textContent || el.getAttribute('aria-label') || '')
           .replace(/\s+/g, ' ')
@@ -240,8 +236,7 @@ async function focusRings(page, limit = 80) {
       };
     });
     if (!stop) continue;
-    if (seen.has(stop.key)) break; // back at the start
-    seen.add(stop.key);
+    if (stop.cycled) break; // back at the start
     out.push(stop);
   }
   return out;

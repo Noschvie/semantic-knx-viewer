@@ -10,7 +10,7 @@
 // chart and a table), the failed states with Retry, the user
 // menu, the drawer and the account sheet; sign-in and access denied.
 const { test, expect } = require('@playwright/test');
-const { watchConsole } = require('./helpers');
+const { failing, watchConsole } = require('./helpers');
 const { boundaries, focusRings, lowContrast, textRuns, weakBoundaries, weakRings } = require('./contrast');
 
 const gateway = 'http://127.0.0.1:4188';
@@ -24,7 +24,8 @@ test.beforeEach(async ({ request }) => {
   await request.post(`${gateway}/test/reset`);
 });
 
-// Text and control boundaries of the page as it is now. The buttons of the theme control\n// are exempt: the group draws the boundary and the selected button has an accent underline.
+// Text and control boundaries of the page as it is now. The buttons of the theme control
+// are exempt: the group draws the boundary and the selected button has an accent underline.
 async function measure(page, label) {
   // no hover left over from the last click
   await page.mouse.move(0, 0);
@@ -82,8 +83,12 @@ for (const scheme of ['light', 'dark']) {
         test.setTimeout(90_000);
         const problems = [];
 
-        // Not available, with Retry
-        await request.post(`${gateway}/test/scenario`, { data: { fail: ['/api/v2/stats', '/api/v2/health', '/api/v2/datapoints/dp-128/history-events'] } });
+        // Not available, with Retry (the failures are in the viewer's cache before the pages load)
+        await failing(
+          request,
+          ['/api/v2/stats', '/api/v2/health', '/api/v2/datapoints/dp-128/history-events'],
+          ['/fragments/overview', '/fragments/service', '/fragments/datapoints/dp-128/history'],
+        );
         await page.goto('/');
         await expect(page.getByRole('button', { name: /Retry/ }).first()).toBeVisible();
         problems.push(...(await measure(page, 'overview, failed')));
@@ -148,9 +153,26 @@ for (const scheme of ['light', 'dark']) {
           const rings = weakRings(await focusRings(page));
           if (rings.length) problems.push(`${path}: ${rings.join(' | ')}`);
         }
-        // the controls that open only on demand
-        await page.goto('/');
-        await page.locator('summary.um-btn').first().focus();
+        // the controls that open only on demand: the user menu, or the drawer and the account sheet on the phone
+        await page.goto('/datapoints');
+        await settled(page);
+        const ringsOf = async (label) => {
+          const rings = weakRings(await focusRings(page, 20));
+          if (rings.length) problems.push(`${label}: ${rings.join(' | ')}`);
+        };
+        if (page.viewportSize().width >= 720) {
+          await page.locator('summary.um-btn').click();
+          await expect(page.locator('.um-menu').first()).toBeVisible();
+          await ringsOf('user menu');
+        } else {
+          await page.getByRole('button', { name: 'Open navigation' }).click();
+          await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeVisible();
+          await ringsOf('drawer');
+          await page.keyboard.press('Escape');
+          await page.getByRole('button', { name: /Account/ }).click();
+          await expect(page.getByRole('dialog', { name: 'Account' })).toBeVisible();
+          await ringsOf('account sheet');
+        }
         expect(problems).toEqual([]);
       });
     });

@@ -78,7 +78,16 @@ test('the history ranges and the custom range work with the keyboard', async ({ 
 
   // the custom range: both fields, then the button, with Enter
   const form = page.getByRole('form', { name: 'Custom range' });
-  const stamp = (ms) => new Date(Date.now() + ms).toISOString().slice(0, 16);
+  // datetime-local values are wall-clock times of the viewer's zone (TZ=Europe/Vienna), not of the browser's
+  const stamp = (ms) => {
+    const p = Object.fromEntries(
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Vienna', hourCycle: 'h23',
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+      }).formatToParts(new Date(Date.now() + ms)).map((part) => [part.type, part.value]),
+    );
+    return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+  };
   await tabTo(page, form.getByLabel('From'));
   await form.getByLabel('From').fill(stamp(-3 * 86_400_000));
   await form.getByLabel('To').fill(stamp(0));

@@ -78,7 +78,7 @@ test('with data: overview, list, search, detail and history stay below /knx', as
   await expect(page.locator('.hist-table tbody tr').first()).toBeVisible();
   const form = page.getByRole('form', { name: 'Custom range' });
   await expect(form).toHaveAttribute('action', '/knx/datapoints/dp-120#history');
-  await page.waitForResponse((r) => r.url().startsWith(`${app}/fragments/`), { timeout: 15_000 });
+  await page.waitForResponse((r) => new URL(r.url()).pathname === '/knx/fragments/datapoints/dp-120/history', { timeout: 15_000 });
 
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Datapoints' }).click();
   await expect(page).toHaveURL(`${app}/datapoints?q=kitchen`);

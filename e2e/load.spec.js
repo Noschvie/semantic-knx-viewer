@@ -20,20 +20,19 @@ test('five parallel sessions cost the gateway one request per path and cache per
   await request.post(`${gateway}/test/reset`);
 
   const durations = [];
-  const problems = [];
-  const contexts = [];
-  for (const path of pages) {
-    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
-    contexts.push(context);
-    const page = await context.newPage();
-    problems.push(watchConsole(page));
-    page.on('requestfinished', async (req) => {
+  const reloads = pages.map(() => 0);
+  const contexts = await Promise.all(pages.map(() => browser.newContext({ baseURL: testInfo.project.use.baseURL })));
+  const sessions = await Promise.all(contexts.map((context) => context.newPage()));
+  const problems = sessions.map((page) => watchConsole(page));
+  sessions.forEach((page, i) => {
+    page.on('requestfinished', (req) => {
       if (!new URL(req.url()).pathname.startsWith('/fragments/')) return;
+      reloads[i]++;
       const t = req.timing();
       if (t.responseEnd >= 0) durations.push(t.responseEnd);
     });
-    await page.goto(path);
-  }
+  });
+  await Promise.all(sessions.map((page, i) => page.goto(pages[i])));
   await new Promise((resolve) => setTimeout(resolve, windowSeconds * 1000));
   await Promise.all(contexts.map((context) => context.close()));
 
@@ -43,6 +42,7 @@ test('five parallel sessions cost the gateway one request per path and cache per
   testInfo.annotations.push({ type: 'gateway requests', description: summary.join(', ') });
 
   // every session reloaded its live parts several times ...
+  reloads.forEach((n, i) => expect(n, `reloads of ${pages[i]}`).toBeGreaterThanOrEqual(3));
   durations.sort((a, b) => a - b);
   expect(durations.length).toBeGreaterThanOrEqual(pages.length * 3);
   const p95 = durations[Math.min(durations.length - 1, Math.floor(durations.length * 0.95))];

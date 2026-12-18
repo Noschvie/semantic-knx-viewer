@@ -14,7 +14,7 @@ time {
 	white-space: nowrap !important;
 }
 time,
-.retrieved,
+.retrieved:has(time),
 .hist-range .mono,
 .status-version,
 .chart-svg,

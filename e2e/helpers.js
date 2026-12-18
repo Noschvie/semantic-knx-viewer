@@ -31,11 +31,31 @@ async function healthy(request, viewer) {
       request.get(`${viewer}/fragments/overview`),
       request.get(`${viewer}/fragments/service`),
     ]);
-    const bad = (await overview.text()).includes('Not available') || (await service.text()).includes('Not available');
+    const bad =
+      !overview.ok() ||
+      !service.ok() ||
+      (await overview.text()).includes('Not available') ||
+      (await service.text()).includes('Not available');
     if (!bad) return;
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   throw new Error('the viewer did not recover from the failed reads');
 }
 
-module.exports = { watchConsole, nav, healthy };
+// Fails the given gateway paths and waits until the viewer's cache holds the
+// failure for each given fragment (forced reads; the viewer may ask the gateway
+// again after 2 s), so a page loaded next cannot be served an older success.
+async function failing(request, paths, fragments) {
+  await request.post('http://127.0.0.1:4188/test/scenario', { data: { fail: paths } });
+  for (const fragment of fragments) {
+    const url = `${fragment}${fragment.includes('?') ? '&' : '?'}force=1`;
+    let failed = false;
+    for (let i = 0; i < 20 && !failed; i++) {
+      failed = (await (await request.get(url)).text()).includes('Retry');
+      if (!failed) await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    if (!failed) throw new Error(`${fragment} did not show the failure`);
+  }
+}
+
+module.exports = { watchConsole, nav, healthy, failing };

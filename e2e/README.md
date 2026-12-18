@@ -28,7 +28,9 @@ Playwright tests of the viewer. `playwright.config.js` starts:
   focus are in `keyboard.spec.js` (project `gateway`); the base path with data in
   `base-path.spec.js`.
 
-The projects `chromium` and `base-path` run without sign-in and without a gateway.
+The projects `chromium` and `base-path` run without sign-in. `chromium` needs no
+gateway; `base-path` has one (the viewer on `4185` uses the mock gateway) for the
+data flow below the prefix.
 
 ## Visual snapshots
 
@@ -36,8 +38,10 @@ The projects `chromium` and `base-path` run without sign-in and without a gatewa
 (overview, service, datapoints, detail with history, rejected range, menu, sign-in,
 access denied, "not available") at desktop 1920×1080, laptop 1366×768, iPad
 landscape 1180×820 and portrait 820×1180 (Chromium and WebKit) and phone 375×812
-(projects `visual-*`). Times, the version and charts, whose content depends on the
-time of day, are hidden by `visual.css`.
+(projects `visual-*`). `shot()` resizes the viewport to the height of the page, so
+the images are as wide as the project and as tall as the page, not as the heights
+above (the fixed status bar then sits below the content). Times, the version and
+charts, whose content depends on the time of day, are hidden by `visual.css`.
 
 Images differ between operating systems, so they are only taken and compared in
 the CI container with `E2E_VISUAL_CONTAINER=1`; without it the tests are skipped.
