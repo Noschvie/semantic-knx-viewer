@@ -14,6 +14,8 @@ Identifiers such as D6, A1 or K12 refer to the spec's design decisions (D), inte
 - **API only.** All data comes from the gateway REST API under `/api/v2`. No database access, no gateway internals.
 - **No invented data.** Errors, missing values and incomplete results stay visible as such; no `0` as a fallback (spec 3.2, 3.6, 3.7).
 - **Reuse before inventing.** App shell, styles, theme handling, sign-in and test setup are taken from `phylax-syslog-viewer` (D7) and adapted. Deviations are noted in the pull request.
+- **Tests belong to every phase.** Each phase adds unit tests for the code it introduces (table-driven Go tests, fake gateway and mock OIDC instead of real services) and, from phase 1 on, Playwright tests for the pages it touches. A pull request is merged only when all CI jobs pass; no test is skipped or disabled to get a green build. Phase 7 completes the suite (all viewports, visual snapshots, load test) but does not replace the tests of earlier phases.
+- **CI as in `phylax-syslog-service`.** The workflows are taken from there and adapted, because they have proven themselves: `test.yml`, `docker-build.yml`, `create-release.yml`, `cleanup-ghcr.yml`.
 - **Gateway dependencies are explicit.** Features that depend on [gateway #83](https://github.com/Noschvie/semantic-knx-gateway/issues/83) or [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) ship with a visible limitation notice until the gateway change is released (section 5).
 
 ## 2. Technology
@@ -53,7 +55,7 @@ semantic-knx-viewer/
 
 ## 4. Phases
 
-Each phase has a tracking issue and is delivered as one or more pull requests to `development`; the last pull request of a phase closes its issue. The task lists below are the single source; the issues do not repeat them. A phase is done when its tasks are complete, its tests pass in CI and the listed acceptance criteria are met.
+Each phase has a tracking issue and is delivered as one or more pull requests to `development`; the last pull request of a phase closes its issue. Every phase includes its unit tests and, from phase 1 on, its Playwright tests (section 1). The task lists below are the single source; the issues do not repeat them. A phase is done when its tasks are complete, its tests pass in CI and the listed acceptance criteria are met.
 
 ### Phase 0 — Project Setup
 
@@ -62,7 +64,8 @@ Issue: [#1](https://github.com/Noschvie/semantic-knx-viewer/issues/1)
 - [x] Create branch `development` and make it the working branch
 - [ ] Go module `github.com/noschvie/semantic-knx-viewer`, `cmd/` with version flag (`-ldflags -X main.version`)
 - [ ] SPDX headers (`AGPL-3.0-or-later`, `Noschvie`) in all source files
-- [ ] Workflow `test.yml`: `go vet`, `go test -race`, `templ generate` check, linting
+- [ ] Workflow `test.yml` adapted from `phylax-syslog-service` (viewer job): `go mod tidy -diff`, check that generated templ files are current, `gofmt`, `go vet ./...`, `go test -race ./...`, build; plus a Playwright job in the Playwright container, uploading the report as an artifact
+- [ ] Branch protection for `main` and `development`: the test jobs must pass before merging
 - [ ] Workflow `docker-build.yml`: multi-arch build (`linux/amd64`, `linux/arm64`) to `ghcr.io/noschvie/semantic-knx-viewer` for `main`, `development`, `feature/**` and `v*` tags
 - [ ] Workflows `create-release.yml` and `cleanup-ghcr.yml` taken from `phylax-syslog-service`
 - [ ] `CHANGELOG.md`, `.env.example`, `docker-compose.yml`, `.gitignore`, `.dockerignore`
