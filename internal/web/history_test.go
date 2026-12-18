@@ -266,7 +266,7 @@ func TestHistoryChartGeometry(t *testing.T) {
 	c := newHistoryChart(history.Plot{
 		Kind: datapoints.KindNumeric, Min: 10, Max: 20, Unit: "°C",
 		Points: []history.Point{point(0, 10), point(12*time.Hour, 20), point(history.Window, 15)},
-	}, snap, time.UTC)
+	}, "9.001", snap, time.UTC)
 	if c.Line != "M0.0 94.0H500.0V6.0H1000.0V50.0" {
 		t.Errorf("line = %q", c.Line)
 	}
@@ -276,18 +276,29 @@ func TestHistoryChartGeometry(t *testing.T) {
 	if c.Top != "20 °C" || c.Bottom != "10 °C" || c.Flat {
 		t.Errorf("labels = %q, %q, flat %v", c.Top, c.Bottom, c.Flat)
 	}
-	if want := [4]string{"07:12", "15:12", "23:12", "07:12"}; len(c.Ticks[0]) != 5 || c.Ticks[0] != c.Ticks[3] || c.Ticks[1] == c.Ticks[0] {
-		t.Errorf("ticks = %v, want 8-hour steps like %v", c.Ticks, want)
+	if want := [4]string{"12:00", "20:00", "04:00", "12:00"}; c.Ticks != want {
+		t.Errorf("ticks = %v, want %v", c.Ticks, want)
+	}
+	vienna, err := time.LoadLocation("Europe/Vienna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := newHistoryChart(history.Plot{Kind: datapoints.KindNumeric, Min: 1, Max: 2, Points: []history.Point{point(0, 1)}}, "9.001", snap, vienna)
+	if want := [4]string{"13:00", "21:00", "05:00", "13:00"}; local.Ticks != want {
+		t.Errorf("ticks in Vienna = %v, want %v", local.Ticks, want)
+	}
+	if c.Uncertain != "" {
+		t.Errorf("a chart of certain points is marked uncertain: %q", c.Uncertain)
 	}
 
-	flat := newHistoryChart(history.Plot{Kind: datapoints.KindNumeric, Min: 7, Max: 7, Points: []history.Point{point(time.Hour, 7)}}, snap, time.UTC)
+	flat := newHistoryChart(history.Plot{Kind: datapoints.KindNumeric, Min: 7, Max: 7, Points: []history.Point{point(time.Hour, 7)}}, "9.001", snap, time.UTC)
 	if !flat.Flat || !strings.HasPrefix(flat.Line, "M41.7 50.0") {
 		t.Errorf("flat = %+v", flat)
 	}
 
 	sw := newHistoryChart(history.Plot{
 		Kind: datapoints.KindBinary, Off: "Off", On: "On", Points: []history.Point{point(time.Hour, 1), point(2*time.Hour, 0)},
-	}, snap, time.UTC)
+	}, "1.001", snap, time.UTC)
 	if sw.Top != "On" || sw.Bottom != "Off" || !strings.Contains(sw.Line, "V94.0") || !strings.HasPrefix(sw.Line, "M41.7 6.0") {
 		t.Errorf("switch = %+v", sw)
 	}
@@ -302,4 +313,46 @@ func TestHistoryFragmentKeepsThePageAndRequiresNoGatewayDetail(t *testing.T) {
 		t.Fatalf("status = %s", resp.Status)
 	}
 	assertContains(t, body, `Showing 101–150 of 150 events`, `Page 2 of 2`, `<title>Kitchen temperature`)
+}
+
+func TestHistoryChartMarksAReadingWithoutCaptureDPTAsUncertain(t *testing.T) {
+	gw := gatewaytest.New(t)
+	gw.SetHistory(motionID, []gatewaytest.HistoryEvent{
+		{Time: ago(3 * time.Hour), Value: "1", GA: "6/0/1", Imported: true, DPTAtCapture: "1.001"},
+		{Time: ago(2 * time.Hour), Value: "0", DPTAtCapture: "1.001", GA: "6/0/1"},
+	})
+	_, body := get(t, dpHandler(t, gw, ""), "/datapoints/"+motionID)
+	assertContains(t, body,
+		`class="chart-svg"`,
+		`The chart reads 1 event with the current DPT 1.001 although their DPT at capture is not known, so this reading is uncertain.`,
+		`the table shows their values as sent.`,
+	)
+}
+
+func TestHistoryPageSurvivesARedirectAndALoadingRead(t *testing.T) {
+	// Opened by its datapointId: the page of the event table goes along.
+	cat := stubCatalog{dp: datapoints.Datapoint{ID: kitchenID, Title: "Kitchen temperature", HasState: true}}
+	resp, _ := get(t, catalogHandler(t, "", cat), "/datapoints/GA-3?q=kitchen&hp=2")
+	if loc := resp.Header.Get("Location"); resp.StatusCode != http.StatusFound || loc != "/datapoints/"+kitchenID+"?hp=2&q=kitchen" {
+		t.Errorf("redirect = %s %q", resp.Status, loc)
+	}
+
+	// While the first read still runs, the reload keeps asking for page 2.
+	slow := gatewaytest.New(t)
+	slow.SetHistory(kitchenID, kitchenEvents(150))
+	slow.Script("GET /api/v2/datapoints/"+kitchenID+"/history-events", gatewaytest.Slow(3*time.Second))
+	_, body := get(t, dpHandler(t, slow, ""), "/datapoints/"+kitchenID+"?hp=2")
+	assertContains(t, body, `data-refresh-url="/fragments/datapoints/`+kitchenID+`?hp=2"`)
+}
+
+func TestStatusBarDoesNotWaitForTheHistory(t *testing.T) {
+	gw := gatewaytest.New(t)
+	gw.SetHistory(kitchenID, kitchenEvents(10))
+	gw.Script("GET /api/v2/datapoints/"+kitchenID+"/history-events", gatewaytest.Slow(3*time.Second))
+	_, body := get(t, dpHandler(t, gw, ""), "/datapoints/"+kitchenID)
+	// The fake gateway reports a broken KNX tunnel: the status is known.
+	status := body[strings.Index(body, `class="status-bar"`):]
+	if !strings.Contains(status, "Degraded") {
+		t.Errorf("status bar while the history loads:\n%s", status)
+	}
 }

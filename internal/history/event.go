@@ -154,6 +154,10 @@ type Plot struct {
 	Unit string
 	// Off and On name the two states of a binary DPT.
 	Off, On string
+	// Uncertain counts the points whose DPT at capture is not known
+	// (imported events, or none delivered): the chart reads them with the
+	// current DPT, which is a guess the page must say (spec 3.6).
+	Uncertain int
 }
 
 // MaxChartEvents bounds the events a chart draws. A chart of more would need
@@ -198,6 +202,9 @@ func NewPlot(events []Event, dpt string) (Plot, NoChart) {
 	for i, e := range events {
 		if e.DPTAtCapture != "" && e.DPTAtCapture != dpt && !e.Imported {
 			return Plot{}, NoChartChanged
+		}
+		if e.Imported || e.DPTAtCapture == "" {
+			p.Uncertain++
 		}
 		shown := datapoints.DisplayValue(e.Value, e.ValueType, "", "")
 		if !shown.Present {

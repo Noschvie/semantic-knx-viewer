@@ -339,6 +339,9 @@ templ historyChart(c HistoryChart) {
 		</div>
 	</div>
 	<p class="chart-note">Each dot is an event. The line holds a value until the next event and ends at the last one; before the first event the value is not known.</p>
+	if c.Uncertain != "" {
+		<p class="dp-note-inline" role="note">{ c.Uncertain }</p>
+	}
 }
 
 templ historyTable(v HistoryView) {

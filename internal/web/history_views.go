@@ -84,7 +84,7 @@ func newHistoryView(id string, dp datapoints.Datapoint, snap history.Snapshot, s
 	}
 	v.Summary = history.Summarize(events, dp.DPT)
 	if plot, why := history.NewPlot(events, dp.DPT); why == history.ChartOK {
-		chart := newHistoryChart(plot, snap, loc)
+		chart := newHistoryChart(plot, dp.DPT, snap, loc)
 		v.Chart = &chart
 	} else {
 		v.NoChart = why
@@ -174,7 +174,7 @@ func (v HistoryView) Notes() []string {
 	var notes []string
 	s := v.Summary
 	if s.Imported > 0 {
-		notes = append(notes, fmt.Sprintf("%s imported from knx-lens. Their DPT at capture is not known, so their values are shown as sent.", eventsAre(s.Imported, "was", "were")))
+		notes = append(notes, fmt.Sprintf("%s imported from knx-lens. Their DPT at capture is not known, so the table shows their values as sent.", eventsAre(s.Imported, "was", "were")))
 	}
 	if s.Unknown > 0 {
 		notes = append(notes, fmt.Sprintf("%s no DPT at capture. Reading the values with the current DPT %s may not be right.", eventsAre(s.Unknown, "has", "have"), v.DPT))
@@ -208,9 +208,12 @@ type HistoryChart struct {
 	// Ticks are the times at 0, 8, 16 and 24 hours of the range.
 	Ticks   [4]string
 	Summary string
+	// Uncertain says that some points are read with the current DPT although
+	// their DPT at capture is not known; "" if every point is certain.
+	Uncertain string
 }
 
-func newHistoryChart(p history.Plot, snap history.Snapshot, loc *time.Location) HistoryChart {
+func newHistoryChart(p history.Plot, dpt string, snap history.Snapshot, loc *time.Location) HistoryChart {
 	span := float64(snap.End.Sub(snap.Start))
 	x := func(t time.Time) float64 {
 		if span <= 0 {
@@ -258,6 +261,11 @@ func newHistoryChart(p history.Plot, snap history.Snapshot, loc *time.Location) 
 		what = "always " + c.Top
 	}
 	c.Summary = fmt.Sprintf("Chart of %s over the last 24 hours, %s.", plural(len(p.Points), "event"), what)
+	if p.Uncertain > 0 {
+		c.Uncertain = fmt.Sprintf("The chart reads %s with the current DPT %s although their DPT at capture is not known, so this reading is uncertain. The table shows them as sent.",
+			plural(p.Uncertain, "event"), dpt)
+		c.Summary += " The reading of some events is uncertain."
+	}
 	return c
 }
 

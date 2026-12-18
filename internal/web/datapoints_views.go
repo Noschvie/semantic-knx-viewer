@@ -217,10 +217,13 @@ func newDatapointView(id string, dp datapoints.Datapoint, fetched time.Time, err
 }
 
 // WithHistory adds the history of the datapoint; the page of the event table
-// is kept in the state, so a reload stays on it.
+// is kept in the state, so a reload stays on it. Until events are there
+// (loading, failed) the requested page is kept as it is, not reset to 1.
 func (v DatapointView) WithHistory(snap history.Snapshot) DatapointView {
 	v.History = newHistoryView(v.ID, v.DP, snap, v.State, v.Loc)
-	v.State.Events = v.History.Page
+	if len(snap.Events) > 0 {
+		v.State.Events = v.History.Page
+	}
 	return v
 }
 

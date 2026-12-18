@@ -7,6 +7,8 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+
+	"github.com/noschvie/semantic-knx-viewer/internal/dashboard"
 )
 
 func (h *handler) datapoints(w http.ResponseWriter, r *http.Request) {
@@ -28,13 +30,19 @@ func (h *handler) datapointsFragment(w http.ResponseWriter, r *http.Request) {
 func (h *handler) datapoint(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), pageWait)
 	defer cancel()
+	// The status bar does not wait for the history: both share the page's
+	// time budget, so they are read side by side.
+	statusc := make(chan dashboard.Status, 1)
+	go func() { statusc <- h.Dashboard.Status(ctx, false) }()
+
 	id := r.PathValue("id")
 	state := parseListState(r.URL.Query())
 	dp, fetched, err := h.Datapoints.Get(ctx, id)
 	// The gateway also finds a datapoint by its datapointId or group address;
-	// every datapoint has one page, under its resource ID (K2).
+	// every datapoint has one page, under its resource ID (K2). The page of
+	// the event table goes along.
 	if err == nil && dp.ID != "" && dp.ID != id {
-		http.Redirect(w, r, state.withQuery("/datapoints/"+url.PathEscape(dp.ID)), http.StatusFound)
+		http.Redirect(w, r, state.withEvents("/datapoints/"+url.PathEscape(dp.ID), state.Events), http.StatusFound)
 		return
 	}
 	view := newDatapointView(id, dp, fetched, err, state, h.Location)
@@ -43,7 +51,7 @@ func (h *handler) datapoint(w http.ResponseWriter, r *http.Request) {
 	}
 	meta := h.meta(r, view.Heading(), "datapoints")
 	meta.Crumbs = view.Crumbs()
-	meta.Status = h.Dashboard.Status(ctx, false)
+	meta.Status = <-statusc
 	status := http.StatusOK
 	if view.NotFound() {
 		status = http.StatusNotFound

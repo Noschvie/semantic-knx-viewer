@@ -357,12 +357,24 @@ func (s *Service) fetch(ctx context.Context, id string, res *result, r *run) (as
 		if err := col.DecodeMeta(&meta); err != nil || meta.Page == nil || len(meta.Page.NextCursor) == 0 {
 			return asOf, &gateway.Error{Kind: gateway.KindInvalid}
 		}
-		if got, perr := time.Parse(time.RFC3339Nano, meta.Query.AsOf); perr == nil {
-			if pages == 0 {
-				asOf = got
-			} else if !got.Equal(asOf) {
-				return asOf, ErrChanged
+		// An asOf that does not parse cannot show that the pages share one
+		// upper bound, so the answer breaks the contract.
+		var got time.Time
+		if meta.Query.AsOf != "" {
+			parsed, perr := time.Parse(time.RFC3339Nano, meta.Query.AsOf)
+			if perr != nil {
+				return asOf, &gateway.Error{Kind: gateway.KindInvalid}
 			}
+			got = parsed
+		}
+		switch {
+		case pages == 0:
+			asOf = got
+		case got.IsZero() != asOf.IsZero():
+			// One page names the upper bound, another does not.
+			return asOf, &gateway.Error{Kind: gateway.KindInvalid}
+		case !got.Equal(asOf):
+			return asOf, ErrChanged
 		}
 
 		for _, resource := range col.Data {

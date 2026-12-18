@@ -97,7 +97,7 @@ func (s *Server) historyEvents(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 		offset, err = strconv.Atoi(parts[1])
-		if err != nil {
+		if err != nil || offset < 0 {
 			bad("invalid cursor")
 			return
 		}
@@ -156,7 +156,9 @@ func historyResource(e HistoryEvent) map[string]any {
 	if valueType != "" {
 		vt = valueType
 	}
-	if e.DPTAtCapture != "" {
+	// An imported event has no DPT at capture, whatever the fixture says
+	// (gateway contract, spec 4.2).
+	if e.DPTAtCapture != "" && !e.Imported {
 		dpt = e.DPTAtCapture
 	}
 	stamp := e.Time.UTC().Format("2006-01-02T15:04:05.000Z")

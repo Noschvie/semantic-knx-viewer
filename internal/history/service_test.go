@@ -362,7 +362,9 @@ func TestTheTraversalDoesNotClaimWhatItCannotKnow(t *testing.T) {
 		{"no nextCursor", []page{{one("a"), `{"page":{"limit":1000}}`}}, nil, gateway.KindInvalid},
 		{"a cursor that does not advance", []page{{one("a"), meta(asOf, "c1")}, {one("b"), meta(asOf, "c1")}}, nil, gateway.KindInvalid},
 		{"an empty page with more to come", []page{{one("a"), meta(asOf, "c1")}, {nil, meta(asOf, "c2")}}, nil, gateway.KindInvalid},
-		{"an empty cursor", []page{{one("a"), meta(asOf, "c1")}, {one("b"), `{"page":{"nextCursor":""}}`}}, nil, gateway.KindInvalid},
+		{"an empty cursor", []page{{one("a"), meta(asOf, "c1")}, {one("b"), `{"query":{"asOf":"` + asOf + `"},"page":{"nextCursor":""}}`}}, nil, gateway.KindInvalid},
+		{"an upper bound that does not parse", []page{{one("a"), meta(asOf, "c1")}, {one("b"), `{"query":{"asOf":"later"},"page":{"nextCursor":null}}`}}, nil, gateway.KindInvalid},
+		{"an upper bound only on the first page", []page{{one("a"), meta(asOf, "c1")}, {one("b"), `{"page":{"nextCursor":null}}`}}, nil, gateway.KindInvalid},
 		{"an event without a timestamp", []page{{[]gateway.Resource{resource("a", "yesterday", `1`)}, meta(asOf, "")}}, nil, gateway.KindInvalid},
 	}
 	for _, tt := range tests {

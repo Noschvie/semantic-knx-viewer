@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/noschvie/semantic-knx-viewer/internal/datapoints"
+	"github.com/noschvie/semantic-knx-viewer/internal/gateway"
 )
 
 var t0 = time.Date(2026, 12, 18, 6, 0, 0, 0, time.UTC)
@@ -126,7 +127,34 @@ func TestDecodeEvent(t *testing.T) {
 		t.Error("an event without a readable timestamp was accepted")
 	}
 	got, err := decodeEvent(resource("e1", "2026-12-18T06:00:00.123Z", `"21.5"`))
-	if err != nil || got.ID != "e1" || got.GA != "1/2/3" || !got.Time.Equal(time.Date(2026, 12, 18, 6, 0, 0, 123e6, time.UTC)) {
+	if err != nil || got.ID != "e1" || got.GA != "1/2/3" || !got.Time.Equal(time.Date(2026, 12, 18, 6, 0, 0, 123e6, time.UTC)) ||
+		string(got.Value) != `"21.5"` || got.ValueType != "number" || got.DPTAtCapture != "9.001" || got.Imported {
 		t.Errorf("event = %+v, %v", got, err)
+	}
+
+	imported, err := decodeEvent(gateway.Resource{
+		ID:         "e2",
+		Attributes: json.RawMessage(`{"timestamp":"2026-12-18T06:00:00Z","value":"1","valueType":"string","dptAtCapture":null}`),
+		Meta:       json.RawMessage(`{"ga":"1/2/4","imported":true}`),
+	})
+	if err != nil || !imported.Imported || imported.DPTAtCapture != "" || string(imported.Value) != `"1"` || imported.ValueType != "string" {
+		t.Errorf("imported event = %+v, %v", imported, err)
+	}
+}
+
+// Points whose DPT at capture is not known are drawn, but counted, so the
+// page can say that their reading is uncertain (spec 3.6).
+func TestPlotCountsUncertainPoints(t *testing.T) {
+	events := []Event{
+		ev(0, `"1"`, "1.001"),
+		{ID: "imported", Time: t0.Add(time.Minute), Value: json.RawMessage(`"0"`), Imported: true},
+		{ID: "unknown", Time: t0.Add(2 * time.Minute), Value: json.RawMessage(`"1"`)},
+	}
+	p, why := NewPlot(events, "1.001")
+	if why != ChartOK || len(p.Points) != 3 || p.Uncertain != 2 {
+		t.Errorf("plot = %+v, %q; want 3 points, 2 uncertain", p, why)
+	}
+	if certain, _ := NewPlot(events[:1], "1.001"); certain.Uncertain != 0 {
+		t.Errorf("certain plot has %d uncertain points", certain.Uncertain)
 	}
 }

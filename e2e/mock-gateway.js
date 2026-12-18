@@ -130,17 +130,31 @@ function historyEvents(key, url, res) {
   const start = Date.parse(url.searchParams.get('start') ?? '');
   const end = Date.parse(url.searchParams.get('end') ?? '');
   const limit = Number(url.searchParams.get('limit') ?? 500);
+  if (!Number.isInteger(limit)) {
+    return json(res, 400, { errors: [{ status: '400', title: 'Bad Request' }] }, apiType);
+  }
   if (Number.isNaN(start) || Number.isNaN(end) || start >= end || !(limit >= 1 && limit <= 1000)) {
     return json(res, 400, { errors: [{ status: '400', title: 'Bad Request' }] }, apiType);
   }
   if (scenario.failCursor && url.searchParams.get('cursor')) {
     return json(res, 503, { errors: [{ status: '503', title: 'Service Unavailable' }] }, apiType);
   }
+  // Like the gateway, the cursor is bound to datapoint, range and limit; a
+  // cursor that does not decode or belongs to another query is a 400.
+  const bound = [found.id, start, end, limit].join('|');
   let offset = 0;
   let asOf = Math.min(end, Date.now());
   const cursor = url.searchParams.get('cursor');
   if (cursor) {
-    const decoded = JSON.parse(Buffer.from(cursor, 'base64url').toString());
+    let decoded;
+    try {
+      decoded = JSON.parse(Buffer.from(cursor, 'base64url').toString());
+    } catch {
+      decoded = null;
+    }
+    if (!decoded || decoded.bound !== bound || !Number.isInteger(decoded.offset) || decoded.offset < 0 || !Number.isFinite(decoded.asOf)) {
+      return json(res, 400, { errors: [{ status: '400', title: 'Bad Request', detail: 'invalid cursor' }] }, apiType);
+    }
     offset = decoded.offset;
     asOf = decoded.asOf;
   }
@@ -154,7 +168,7 @@ function historyEvents(key, url, res) {
     }))
     .filter((e) => e.at >= start && e.at < asOf);
   const page = all.slice(offset, offset + limit);
-  const next = offset + limit < all.length ? Buffer.from(JSON.stringify({ offset: offset + limit, asOf })).toString('base64url') : null;
+  const next = offset + limit < all.length ? Buffer.from(JSON.stringify({ bound, offset: offset + limit, asOf })).toString('base64url') : null;
   const data = page.map((e) => ({
     id: `ev-${found.id}-${e.i}`,
     type: 'history-event',
