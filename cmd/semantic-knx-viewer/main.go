@@ -173,6 +173,11 @@ func newServices(cfg config.Config) (web.Dashboard, web.Catalog, web.History, er
 		Location:           cfg.Location,
 		Logger:             slog.Default(),
 	})
+	// Read the figures once now, so the first Overview does not wait for the
+	// gateway; the start itself does not wait for it either.
+	if boardSource != nil {
+		board.Warm()
+	}
 	list := datapoints.New(listSource, datapoints.Config{TTL: cfg.MetricsTTL, Logger: slog.Default()})
 	events := history.New(eventSource, history.Config{TTL: cfg.MetricsTTL, Location: cfg.Location, Logger: slog.Default()})
 	return board, list, events, nil

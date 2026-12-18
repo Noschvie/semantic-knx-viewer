@@ -122,7 +122,7 @@ func New(src Source, cfg Config) *Service {
 		if src == nil {
 			return nil, ErrNotConfigured
 		}
-		return src.EventStats(ctx, dailyFetchHours(cfg.Now(), loc))
+		return src.EventStats(gateway.WithAttemptTimeout(ctx, dailyAttemptTimeout), dailyFetchHours(cfg.Now(), loc))
 	})
 	s.top = newCellFor(s, "top-active", cfg.TTL, minForceAge, errorTTL, report, func(ctx context.Context) ([]gateway.TopDatapoint, error) {
 		if src == nil {
@@ -131,6 +131,14 @@ func New(src Source, cfg Config) *Service {
 		return src.TopActive(ctx, topHours, TopLimit)
 	})
 	return s
+}
+
+// Warm starts the retrieval of every metric in the background and returns at
+// once, so the first page view after a start does not wait for the gateway.
+func (s *Service) Warm() {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // start the retrievals, wait for none
+	s.Overview(ctx, false)
 }
 
 func newCellFor[T any](s *Service, name string, ttl, minForce, errTTL time.Duration, report func(string, error), fetch func(context.Context) (T, error)) *cell[T] {
