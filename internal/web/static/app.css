@@ -675,6 +675,14 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 .top-none { color: var(--subtle); }
 .mono { font-family: var(--font-mono), monospace; }
 
+/* Service: the Gateway tile beside the health checks from 56.25rem on, so
+   neither stretches over the full width; stacked below. */
+.service-top { display: grid; gap: 14px; margin-bottom: 17px; }
+.service-top > .tiles, .service-top > .panel { margin-bottom: 0; }
+@media (min-width: 56.25rem) {
+	.service-top { grid-template-columns: minmax(15rem, 1fr) 2fr; }
+	.service-top > .tiles { grid-template-columns: 1fr; }
+}
 .checks { display: grid; margin: 12px 0 0; padding: 0; list-style: none; }
 .check { display: grid; grid-template-columns: auto minmax(7rem, 10rem) 5rem minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-body); }
 .check .status-indicator { align-self: center; }
@@ -687,8 +695,8 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 .fact dd { margin: 2px 0 0; font-size: var(--fs-body); overflow-wrap: anywhere; }
 
 @media (max-width: 44.99rem) {
-	.check { grid-template-columns: auto 5rem minmax(0, 1fr); }
-	.check-name { grid-column: 3; }
+	/* Dot, name and state on one line, the detail below the name. */
+	.check { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 2px; }
 	.check-detail { grid-column: 2 / -1; }
 }
 
