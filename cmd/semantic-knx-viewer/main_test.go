@@ -6,6 +6,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -144,4 +146,22 @@ func TestHealthcheck(t *testing.T) {
 			t.Error("healthcheck() = nil, want error")
 		}
 	})
+}
+
+// Durations are written as Go durations, also inside groups, never as
+// nanoseconds; other values keep their JSON type.
+func TestLoggerWritesReadableDurations(t *testing.T) {
+	var buf bytes.Buffer
+	logger := newLogger(&buf)
+	logger.Warn("gateway request failed", "duration", 10407*time.Millisecond, "attempts", 1,
+		slog.Group("token", "expires_in", 24*time.Minute))
+
+	var line map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &line); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, buf.String())
+	}
+	token, _ := line["token"].(map[string]any)
+	if line["duration"] != "10.407s" || token["expires_in"] != "24m0s" || line["attempts"] != float64(1) {
+		t.Errorf("log line = %s", buf.String())
+	}
 }

@@ -53,7 +53,7 @@ func run(args []string, stdout io.Writer) error {
 		}
 	}
 
-	slog.SetDefault(slog.New(slog.NewJSONHandler(stdout, nil)))
+	slog.SetDefault(newLogger(stdout))
 
 	cfg, err := config.FromEnvironment()
 	if err != nil {
@@ -63,6 +63,20 @@ func run(args []string, stdout io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return serve(ctx, cfg)
+}
+
+// newLogger writes JSON lines. Durations are written as Go durations
+// ("24m0s", "10.407s"): the JSON handler would otherwise write them as
+// nanoseconds, which nobody reads in a log.
+func newLogger(w io.Writer) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{
+		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Value.Kind() == slog.KindDuration {
+				a.Value = slog.StringValue(a.Value.Duration().String())
+			}
+			return a
+		},
+	}))
 }
 
 func serve(ctx context.Context, cfg config.Config) error {
