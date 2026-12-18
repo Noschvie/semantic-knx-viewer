@@ -115,7 +115,8 @@ test('a failed figure stands alone and Retry fetches it again', async ({ page, r
 
 // A Retry pressed while a reload on the timer is still running aborts that
 // reload and is sent at once (it renews the idle timeout of the session), and
-// the keyboard focus stays on Retry.
+// the keyboard focus stays on Retry. A second Retry while the first is still
+// in flight sends nothing more.
 test('Retry during a slow reload is sent at once and keeps the focus', async ({ page, request }) => {
   await scenario(request, { fail: ['/api/v2/stats/top-active'] });
   await expect
@@ -123,11 +124,15 @@ test('Retry during a slow reload is sent at once and keeps the focus', async ({ 
       { timeout: 20_000, intervals: [1000] })
     .toBe(true);
 
-  // Hold every reload on the timer for 8 s, longer than the test waits.
+  // Hold every reload on the timer for 8 s, longer than the test waits, and
+  // every Retry for 1.5 s, so a second press finds the first in flight.
   let held = 0;
   const aborted = [];
   await page.route('**/fragments/overview*', async (route) => {
-    if (route.request().headers()['x-viewer-poll'] !== '1') return route.continue();
+    if (route.request().headers()['x-viewer-poll'] !== '1') {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return route.continue();
+    }
     held++;
     await new Promise((resolve) => setTimeout(resolve, 8000));
     await route.continue().catch(() => {}); // the page may have aborted it
@@ -151,6 +156,10 @@ test('Retry during a slow reload is sent at once and keeps the focus', async ({ 
   await expect.poll(() => retries.length, { timeout: 2_000 }).toBe(1);
   expect(retries[0] - pressed).toBeLessThan(1_000);
   await expect.poll(() => aborted.length).toBe(1);
+  await page.keyboard.press('Enter'); // the first Retry is still held
+  await page.waitForTimeout(2500); // the first Retry has been answered
+  expect(retries).toHaveLength(1);
+  expect(aborted).toHaveLength(1);
   await expect(page.locator('.top-panel')).toContainText('Not available');
   await expect(page.locator('.top-panel').getByRole('button', { name: 'Retry' })).toBeFocused();
 });
