@@ -31,11 +31,14 @@ func TestLoadDefaults(t *testing.T) {
 
 func TestLoadValues(t *testing.T) {
 	cfg, err := Load(lookupFrom(map[string]string{
-		"HTTP_ADDR":     "127.0.0.1:9000",
-		"BASE_PATH":     "knx/",
-		"TZ":            "Europe/Vienna",
-		"GATEWAY_URL":   "https://gateway.example.com:3000/",
-		"POLL_INTERVAL": "1m",
+		"HTTP_ADDR":             "127.0.0.1:9000",
+		"BASE_PATH":             "knx/",
+		"TZ":                    "Europe/Vienna",
+		"GATEWAY_URL":           "https://gateway.example.com:3000/",
+		"GATEWAY_CLIENT_ID":     "viewer-ro",
+		"GATEWAY_CLIENT_SECRET": "gw-secret",
+		"GATEWAY_TIMEOUT":       "20s",
+		"POLL_INTERVAL":         "1m",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +46,39 @@ func TestLoadValues(t *testing.T) {
 	if cfg.HTTPAddr != "127.0.0.1:9000" || cfg.BasePath != "/knx" || cfg.Location.String() != "Europe/Vienna" ||
 		cfg.GatewayURL != "https://gateway.example.com:3000" || cfg.PollInterval != time.Minute {
 		t.Errorf("config = %+v", cfg)
+	}
+	if cfg.GatewayClientID != "viewer-ro" || cfg.GatewayClientSecret != "gw-secret" || cfg.GatewayTimeout != 20*time.Second {
+		t.Errorf("gateway client = %q, %q, %s", cfg.GatewayClientID, cfg.GatewayClientSecret, cfg.GatewayTimeout)
+	}
+}
+
+func TestLoadGatewayDefaults(t *testing.T) {
+	cfg, err := Load(lookupFrom(map[string]string{
+		"GATEWAY_URL":           "http://gateway:3000",
+		"GATEWAY_CLIENT_SECRET": "gw-secret",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.GatewayClientID != "semantic-knx-viewer" || cfg.GatewayTimeout != 10*time.Second {
+		t.Errorf("defaults = %q, %s", cfg.GatewayClientID, cfg.GatewayTimeout)
+	}
+}
+
+func TestLoadGatewayErrorsDoNotEchoCredentials(t *testing.T) {
+	for _, value := range []string{
+		"https://viewer:hunter2@gateway.example.com",
+		"https://viewer@gateway.example.com/?token=hunter2",
+		"https://gateway.example.com/?access_token=hunter2",
+		"https://gateway.example.com/#hunter2",
+	} {
+		_, err := Load(lookupFrom(map[string]string{"GATEWAY_URL": value}))
+		if err == nil || !strings.Contains(err.Error(), "GATEWAY_URL") {
+			t.Fatalf("Load(%q) error = %v, want a GATEWAY_URL error", value, err)
+		}
+		if strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "viewer@") {
+			t.Errorf("error %q echoes a secret", err)
+		}
 	}
 }
 
@@ -65,6 +101,11 @@ func TestLoadErrors(t *testing.T) {
 		{"gateway of slashes only", map[string]string{"GATEWAY_URL": "///"}, "GATEWAY_URL"},
 		{"gateway with query", map[string]string{"GATEWAY_URL": "https://gateway?x=1"}, "GATEWAY_URL"},
 		{"gateway with fragment", map[string]string{"GATEWAY_URL": "https://gateway#api"}, "GATEWAY_URL"},
+		{"gateway without client secret", map[string]string{"GATEWAY_URL": "https://gateway"}, "GATEWAY_CLIENT_SECRET"},
+		{"gateway client secret without gateway", map[string]string{"GATEWAY_CLIENT_SECRET": "s"}, "GATEWAY_CLIENT_SECRET"},
+		{"gateway timeout not a duration", map[string]string{"GATEWAY_TIMEOUT": "slow"}, "GATEWAY_TIMEOUT"},
+		{"gateway timeout too short", map[string]string{"GATEWAY_TIMEOUT": "10ms"}, "GATEWAY_TIMEOUT"},
+		{"gateway timeout too long", map[string]string{"GATEWAY_TIMEOUT": "1h"}, "GATEWAY_TIMEOUT"},
 		{"base path reserved for healthz", map[string]string{"BASE_PATH": "/healthz"}, "BASE_PATH"},
 		{"issuer without client secret", map[string]string{"OIDC_ISSUER_URL": "https://auth.example.com/realms/home"}, "OIDC_CLIENT_SECRET"},
 		{"client secret without issuer", map[string]string{"OIDC_CLIENT_SECRET": "s"}, "OIDC_CLIENT_SECRET"},

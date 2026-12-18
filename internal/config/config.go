@@ -26,8 +26,15 @@ type Config struct {
 	// Location is the time zone for displayed times and time ranges (TZ, D6).
 	Location *time.Location
 	// GatewayURL is the base URL of the semantic-knx-gateway (GATEWAY_URL),
-	// without a trailing slash. The gateway client (phase 3) requires it.
+	// without a trailing slash. Empty means no gateway is configured.
 	GatewayURL string
+	// GatewayClientID and GatewayClientSecret are the gateway OAuth client that
+	// the viewer uses with the read scope only (GATEWAY_CLIENT_ID,
+	// GATEWAY_CLIENT_SECRET). The secret is required with GATEWAY_URL.
+	GatewayClientID     string
+	GatewayClientSecret string
+	// GatewayTimeout bounds one gateway request attempt (GATEWAY_TIMEOUT).
+	GatewayTimeout time.Duration
 	// PollInterval is how often visible pages refresh themselves (D5),
 	// default 30s.
 	PollInterval time.Duration
@@ -73,6 +80,9 @@ const (
 	minPollInterval = 5 * time.Second
 	maxPollInterval = 10 * time.Minute
 
+	minGatewayTimeout = time.Second
+	maxGatewayTimeout = 2 * time.Minute
+
 	minSessionTime = time.Minute
 	maxSessionTime = 30 * 24 * time.Hour
 )
@@ -105,11 +115,28 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	if gatewayURL := get("GATEWAY_URL", ""); gatewayURL != "" {
 		parsed, err := url.Parse(gatewayURL)
 		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" ||
-			parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
-			return Config{}, fmt.Errorf("GATEWAY_URL must be an http(s) URL without query or fragment, got %q", gatewayURL)
+			parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || parsed.User != nil {
+			return Config{}, fmt.Errorf("GATEWAY_URL must be an http(s) URL without credentials, query or fragment, got %q", redactURL(gatewayURL))
 		}
 		cfg.GatewayURL = strings.TrimRight(gatewayURL, "/")
 	}
+
+	cfg.GatewayClientID = get("GATEWAY_CLIENT_ID", "semantic-knx-viewer")
+	cfg.GatewayClientSecret = get("GATEWAY_CLIENT_SECRET", "")
+	switch {
+	case cfg.GatewayURL != "" && cfg.GatewayClientSecret == "":
+		return Config{}, errors.New("GATEWAY_CLIENT_SECRET is required when GATEWAY_URL is set")
+	case cfg.GatewayURL == "" && cfg.GatewayClientSecret != "":
+		return Config{}, errors.New("GATEWAY_CLIENT_SECRET is set but GATEWAY_URL is empty")
+	}
+
+	timeout := get("GATEWAY_TIMEOUT", "10s")
+	gatewayTimeout, err := time.ParseDuration(timeout)
+	if err != nil || gatewayTimeout < minGatewayTimeout || gatewayTimeout > maxGatewayTimeout {
+		return Config{}, fmt.Errorf("GATEWAY_TIMEOUT must be a duration between %s and %s (e.g. 10s), got %q",
+			minGatewayTimeout, maxGatewayTimeout, timeout)
+	}
+	cfg.GatewayTimeout = gatewayTimeout
 
 	value := get("POLL_INTERVAL", "30s")
 	interval, err := time.ParseDuration(value)
@@ -224,6 +251,21 @@ func loadOIDC(get func(name, fallback string) string, basePath string) (OIDCConf
 		return OIDCConfig{}, fmt.Errorf("OIDC_CALLBACK_URL must have the path %s, got %q", callbackPath, cfg.CallbackURL)
 	}
 	return cfg, nil
+}
+
+// redactURL shows only scheme, host and path of a URL for error messages:
+// user info, query and fragment may carry credentials or tokens. A value that
+// does not parse is not echoed at all.
+func redactURL(value string) string {
+	parsed, err := url.Parse(value)
+	if err != nil {
+		return "(unparsable)"
+	}
+	safe := url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: parsed.Path}
+	if parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
+		return safe.String() + " (credentials, query or fragment hidden)"
+	}
+	return safe.String()
 }
 
 // NormalizeBasePath checks BASE_PATH and returns it with a leading slash and
