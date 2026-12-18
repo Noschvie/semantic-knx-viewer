@@ -239,7 +239,10 @@ func TestEachPageRejectsInconsistentPages(t *testing.T) {
 			h := newHarness(t)
 			h.gw.Always(datapoint, gatewaytest.Raw(200, "application/vnd.api+json", tt.body))
 			err := h.client.EachPage(context.Background(), "/datapoints", nil, 10, func(*Collection) error { return nil })
-			wantKind(t, err, KindInvalid)
+			gwErr := wantKind(t, err, KindInvalid)
+			if gwErr.Status != http.StatusOK || gwErr.Attempts != 1 {
+				t.Errorf("status %d, attempts %d, want 200 and 1 from the answer", gwErr.Status, gwErr.Attempts)
+			}
 			if got := h.gw.Count(datapoint); got > 1 {
 				t.Errorf("datapoint requests = %d, want the scan to stop at once", got)
 			}

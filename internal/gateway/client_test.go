@@ -324,6 +324,24 @@ func TestFailedRenewedReadCountsAllAttempts(t *testing.T) {
 	}
 }
 
+func TestFailedRenewalCountsTheRejectedRead(t *testing.T) {
+	h := newHarness(t)
+	if err := h.readHealth(t); err != nil {
+		t.Fatal(err)
+	}
+	h.gw.Script(health, gatewaytest.Respond(http.StatusUnauthorized))
+	h.gw.Script(tokenPOST, gatewaytest.Respond(http.StatusUnauthorized))
+
+	gwErr := wantKind(t, h.readHealth(t), KindUnauthorized)
+	if gwErr.Attempts != 2 {
+		t.Errorf("attempts = %d, want 2: the rejected read and the token request", gwErr.Attempts)
+	}
+	gwErr = wantKind(t, h.readHealth(t), KindUnauthorized)
+	if gwErr.Attempts != 0 {
+		t.Errorf("attempts during the cooldown = %d, want 0", gwErr.Attempts)
+	}
+}
+
 func TestCanceledCallerDoesNotWaitForTheTokenRequest(t *testing.T) {
 	h := newHarness(t)
 	h.gw.Script(tokenPOST, gatewaytest.Slow(500*time.Millisecond))
@@ -333,7 +351,12 @@ func TestCanceledCallerDoesNotWaitForTheTokenRequest(t *testing.T) {
 		var out struct{}
 		other <- h.client.GetJSON(context.Background(), "/health", nil, &out)
 	}()
-	time.Sleep(50 * time.Millisecond) // let the first call start the token request
+	// Wait until the first call has started the token request.
+	for deadline := time.Now().Add(2 * time.Second); h.gw.Count(tokenPOST) == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the token request never reached the gateway")
+		}
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()

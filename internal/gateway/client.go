@@ -200,6 +200,14 @@ func (c *Client) get(ctx context.Context, path string, query url.Values) (*respo
 		c.logger.Info("gateway rejected the token, renewing it once", "path", path)
 		fresh, err := c.tokens.renew(ctx, token)
 		if err != nil {
+			var shared *Error
+			if errors.As(err, &shared) {
+				// A copy: the token request hands the same error to every
+				// caller waiting for it.
+				own := *shared
+				own.Attempts += attempts // count the rejected read as well
+				err = &own
+			}
 			c.logFailure("GET", path, err, c.now().Sub(start))
 			return nil, err
 		}
