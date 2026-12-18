@@ -18,6 +18,7 @@ import (
 	"github.com/noschvie/semantic-knx-viewer/internal/datapoints"
 	"github.com/noschvie/semantic-knx-viewer/internal/gateway"
 	"github.com/noschvie/semantic-knx-viewer/internal/gateway/gatewaytest"
+	"github.com/noschvie/semantic-knx-viewer/internal/history"
 )
 
 const (
@@ -45,6 +46,7 @@ func dpHandler(t *testing.T, gw *gatewaytest.Server, basePath string) http.Handl
 		Logger:     logger,
 		Dashboard:  dashboard.New(client, dashboard.Config{TTL: time.Minute, TTLDaily: time.Hour, Location: time.UTC, Logger: logger}),
 		Datapoints: datapoints.New(client, datapoints.Config{TTL: time.Minute, Logger: logger}),
+		History:    history.New(client, history.Config{TTL: time.Minute, Logger: logger}),
 	})
 }
 

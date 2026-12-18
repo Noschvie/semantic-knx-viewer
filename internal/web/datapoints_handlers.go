@@ -7,6 +7,8 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+
+	"github.com/noschvie/semantic-knx-viewer/internal/dashboard"
 )
 
 func (h *handler) datapoints(w http.ResponseWriter, r *http.Request) {
@@ -32,15 +34,23 @@ func (h *handler) datapoint(w http.ResponseWriter, r *http.Request) {
 	state := parseListState(r.URL.Query())
 	dp, fetched, err := h.Datapoints.Get(ctx, id)
 	// The gateway also finds a datapoint by its datapointId or group address;
-	// every datapoint has one page, under its resource ID (K2).
+	// every datapoint has one page, under its resource ID (K2). The page of
+	// the event table goes along.
 	if err == nil && dp.ID != "" && dp.ID != id {
-		http.Redirect(w, r, state.withQuery("/datapoints/"+url.PathEscape(dp.ID)), http.StatusFound)
+		http.Redirect(w, r, state.withEvents("/datapoints/"+url.PathEscape(dp.ID), state.Events), http.StatusFound)
 		return
 	}
+	// The status bar does not wait for the history: both share the page's
+	// time budget, so they are read side by side.
+	statusc := make(chan dashboard.Status, 1)
+	go func() { statusc <- h.Dashboard.Status(ctx, false) }()
 	view := newDatapointView(id, dp, fetched, err, state, h.Location)
+	if err == nil {
+		view = view.WithHistory(h.History.Recent(ctx, dp.ID, forced(r)))
+	}
 	meta := h.meta(r, view.Heading(), "datapoints")
 	meta.Crumbs = view.Crumbs()
-	meta.Status = h.Dashboard.Status(ctx, false)
+	meta.Status = <-statusc
 	status := http.StatusOK
 	if view.NotFound() {
 		status = http.StatusNotFound
@@ -53,5 +63,9 @@ func (h *handler) datapointFragment(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	id := r.PathValue("id")
 	dp, fetched, err := h.Datapoints.Get(ctx, id)
-	h.render(w, r, datapointFragment(newDatapointView(id, dp, fetched, err, parseListState(r.URL.Query()), h.Location)))
+	view := newDatapointView(id, dp, fetched, err, parseListState(r.URL.Query()), h.Location)
+	if err == nil {
+		view = view.WithHistory(h.History.Recent(ctx, dp.ID, forced(r)))
+	}
+	h.render(w, r, datapointFragment(view))
 }

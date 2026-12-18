@@ -17,6 +17,7 @@ import (
 	"github.com/noschvie/semantic-knx-viewer/internal/dashboard"
 	"github.com/noschvie/semantic-knx-viewer/internal/datapoints"
 	"github.com/noschvie/semantic-knx-viewer/internal/gateway"
+	"github.com/noschvie/semantic-knx-viewer/internal/history"
 )
 
 // Catalog is the shared datapoint cache behind the list and the detail page;
@@ -44,24 +45,44 @@ func failureCanRetry(err error) bool {
 type listState struct {
 	Query string
 	Page  int
+	// Events is the page of the event table of the detail page; the list
+	// and the breadcrumb do not carry it.
+	Events int
 }
 
 func parseListState(values url.Values) listState {
-	page, err := strconv.Atoi(values.Get("page"))
-	if err != nil || page < 1 {
-		page = 1
+	return listState{
+		Query:  datapoints.NormalizeQuery(values.Get("q")),
+		Page:   positive(values.Get("page")),
+		Events: positive(values.Get("hp")),
 	}
-	return listState{Query: datapoints.NormalizeQuery(values.Get("q")), Page: page}
 }
 
-// withQuery appends the state to a path as a query string.
-func (s listState) withQuery(path string) string {
+// positive reads a page number; anything else is page 1.
+func positive(s string) int {
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 {
+		return 1
+	}
+	return n
+}
+
+// withQuery appends the search and the page to a path as a query string.
+func (s listState) withQuery(path string) string { return s.encode(path, 1) }
+
+// withEvents is withQuery and the page of the event table.
+func (s listState) withEvents(path string, events int) string { return s.encode(path, events) }
+
+func (s listState) encode(path string, events int) string {
 	values := url.Values{}
 	if s.Query != "" {
 		values.Set("q", s.Query)
 	}
 	if s.Page > 1 {
 		values.Set("page", strconv.Itoa(s.Page))
+	}
+	if events > 1 {
+		values.Set("hp", strconv.Itoa(events))
 	}
 	if q := values.Encode(); q != "" {
 		return path + "?" + q
@@ -182,12 +203,26 @@ type DatapointView struct {
 	Err   error
 	State listState
 	Loc   *time.Location
+	// History is the last 24 hours of the datapoint; only set once the
+	// datapoint could be read.
+	History HistoryView
 }
 
 func newDatapointView(id string, dp datapoints.Datapoint, fetched time.Time, err error, state listState, loc *time.Location) DatapointView {
 	v := DatapointView{ID: id, DP: dp, Fetched: fetched, Err: err, State: state, Loc: loc}
 	if err == nil {
 		v.Value = dp.Display()
+	}
+	return v
+}
+
+// WithHistory adds the history of the datapoint; the page of the event table
+// is kept in the state, so a reload stays on it. Until events are there
+// (loading, failed) the requested page is kept as it is, not reset to 1.
+func (v DatapointView) WithHistory(snap history.Snapshot) DatapointView {
+	v.History = newHistoryView(v.ID, v.DP, snap, v.State, v.Loc)
+	if len(snap.Events) > 0 {
+		v.State.Events = v.History.Page
 	}
 	return v
 }
@@ -243,7 +278,7 @@ func (v DatapointView) ListPath() string { return v.State.withQuery("/datapoints
 
 // FragmentPath is where app.js reloads the live part from.
 func (v DatapointView) FragmentPath() string {
-	return v.State.withQuery("/fragments/datapoints/" + url.PathEscape(v.ID))
+	return v.State.withEvents("/fragments/datapoints/"+url.PathEscape(v.ID), v.State.Events)
 }
 
 // Problem is what the page shows when the datapoint could not be read.

@@ -745,6 +745,20 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 
 .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-bottom: 14px; }
 .pager-state { color: var(--muted); font-size: var(--fs-meta); }
+
+/* History of a datapoint (phase 6a) */
+.hist-range { margin: 12px 0 0; color: var(--muted); font-size: var(--fs-meta); }
+.hist-chart { margin-top: 12px; }
+.chart-y.flat { justify-content: center; }
+.chart-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.hist-line { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.hist-dots { fill: none; stroke: var(--accent); stroke-linecap: round; stroke-width: 6; vector-effect: non-scaling-stroke; }
+.chart-x-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.x-ends { display: flex; justify-content: space-between; }
+.hist-notes { display: grid; gap: 8px; margin-top: 12px; }
+.hist-notes .dp-note-inline { margin: 0; }
+.hist-table { margin-top: 8px; }
+.hist-sent { margin-left: 8px; color: var(--muted); font-size: var(--fs-meta); }
 .pager [aria-disabled="true"] { color: var(--subtle); cursor: default; }
 
 .dp-big { margin: 10px 0 0; font-size: var(--fs-h1); font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }

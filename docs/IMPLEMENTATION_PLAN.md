@@ -151,10 +151,10 @@ Issue: [#6](https://github.com/Noschvie/semantic-knx-viewer/issues/6)
 
 **6a — History view for the last 24 hours.** Issue: [#7](https://github.com/Noschvie/semantic-knx-viewer/issues/7)
 
-- [ ] History source `GET /api/v2/datapoints/{id}/history-events` (spec 4.2): `[start, end)`, all pages via `nextCursor`, `asOf` of the traversal shown to the user
-- [ ] Default range: last 24 hours; empty result ("no events") and failed or incomplete traversal can be told apart
-- [ ] Charts by type: numeric step chart with points, binary state chart, table for text, objects, unknown and mixed types
-- [ ] Event table with timestamp, original value and `dptAtCapture` when delivered; imported events (`meta.imported`) and possible DPT changes marked as uncertain interpretation
+- [x] History source `GET /api/v2/datapoints/{id}/history-events` (spec 4.2): `[start, end)`, all pages via `nextCursor`, `asOf` of the traversal shown to the user
+- [x] Default range: last 24 hours; empty result ("no events") and failed or incomplete traversal can be told apart
+- [x] Charts by type: numeric step chart with points, binary state chart, table for text, objects, unknown and mixed types
+- [x] Event table with timestamp, original value and `dptAtCapture` when delivered; imported events (`meta.imported`) and possible DPT changes marked as uncertain interpretation
 
 **6b — Ranges up to one calendar month.** Issue: [#8](https://github.com/Noschvie/semantic-knx-viewer/issues/8)
 

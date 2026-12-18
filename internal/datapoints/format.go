@@ -67,7 +67,17 @@ func (d Datapoint) Display() Display {
 	if !d.HasValue() {
 		return Display{}
 	}
-	original, structured := originalText(d.Value, d.ValueType)
+	return DisplayValue(d.Value, d.ValueType, d.DPT, d.DPTAtCapture)
+}
+
+// DisplayValue formats one value of the DPT dpt, which was captured as
+// dptAtCapture ("" if the gateway did not say). The history uses it for the
+// stored events, the detail page for the current value.
+func DisplayValue(raw json.RawMessage, valueType, dpt, dptAtCapture string) Display {
+	if isNull(raw) {
+		return Display{}
+	}
+	original, structured := originalText(raw, valueType)
 	out := Display{Present: true, Text: original, Original: original}
 	if original == "" {
 		out.Text = "(empty)"
@@ -75,17 +85,17 @@ func (d Datapoint) Display() Display {
 
 	// A changed DPT is noted for every value, structured ones included.
 	switch {
-	case d.DPT == "":
+	case dpt == "":
 		return out
-	case d.DPTAtCapture != "" && d.DPTAtCapture != d.DPT:
-		out.Note = "The value was captured as DPT " + d.DPTAtCapture + ", the mapping is DPT " + d.DPT +
+	case dptAtCapture != "" && dptAtCapture != dpt:
+		out.Note = "The value was captured as DPT " + dptAtCapture + ", the mapping is DPT " + dpt +
 			" now. It is shown as received, not interpreted."
 		return out
 	case structured:
 		return out
 	}
 
-	if text, ok := interpret(d.DPT, original); ok {
+	if text, ok := interpret(dpt, original); ok {
 		out.Text = text
 		out.Interpreted = text != original
 	}
@@ -102,16 +112,78 @@ func interpret(dpt, original string) (string, bool) {
 		}
 		return "", false
 	}
-	r, ok := numericRules[dpt]
-	if !ok || !numberPattern.MatchString(original) {
+	if _, ok := numericRules[dpt]; !ok {
 		return "", false
 	}
-	n, err := strconv.ParseFloat(original, 64)
-	if err != nil || math.IsInf(n, 0) || math.IsNaN(n) || n < r.min || n > r.max {
+	if _, ok := ParseNumber(dpt, original); !ok {
 		return "", false
 	}
-	return original + nbsp + r.unit, true
+	return original + nbsp + numericRules[dpt].unit, true
 }
+
+// Kind is what a chart can show of a DPT.
+type Kind int
+
+const (
+	// KindOther has no chart: text, objects, unknown types.
+	KindOther Kind = iota
+	// KindNumeric is a type of the numeric table, with a unit.
+	KindNumeric
+	// KindBinary is a switching type (1.x).
+	KindBinary
+)
+
+// KindOf classifies a DPT such as "9.001".
+func KindOf(dpt string) Kind {
+	if _, ok := numericRules[dpt]; ok {
+		return KindNumeric
+	}
+	if main, sub, ok := strings.Cut(dpt, "."); ok && main == "1" && sub != "" && strings.Trim(sub, "0123456789") == "" {
+		return KindBinary
+	}
+	return KindOther
+}
+
+// Unit is the unit of a numeric DPT of the table, "" for any other.
+func Unit(dpt string) string { return numericRules[dpt].unit }
+
+// BinaryLabels are the words for 0 and 1 of a switching DPT: the labels of the
+// table where the meaning is certain, else the digits as sent.
+func BinaryLabels(dpt string) (off, on string) {
+	if r, ok := binaryRules[dpt]; ok {
+		return r.labels[0], r.labels[1]
+	}
+	return "0", "1"
+}
+
+// ParseNumber reads text as a number of the numeric DPT dpt: only for a DPT of
+// the table, only a plain finite number and only within the range the DPT
+// allows. Any other text is not reinterpreted.
+func ParseNumber(dpt, text string) (float64, bool) {
+	r, ok := numericRules[dpt]
+	if !ok || !numberPattern.MatchString(text) {
+		return 0, false
+	}
+	n, err := strconv.ParseFloat(text, 64)
+	if err != nil || math.IsInf(n, 0) || math.IsNaN(n) || n < r.min || n > r.max {
+		return 0, false
+	}
+	return n, true
+}
+
+// ParseBinary reads 0, 1, false and true.
+func ParseBinary(text string) (on, ok bool) {
+	switch strings.ToLower(text) {
+	case "0", "false":
+		return false, true
+	case "1", "true":
+		return true, true
+	}
+	return false, false
+}
+
+// CleanText makes gateway text safe to show on one line and bounds its length.
+func CleanText(s string, limit int) string { return clean(s, limit) }
 
 // originalText is the value as text. structured is true for arrays and
 // objects, also when the gateway delivers them as a JSON-encoded string for

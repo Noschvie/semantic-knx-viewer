@@ -105,6 +105,7 @@ type Server struct {
 
 	mu         sync.Mutex
 	datapoints []map[string]any
+	history    map[string][]HistoryEvent
 	tokenTTL   int
 	tokens     map[string]time.Time
 	issued     int
@@ -118,6 +119,7 @@ func New(t testing.TB, opts ...Option) *Server {
 	t.Helper()
 	s := &Server{
 		datapoints: buildDatapoints(0),
+		history:    map[string][]HistoryEvent{},
 		tokenTTL:   1440,
 		tokens:     map[string]time.Time{},
 		queue:      map[string][]Step{},
@@ -253,6 +255,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.topActive(w, r)
 	case r.URL.Path == "/api/v2/datapoints":
 		s.list(w, r)
+	case strings.HasPrefix(r.URL.Path, "/api/v2/datapoints/") && strings.HasSuffix(r.URL.Path, "/history-events"):
+		s.historyEvents(w, r, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v2/datapoints/"), "/history-events"))
 	case strings.HasPrefix(r.URL.Path, "/api/v2/datapoints/"):
 		s.detail(w, strings.TrimPrefix(r.URL.Path, "/api/v2/datapoints/"))
 	default:
