@@ -2,7 +2,7 @@
 
 The viewer is configured only through environment variables. With `docker compose` they come from a `.env` file next to `docker-compose.yml` (start from [`.env.example`](../.env.example)); the compose file passes them on to the container.
 
-A value used by the current mode that is not valid stops the start with a message that names the variable; unused OIDC settings are ignored until sign-in is enabled. Durations use the Go syntax (`30s`, `5m`, `8h`, `24h`; `d` is not accepted, write `720h` for 30 days).
+An optional variable that is unset or empty (or only spaces) has its default; a variable that another one requires (for example `OIDC_CLIENT_SECRET` with `OIDC_ISSUER_URL`) stops the start when it is missing. A value used by the current mode that is not valid stops the start with a message that names the variable; unused OIDC settings are ignored until sign-in is enabled. Durations use the Go syntax (`30s`, `5m`, `8h`, `24h`; `d` is not accepted, write `720h` for 30 days).
 
 For setting up Keycloak, the gateway client and a reverse proxy see [deployment.md](deployment.md).
 
@@ -31,7 +31,7 @@ For setting up Keycloak, the gateway client and a reverse proxy see [deployment.
 | `METRICS_CACHE_TTL_DAILY` | `15m` | no | Cache period of the events per day |
 | `LAST_EVENT_WARN_AFTER` | `60m` | no | Age of the newest event that turns the `last-event` check to a warning |
 
-Only used by `docker-compose.yml`, not by the viewer: `IMAGE_TAG` (default `latest`) and `VIEWER_PORT` (default `8091`, the port published on the host).
+Only used by `docker-compose.yml`, not by the viewer: `IMAGE_TAG` (default `latest`) and `VIEWER_PORT` (default `8091`, the port published on the host). `docker-compose.yml` also sets `GOMEMLIMIT=200MiB` for the Go runtime (see [deployment.md](deployment.md#install)).
 
 ## General
 
@@ -66,7 +66,7 @@ The viewer signs users in with Keycloak (OIDC Authorization Code with PKCE) and 
 | `OIDC_REQUIRED_ROLE` | Name of a **client role** of `OIDC_CLIENT_ID`. It is read from `resource_access.<client id>.roles` of the access token. A realm role does not count. |
 | `OIDC_COOKIE_SECURE` | `true` (default) sets the `Secure` attribute on the session cookies. Use `false` only for local tests with a plain `http://` callback, because browsers drop `Secure` cookies on `http://`. |
 | `OIDC_INTERNAL_URL` | Optional address of Keycloak inside the container network, for example `http://keycloak:8080/realms/home`, without credentials, query or fragment. The viewer then fetches the discovery document, keys and tokens from there, while the issuer and the browser redirects stay on the public URL. |
-| `SESSION_MAX_AGE`, `SESSION_IDLE_TIMEOUT` | 1 minute to 30 days (`720h`). `SESSION_IDLE_TIMEOUT` must not exceed `SESSION_MAX_AGE`. The idle timeout renews with every request. |
+| `SESSION_MAX_AGE`, `SESSION_IDLE_TIMEOUT` | 1 minute to 30 days (`720h`). `SESSION_IDLE_TIMEOUT` must not exceed `SESSION_MAX_AGE`. The idle timeout renews with every request, including the automatic reloads of a visible page: a tab that stays open and visible keeps the session alive until `SESSION_MAX_AGE`. Only hidden tabs and closed browsers run into the idle timeout. |
 
 Sessions are kept in the memory of the viewer. A restart of the container signs everyone out, and the viewer cannot be run as several instances behind a load balancer.
 

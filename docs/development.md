@@ -27,20 +27,37 @@ docs/                      plan, specification, configuration, deployment, devel
 
 ## Run
 
+The examples use bash (Linux, macOS, Git Bash, WSL); the PowerShell form follows where setting environment variables differs. Commands without variables are the same in both shells.
+
 Without sign-in and without a gateway (empty pages, "No sign-in" badge):
 
-```powershell
+```bash
 go run ./cmd/semantic-knx-viewer
 ```
 
 The viewer listens on `:8091`. Settings are environment variables ([configuration.md](configuration.md)); `.env` is **not** read by the binary, so set them in the shell:
+
+```bash
+TZ=Europe/Vienna POLL_INTERVAL=5s go run ./cmd/semantic-knx-viewer
+```
 
 ```powershell
 $env:TZ = 'Europe/Vienna'; $env:POLL_INTERVAL = '5s'
 go run ./cmd/semantic-knx-viewer
 ```
 
-With data, use the mock gateway of the browser tests, a small stand-in for semantic-knx-gateway with 130 datapoints and events dated relative to now:
+With data, use the mock gateway of the browser tests, a small stand-in for semantic-knx-gateway with 130 datapoints and events dated relative to now. It runs in the foreground, so start it in the background (or in a second terminal):
+
+```bash
+node e2e/mock-gateway.js &     # listens on 127.0.0.1:4188
+
+GATEWAY_URL=http://127.0.0.1:4188 \
+GATEWAY_CLIENT_SECRET=e2e-gateway-secret \
+TZ=Europe/Vienna \
+go run ./cmd/semantic-knx-viewer
+
+kill %1                        # stop the mock gateway afterwards
+```
 
 ```powershell
 Start-Process node -ArgumentList 'e2e/mock-gateway.js'  # listens on 127.0.0.1:4188
@@ -51,9 +68,22 @@ $env:TZ = 'Europe/Vienna'
 go run ./cmd/semantic-knx-viewer
 ```
 
-Sign-in can be tried against the mock OIDC provider; start `node e2e/mock-oidc.js` in a separate terminal first (port `4184`, realm `test`, users `alice` with the role `knx-viewer` and `bob` without it, password `test-password`). It accepts only the callback of the `auth` viewer, so run the viewer on that port:
+Sign-in can be tried against the mock OIDC provider `e2e/mock-oidc.js` (port `4184`, realm `test`, users `alice` with the role `knx-viewer` and `bob` without it, password `test-password`). Start it first, in the background or in a second terminal. It accepts only the callback of the `auth` viewer, so run the viewer on that port and open `http://127.0.0.1:4187/`:
+
+```bash
+node e2e/mock-oidc.js &        # listens on 127.0.0.1:4184
+
+HTTP_ADDR=127.0.0.1:4187 \
+OIDC_ISSUER_URL=http://127.0.0.1:4184/realms/test \
+OIDC_CLIENT_SECRET=e2e-secret \
+OIDC_CALLBACK_URL=http://127.0.0.1:4187/auth/callback \
+OIDC_COOKIE_SECURE=false \
+go run ./cmd/semantic-knx-viewer
+```
 
 ```powershell
+Start-Process node -ArgumentList 'e2e/mock-oidc.js'     # listens on 127.0.0.1:4184
+
 $env:HTTP_ADDR = '127.0.0.1:4187'
 $env:OIDC_ISSUER_URL = 'http://127.0.0.1:4184/realms/test'
 $env:OIDC_CLIENT_SECRET = 'e2e-secret'
@@ -68,7 +98,7 @@ For a real gateway and Keycloak, set the variables as for a deployment ([deploym
 
 HTML is rendered with [templ](https://templ.guide/). The `*.templ` files in `internal/web` are the source; the generated `*_templ.go` files are committed. After changing a `.templ` file:
 
-```powershell
+```bash
 go generate ./...
 ```
 
@@ -76,7 +106,7 @@ CI fails when the generated files are out of date. Do not edit `*_templ.go` by h
 
 ## Tests
 
-```powershell
+```bash
 gofmt -l .            # prints nothing when formatted
 go vet ./...
 go test ./...
@@ -88,7 +118,7 @@ Go tests use `internal/gateway/gatewaytest` (a fake gateway with `httptest`) and
 
 ### Browser tests
 
-```powershell
+```bash
 cd e2e
 npm ci
 npx playwright install chromium     # once, or set E2E_CHROMIUM_PATH
