@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Local test double only: a small semantic-knx-gateway with the endpoints of
-// phase 4 (token, health, stats, events per hour, most active datapoints).
+// phases 4 and 5 (token, health, stats, events per hour, most active
+// datapoints, the datapoint list and single datapoints).
 // Events are dated relative to now: one burst in the first hour after local
 // midnight of Europe/Vienna, so a day that is cut at UTC instead of local time
 // shows on the wrong date. /test/scenario switches endpoints to errors or
@@ -55,6 +56,55 @@ const top = [
     // A long value without spaces: the narrow layouts must wrap it.
     currentValue: 'Ventilation-stage-three-boost-mode-active-until-manual-reset' },
 ];
+
+// Datapoints: 130 of them (three pages in the viewer), so a search has to find
+// matches beyond the first page. dp-3 has no state, dp-6 was captured under
+// another DPT than it is mapped to now.
+const named = {
+  1: { title: 'Living room light', ga: '1/1/1', dpt: '1.001', value: '1' },
+  2: { title: '<b>Hostile</b> name', ga: '1/1/2', dpt: '9.001', value: '21.5' },
+  3: { title: 'No state', ga: '1/1/3', dpt: '5.001', value: null },
+  4: { title: 'Hall', ga: '1/1/4', dpt: '1.001', value: '0' },
+  5: { title: 'Cellar', ga: '1/1/5', dpt: '16.000', value: 'Ventilation-stage-three-boost-mode-active-until-manual-reset' },
+  6: { title: 'Hallway motion', ga: '1/1/6', dpt: '1.001', value: '1', capture: '1.018' },
+  120: { title: 'Kitchen temperature', ga: '2/0/1', dpt: '9.001', value: '21.4' },
+};
+
+// The gateway writes the subtype as a number: "9.001" becomes knx:dpa.9.1
+// (resolveDatapointTypes).
+function dpaType(dpt) {
+  const [main, sub = '0'] = dpt.split('.');
+  return `knx:dpa.${Number(main)}.${Number(sub)}`;
+}
+
+const datapointList = Array.from({ length: 130 }, (_, index) => {
+  const n = index + 1;
+  const dp = named[n] ?? { title: `Datapoint ${n}`, ga: `3/${Math.floor(n / 256)}/${n % 256}`, dpt: '9.001', value: String(n % 40) };
+  const attributes = { title: dp.title, readable: true, writable: n % 2 === 0, valueType: 'string', datapointType: [dpaType(dp.dpt)] };
+  if (dp.value !== null) {
+    attributes.value = dp.value;
+    attributes.timestamp = new Date(Date.parse('2026-12-18T07:12:44Z') + n * 60_000).toISOString();
+  }
+  const meta = { datapointId: `GA-${n}`, ga: dp.ga, dpt: dp.dpt, hasCurrentState: dp.value !== null };
+  if (dp.capture) meta['knx:dptAtCapture'] = dp.capture;
+  return { id: `dp-${n}`, type: 'datapoint', attributes, meta };
+});
+
+const apiType = 'application/vnd.api+json';
+
+// An integer query parameter within bounds; anything else is the default, as
+// on the gateway.
+function intParam(url, name, fallback, lo, hi) {
+  const n = Number.parseInt(url.searchParams.get(name) ?? '', 10);
+  return Number.isNaN(n) ? fallback : Math.min(Math.max(n, lo), hi);
+}
+
+function datapoints(url, res) {
+  const size = intParam(url, 'page[size]', 100, 1, 1000);
+  const number = intParam(url, 'page[number]', 0, 0, 1_000_000);
+  const data = datapointList.slice(number * size, (number + 1) * size);
+  return json(res, 200, { meta: { collection: { number, size, total: datapointList.length } }, data }, apiType);
+}
 
 async function route(req, res) {
   const url = new URL(req.url, `http://127.0.0.1:${port}`);
@@ -116,8 +166,14 @@ async function route(req, res) {
       return json(res, 200, eventStats(Number(url.searchParams.get('hours') ?? 24)));
     case '/api/v2/stats/top-active':
       return json(res, 200, { datapoints: top.slice(0, Number(url.searchParams.get('limit') ?? 20)) });
-    default:
-      return json(res, 404, { errors: [{ status: '404', title: 'Not Found' }] }, 'application/vnd.api+json');
+    default: {
+      if (path === '/api/v2/datapoints') return datapoints(url, res);
+      // Like the gateway, also by datapointId or group address.
+      const key = path.startsWith('/api/v2/datapoints/') && decodeURIComponent(path.slice(19));
+      const found = key && datapointList.find((dp) => dp.id === key || dp.meta.datapointId === key || dp.meta.ga === key);
+      if (found) return json(res, 200, { data: found }, apiType);
+      return json(res, 404, { errors: [{ status: '404', title: 'Not Found' }] }, apiType);
+    }
   }
 }
 

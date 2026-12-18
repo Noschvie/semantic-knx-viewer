@@ -24,6 +24,7 @@ import (
 	"github.com/noschvie/semantic-knx-viewer/internal/auth"
 	"github.com/noschvie/semantic-knx-viewer/internal/config"
 	"github.com/noschvie/semantic-knx-viewer/internal/dashboard"
+	"github.com/noschvie/semantic-knx-viewer/internal/datapoints"
 	"github.com/noschvie/semantic-knx-viewer/internal/gateway"
 	"github.com/noschvie/semantic-knx-viewer/internal/web"
 )
@@ -68,7 +69,7 @@ func serve(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.HTTPAddr, err)
 	}
-	board, err := newDashboard(cfg)
+	board, catalog, err := newServices(cfg)
 	if err != nil {
 		listener.Close()
 		return err
@@ -81,6 +82,7 @@ func serve(ctx context.Context, cfg config.Config) error {
 			Location:     cfg.Location,
 			Auth:         auth.New(cfg.OIDC),
 			Dashboard:    board,
+			Datapoints:   catalog,
 			PollInterval: cfg.PollInterval,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
@@ -120,11 +122,14 @@ func serve(ctx context.Context, cfg config.Config) error {
 	return nil
 }
 
-// newDashboard connects the pages to the gateway. Without GATEWAY_URL the
+// newServices connects the pages to the gateway. Without GATEWAY_URL the
 // source stays a nil interface (not a nil *gateway.Client), so every figure
 // reads "Not available" and the status "Unknown".
-func newDashboard(cfg config.Config) (web.Dashboard, error) {
-	var source dashboard.Source
+func newServices(cfg config.Config) (web.Dashboard, web.Catalog, error) {
+	var source interface {
+		dashboard.Source
+		datapoints.Source
+	}
 	if cfg.GatewayURL != "" {
 		client, err := gateway.New(gateway.Config{
 			BaseURL:      cfg.GatewayURL,
@@ -134,17 +139,24 @@ func newDashboard(cfg config.Config) (web.Dashboard, error) {
 			Logger:       slog.Default(),
 		})
 		if err != nil {
-			return nil, fmt.Errorf("gateway client: %w", err)
+			return nil, nil, fmt.Errorf("gateway client: %w", err)
 		}
 		source = client
 	}
-	return dashboard.New(source, dashboard.Config{
+	var boardSource dashboard.Source
+	var listSource datapoints.Source
+	if source != nil {
+		boardSource, listSource = source, source
+	}
+	board := dashboard.New(boardSource, dashboard.Config{
 		TTL:                cfg.MetricsTTL,
 		TTLDaily:           cfg.MetricsTTLDaily,
 		LastEventWarnAfter: cfg.LastEventWarnAfter,
 		Location:           cfg.Location,
 		Logger:             slog.Default(),
-	}), nil
+	})
+	list := datapoints.New(listSource, datapoints.Config{TTL: cfg.MetricsTTL, Logger: slog.Default()})
+	return board, list, nil
 }
 
 // healthcheck is the Docker health check: the distroless image has no curl,

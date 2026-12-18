@@ -47,8 +47,8 @@ module.exports = defineConfig({
     { name: 'base-path', testMatch: '**/base-path.spec.js', use: { baseURL: `http://127.0.0.1:${proxyPort}` } },
     // The viewer with Keycloak sign-in (mock-oidc.js).
     { name: 'auth', testMatch: '**/auth.spec.js', use: { baseURL: `http://127.0.0.1:${authPort}` } },
-    // The viewer with a gateway (mock-gateway.js): Overview and Service.
-    { name: 'gateway', testMatch: '**/overview.spec.js', use: { baseURL: `http://127.0.0.1:${livePort}` } },
+    // The viewer with a gateway (mock-gateway.js): Overview, Service and Datapoints.
+    { name: 'gateway', testMatch: ['**/overview.spec.js', '**/datapoints.spec.js'], use: { baseURL: `http://127.0.0.1:${livePort}` } },
   ],
   webServer: [
     {

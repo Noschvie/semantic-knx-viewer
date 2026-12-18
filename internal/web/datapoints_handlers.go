@@ -1,0 +1,57 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+)
+
+func (h *handler) datapoints(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), pageWait)
+	defer cancel()
+	meta := h.meta(r, "Datapoints", "datapoints")
+	meta.Status = h.Dashboard.Status(ctx, false)
+	snap := h.Datapoints.Snapshot(ctx, false)
+	h.render(w, r, DatapointsPage(meta, newDatapointsView(snap, parseListState(r.URL.Query()), h.Location)))
+}
+
+func (h *handler) datapointsFragment(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), fragmentWait)
+	defer cancel()
+	snap := h.Datapoints.Snapshot(ctx, forced(r))
+	h.render(w, r, datapointsContent(newDatapointsView(snap, parseListState(r.URL.Query()), h.Location)))
+}
+
+func (h *handler) datapoint(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), pageWait)
+	defer cancel()
+	id := r.PathValue("id")
+	state := parseListState(r.URL.Query())
+	dp, fetched, err := h.Datapoints.Get(ctx, id)
+	// The gateway also finds a datapoint by its datapointId or group address;
+	// every datapoint has one page, under its resource ID (K2).
+	if err == nil && dp.ID != "" && dp.ID != id {
+		http.Redirect(w, r, state.withQuery("/datapoints/"+url.PathEscape(dp.ID)), http.StatusFound)
+		return
+	}
+	view := newDatapointView(id, dp, fetched, err, state, h.Location)
+	meta := h.meta(r, view.Heading(), "datapoints")
+	meta.Crumbs = view.Crumbs()
+	meta.Status = h.Dashboard.Status(ctx, false)
+	status := http.StatusOK
+	if view.NotFound() {
+		status = http.StatusNotFound
+	}
+	h.renderStatus(w, r, status, DatapointPage(meta, view))
+}
+
+func (h *handler) datapointFragment(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), fragmentWait)
+	defer cancel()
+	id := r.PathValue("id")
+	dp, fetched, err := h.Datapoints.Get(ctx, id)
+	h.render(w, r, datapointFragment(newDatapointView(id, dp, fetched, err, parseListState(r.URL.Query()), h.Location)))
+}

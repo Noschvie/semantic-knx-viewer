@@ -237,7 +237,7 @@ templ crumbs(trail []Crumb) {
 			if crumb.Href != "" {
 				<a href={ appURL(ctx, crumb.Href) }>{ crumb.Label }</a>
 			} else {
-				<span aria-current="page">{ crumb.Label }</span>
+				<span id="crumb-current" aria-current="page">{ crumb.Label }</span>
 			}
 		}
 	</nav>

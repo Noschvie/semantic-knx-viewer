@@ -10,7 +10,8 @@ Playwright tests of the viewer. `playwright.config.js` starts:
   realm (not a real Keycloak) on `4184` (users `alice` with the role
   `knx-viewer` and `bob` without it, password `test-password`), and a third
   viewer on `4187` with sign-in enabled against it, project `auth`;
-- `mock-gateway.js`, a mock semantic-knx-gateway (token, health, statistics) on
+- `mock-gateway.js`, a mock semantic-knx-gateway (token, health, statistics, 130
+  datapoints) on
   `4188` whose events are dated relative to now, and a fourth viewer on `4189`
   in front of it (`POLL_INTERVAL=5s`, `METRICS_CACHE_TTL=5s`), project
   `gateway`. `POST /test/scenario` with `{"fail": ["/api/v2/stats"]}` switches
