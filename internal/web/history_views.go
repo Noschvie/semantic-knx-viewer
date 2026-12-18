@@ -216,6 +216,9 @@ func (v HistoryView) CanRetry() bool { return historyCanRetry(v.Snap.Err) }
 
 // Progress says how far the read is.
 func (v HistoryView) Progress() string {
+	if v.Snap.Queued {
+		return "Waiting for other history reads to finish."
+	}
 	if v.Snap.Loaded == 0 {
 		return "Waiting for the gateway."
 	}

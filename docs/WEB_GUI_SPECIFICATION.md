@@ -684,17 +684,8 @@ realer Betriebsdaten festzulegen.
    Abweichungen sind noch zu prüfen.
 2. **Verlauf / A1:** Zeiträume bis zu einem Kalendermonat sind akzeptiert.
    Der API-Vertrag ist als Vendor-Erweiterung `history-events` umgesetzt
-   ([#83](https://github.com/Noschvie/semantic-knx-gateway/issues/83), Abschnitt 4.2). Die genaue Berechnung der
-   Monatsgrenze bei Monatsenden und Zeitumstellungen:
-   Entschieden in Phase 6b: „7 Tage“ und „1 Monat“ zählen Kalendertage und
-   -monate in der Container-Zeitzone vom Ende zurück (Ende 31.03. ergibt
-   als frühesten Start den 28.02., bei kürzerem Monat auf dessen letzten Tag
-   begrenzt; ein freier Zeitraum darf frühestens dort beginnen); „24 Stunden“
-   sind absolut 24 Stunden. Eine nicht existierende oder mehrdeutige lokale
-   Zeit wird abgelehnt. Der Viewer liest höchstens 1.000.000 Ereignisse je
-   Zeitraum (Cache höchstens 8 Verläufe, insgesamt 2.000.000 Ereignisse); das
-   Diagramm zeichnet ab 2.000 Ereignissen bis zu 500 Zeitscheiben, die Tabelle
-   bleibt vollständig.
+   ([#83](https://github.com/Noschvie/semantic-knx-gateway/issues/83), Abschnitt 4.2). Offen ist die genaue Berechnung der
+   Monatsgrenze bei Monatsenden und Zeitumstellungen.
    Die Ereigniszahl ergibt sich nicht allein aus dem Zeitraum.
 3. **Semantik / A2:** Es werden nur die vom bestehenden Backend ermöglichten
    Zuordnungen berücksichtigt.

@@ -123,6 +123,10 @@ func (r Range) Validate(loc *time.Location) error {
 const (
 	inputMinutes = "2006-01-02T15:04"
 	inputSeconds = "2006-01-02T15:04:05"
+	// minYear and maxYear bound the input: a KNX bus has no events before
+	// 1970, and times far ahead do not fit the history's rows (series.go).
+	minYear = 1970
+	maxYear = 2200
 )
 
 // ParseRange reads the range of a request: the name of a preset, or "custom"
@@ -176,6 +180,9 @@ func ParseLocal(loc *time.Location, s string) (time.Time, error) {
 	}
 	if err != nil {
 		return time.Time{}, rangeError("Enter a date and time like 2026-12-01T08:00.")
+	}
+	if y := wall.Year(); y < minYear || y > maxYear {
+		return time.Time{}, rangeError("Enter a year from %d to %d.", minYear, maxYear)
 	}
 
 	// The instants that show this wall clock in loc: one for each UTC offset

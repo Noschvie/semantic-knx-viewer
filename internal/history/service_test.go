@@ -593,3 +593,100 @@ func TestTheCacheKeepsFewEventsInTotal(t *testing.T) {
 		t.Error("the history that took the memory was kept")
 	}
 }
+
+// gated is a gateway whose requests wait until they are let through, and
+// that counts how many run at once.
+type gated struct {
+	release chan struct{}
+	mu      sync.Mutex
+	active  int
+	peak    int
+}
+
+func (g *gated) GetCollection(ctx context.Context, _ string, _ url.Values) (*gateway.Collection, error) {
+	g.mu.Lock()
+	g.active++
+	g.peak = max(g.peak, g.active)
+	g.mu.Unlock()
+	defer func() {
+		g.mu.Lock()
+		g.active--
+		g.mu.Unlock()
+	}()
+	select {
+	case <-g.release:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return &gateway.Collection{Meta: json.RawMessage(meta("2026-12-18T07:00:00.000000Z", ""))}, nil
+}
+
+func TestAtMostTwoHistoriesAreReadAtATime(t *testing.T) {
+	g := &gated{release: make(chan struct{})}
+	s := New(g, Config{})
+	short := func(id string) Snapshot {
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		defer cancel()
+		return s.Read(ctx, Query{ID: id, DPT: "9.001"}, false)
+	}
+	var snaps []Snapshot
+	for _, id := range []string{"a", "b", "c", "d"} {
+		snaps = append(snaps, short(id))
+	}
+	g.mu.Lock()
+	active := g.active
+	g.mu.Unlock()
+	if active != maxScans {
+		t.Errorf("%d reads run, want %d", active, maxScans)
+	}
+	if !snaps[3].Scanning || !snaps[3].Queued || snaps[0].Queued {
+		t.Errorf("snapshots: first %+v, last %+v; want the last one queued", snaps[0], snaps[3])
+	}
+
+	close(g.release)
+	for _, id := range []string{"a", "b", "c", "d"} {
+		if snap := recent(t, s, id, false); !snap.Complete {
+			t.Errorf("%s: %+v, want complete once a slot was free", id, snap)
+		}
+	}
+	if g.peak > maxScans {
+		t.Errorf("up to %d reads ran at once, want at most %d", g.peak, maxScans)
+	}
+}
+
+func TestAFinishedReadMakesRoomInTheCache(t *testing.T) {
+	src := &stub{pages: []page{{events: []gateway.Resource{resource("e1", "2026-12-18T06:00:00Z", "1")}, meta: meta("2026-12-18T07:00:00.000000Z", "")}}}
+	s := New(src, Config{})
+	// Exactly at the limit: nothing to drop when the new read starts.
+	s.entries["old"] = &entry{used: time.Unix(1, 0), good: &result{events: &Series{rows: make([]row, maxTotalEvents)}}}
+	recent(t, s, "new", false)
+	s.mu.Lock()
+	_, kept := s.entries["old"]
+	s.mu.Unlock()
+	if kept {
+		t.Error("the cache holds more events than its limit after the read")
+	}
+}
+
+func TestMaxEventsCannotBeRaisedAboveTheCap(t *testing.T) {
+	s := New(&stub{}, Config{MaxEvents: 5 * MaxEvents})
+	if s.maxEvents != MaxEvents || s.maxPages != 2*MaxEvents/pageSize+1 {
+		t.Errorf("maxEvents %d, maxPages %d", s.maxEvents, s.maxPages)
+	}
+	small := New(&stub{}, Config{MaxEvents: 1500})
+	if small.maxPages != 5 {
+		t.Errorf("maxPages for 1500 events = %d, want 5", small.maxPages)
+	}
+}
+
+func TestASeriesRejectsTimesItCannotHold(t *testing.T) {
+	var s Series
+	for _, at := range []time.Time{time.Date(1600, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2300, 1, 1, 0, 0, 0, 0, time.UTC)} {
+		if err := s.add(Event{Time: at}); err == nil {
+			t.Errorf("%s was added", at)
+		}
+	}
+	if s.Len() != 0 {
+		t.Errorf("%d rows", s.Len())
+	}
+}

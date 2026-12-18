@@ -48,7 +48,9 @@ func (h *handler) datapoint(w http.ResponseWriter, r *http.Request) {
 	go func() { statusc <- h.Dashboard.Status(ctx, false) }()
 	view := newDatapointView(id, dp, fetched, err, state, h.Location)
 	if !view.NotFound() {
-		view.History = h.historyView(ctx, dp.ID, dp, err, state, forced(r))
+		// The requested ID: after a failed datapoint read dp is empty, and the
+		// history's links and reload must still name the datapoint.
+		view.History = h.historyView(ctx, id, dp, err, state, forced(r))
 	}
 	meta := h.meta(r, view.Heading(), "datapoints")
 	meta.Crumbs = view.Crumbs()
@@ -89,5 +91,5 @@ func (h *handler) historyView(ctx context.Context, id string, dp datapoints.Data
 		v.ReadErr = dpErr
 		return v
 	}
-	return v.withSnapshot(dp, h.History.Read(ctx, history.Query{ID: dp.ID, DPT: dp.DPT, Range: v.Range}, force))
+	return v.withSnapshot(dp, h.History.Read(ctx, history.Query{ID: id, DPT: dp.DPT, Range: v.Range}, force))
 }

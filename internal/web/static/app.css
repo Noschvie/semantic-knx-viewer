@@ -763,7 +763,8 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 
 /* History ranges (phase 6b) */
 .hist-ranges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.hist-ranges .current { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+/* As specific as .button.secondary:hover, and later: the current range keeps its look on hover. */
+.hist-ranges .button.current { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .hist-custom { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 12px; }
 .hist-field { display: grid; flex: 1 1 12rem; gap: 4px; min-width: 0; max-width: 16rem; color: var(--muted); font-size: var(--fs-meta); }
 .hist-input {

@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/noschvie/semantic-knx-viewer/internal/gateway/gatewaytest"
+	"github.com/noschvie/semantic-knx-viewer/internal/history"
 )
 
 const historyRoute = "GET /api/v2/datapoints/" + kitchenID + "/history-events"
@@ -138,7 +140,12 @@ func TestHistoryOfAnUnreadableDatapointAsksNothing(t *testing.T) {
 	gw := rangedGateway(t)
 	gw.Always("GET /api/v2/datapoints/"+kitchenID, gatewaytest.Respond(503))
 	_, body := get(t, dpHandler(t, gw, ""), "/datapoints/"+kitchenID+"?range=7d")
-	assertContains(t, body, `The history is shown as soon as the datapoint can be read.`)
+	assertContains(t, body, `The history is shown as soon as the datapoint can be read.`,
+		// The history still names the datapoint, so it can recover on its own.
+		`data-refresh-url="/fragments/datapoints/`+kitchenID+`/history?range=7d"`)
+	if strings.Contains(body, "/fragments/datapoints//history") {
+		t.Error("the history reload has no datapoint")
+	}
 	if n := gw.Count(historyRoute); n != 0 {
 		t.Errorf("history reads = %d, want none", n)
 	}
@@ -157,5 +164,20 @@ func TestHistoryReducesAChartOfManyEventsButKeepsTheTable(t *testing.T) {
 	_, small := get(t, dpHandler(t, rangedGateway(t), ""), "/datapoints/"+kitchenID+"?range=7d")
 	if strings.Contains(small, `data-chart-reduced`) {
 		t.Error("a small history is marked as reduced")
+	}
+}
+
+func TestTypedInputIsCutByCharacters(t *testing.T) {
+	long := strings.Repeat("ä", inputLimit+5)
+	got := boundedInput(long)
+	if !utf8.ValidString(got) || utf8.RuneCountInString(got) != inputLimit {
+		t.Errorf("boundedInput = %q (%d characters, valid %v)", got, utf8.RuneCountInString(got), utf8.ValidString(got))
+	}
+}
+
+func TestAQueuedHistoryReadSaysWhatItWaitsFor(t *testing.T) {
+	v := HistoryView{Snap: history.Snapshot{Scanning: true, Queued: true}}
+	if got := v.Progress(); got != "Waiting for other history reads to finish." {
+		t.Errorf("progress = %q", got)
 	}
 }

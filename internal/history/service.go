@@ -27,8 +27,6 @@ const (
 	// event per minute a month has 43,200 events, at one per second 2.6
 	// million: those are read up to this bound and no further.
 	MaxEvents = 1_000_000
-	// maxPages bounds a traversal that does not end.
-	maxPages = 2 * MaxEvents / pageSize
 	// maxTotalEvents bounds the events of all cached histories together.
 	maxTotalEvents = 2 * MaxEvents
 
@@ -48,6 +46,10 @@ const (
 	refreshGrace = time.Second
 	// maxEntries bounds the histories kept in the cache.
 	maxEntries = 8
+	// maxScans bounds the traversals that run at a time, across all
+	// sessions: each one can hold up to MaxEvents events and sends up to
+	// maxPages requests. Further traversals wait for a slot.
+	maxScans = 2
 	// maxIDLength bounds the ID of a request.
 	maxIDLength = 200
 )
@@ -78,7 +80,7 @@ type Config struct {
 	// ranges (TZ); UTC if nil.
 	Location *time.Location
 	// MaxEvents is how many events one traversal keeps; the package's
-	// MaxEvents if zero.
+	// MaxEvents if zero or above it.
 	MaxEvents int
 	// Now is the clock; time.Now if nil.
 	Now    func() time.Time
@@ -114,8 +116,9 @@ type Snapshot struct {
 	// are an older complete history that could not be refreshed.
 	Err error
 	// Scanning is true while a traversal runs; Loaded is how many events it
-	// has read.
+	// has read. Queued means it still waits for other traversals to end.
 	Scanning bool
+	Queued   bool
 	Loaded   int
 	// Pending means there is nothing to show yet: the first traversal runs.
 	Pending bool
@@ -132,8 +135,13 @@ type Service struct {
 	minForceErr time.Duration
 	loc         *time.Location
 	maxEvents   int
-	now         func() time.Time
-	logger      *slog.Logger
+	// maxPages bounds a traversal that does not end: twice the pages that
+	// maxEvents needs, so a gateway that sends short pages still fits.
+	maxPages int
+	now      func() time.Time
+	logger   *slog.Logger
+	// slots holds a token for each running traversal (maxScans).
+	slots chan struct{}
 
 	mu      sync.Mutex
 	entries map[string]*entry
@@ -148,9 +156,13 @@ type entry struct {
 	used    time.Time
 }
 
-// events is what the entry holds in memory.
+// events is what the entry holds in memory, a traversal in progress
+// included.
 func (e *entry) events() int {
 	n := 0
+	if e.cur != nil {
+		n += int(e.cur.loaded.Load())
+	}
 	if e.good != nil {
 		n += e.good.events.Len()
 	}
@@ -180,15 +192,19 @@ type failure struct {
 type run struct {
 	done   chan struct{}
 	loaded atomic.Int64
+	// started is set once the traversal has a slot (maxScans).
+	started atomic.Bool
 }
 
 // New creates a Service. A nil src means no gateway is configured: every read
 // then fails with ErrNotConfigured.
 func New(src Source, cfg Config) *Service {
-	s := &Service{src: src, ttl: cfg.TTL, loc: cfg.Location, maxEvents: cfg.MaxEvents, now: cfg.Now, logger: cfg.Logger, entries: map[string]*entry{}}
-	if s.maxEvents <= 0 {
+	s := &Service{src: src, ttl: cfg.TTL, loc: cfg.Location, maxEvents: cfg.MaxEvents, now: cfg.Now, logger: cfg.Logger,
+		entries: map[string]*entry{}, slots: make(chan struct{}, maxScans)}
+	if s.maxEvents <= 0 || s.maxEvents > MaxEvents {
 		s.maxEvents = MaxEvents
 	}
+	s.maxPages = 2*((s.maxEvents+pageSize-1)/pageSize) + 1
 	if s.ttl <= 0 {
 		s.ttl = defaultTTL
 	}
@@ -264,10 +280,19 @@ func (s *Service) entry(key string) *entry {
 		s.entries[key] = e
 	}
 	e.used = s.now()
+	s.evict(e)
+	return e
+}
+
+// evict drops the least recently used histories that are not being read
+// until few enough with few enough events are kept; keep is never dropped.
+// Reads in progress are never dropped either: they are bounded by maxScans.
+// It is called with s.mu held.
+func (s *Service) evict(keep *entry) {
 	for len(s.entries) > maxEntries || s.total() > maxTotalEvents {
 		oldest, oldestKey := time.Time{}, ""
 		for k, other := range s.entries {
-			if other == e || other.cur != nil {
+			if other == keep || other.cur != nil {
 				continue
 			}
 			if oldestKey == "" || other.used.Before(oldest) {
@@ -279,7 +304,6 @@ func (s *Service) entry(key string) *entry {
 		}
 		delete(s.entries, oldestKey)
 	}
-	return e
 }
 
 // total is called with s.mu held.
@@ -316,6 +340,7 @@ func (s *Service) snapshot(e *entry) Snapshot {
 	var snap Snapshot
 	if e.cur != nil {
 		snap.Scanning = true
+		snap.Queued = !e.cur.started.Load()
 		snap.Loaded = int(e.cur.loaded.Load())
 	}
 	from := func(r result) {
@@ -339,10 +364,22 @@ func (s *Service) snapshot(e *entry) Snapshot {
 
 func (s *Service) scan(q Query, e *entry, r *run) {
 	ctx, cancel := context.WithTimeout(context.Background(), scanTimeout)
+	// Wait for a slot; the range is resolved once the read can start.
+	var asOf time.Time
+	var err error
+	select {
+	case s.slots <- struct{}{}:
+		r.started.Store(true)
+	case <-ctx.Done():
+		err = &gateway.Error{Kind: gateway.KindTimeout}
+	}
 	began := s.now()
 	start, end := q.Range.Resolve(began, s.loc)
 	res := result{start: start, end: end, events: &Series{}}
-	asOf, err := s.fetch(ctx, q.ID, &res, r)
+	if err == nil {
+		asOf, err = s.fetch(ctx, q.ID, &res, r)
+		<-s.slots
+	}
 	cancel()
 	res.asOf = asOf
 	res.events.seal()
@@ -362,6 +399,8 @@ func (s *Service) scan(q Query, e *entry, r *run) {
 	changed := (err != nil) != e.failing
 	e.failing = err != nil
 	e.cur = nil
+	// The finished history now counts against the limits of the cache.
+	s.evict(e)
 	s.mu.Unlock()
 	close(r.done)
 
@@ -422,12 +461,15 @@ func (s *Service) traverse(ctx context.Context, id string, res *result, r *run) 
 
 	// Events come in ascending order of time. One that goes back in time, or
 	// one of the latest timestamp that is repeated, shows pages that do not
-	// fit together.
+	// fit together. The IDs of earlier timestamps need not be kept: the
+	// gateway's event ID encodes the timestamp and the group address (spec
+	// 4.2), so a repeated ID has the same time, and an event repeated from an
+	// earlier time goes back in time.
 	var last time.Time
 	tied := map[string]struct{}{}
 	cursor := ""
 	for pages := 0; ; pages++ {
-		if pages >= maxPages {
+		if pages >= s.maxPages {
 			return asOf, false, invalid
 		}
 		if cursor != "" {

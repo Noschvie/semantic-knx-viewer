@@ -78,10 +78,11 @@ func parseListState(values url.Values) listState {
 	return s
 }
 
+// boundedInput keeps at most inputLimit characters, never splitting one.
 func boundedInput(s string) string {
 	s = strings.TrimSpace(s)
-	if len(s) > inputLimit {
-		return s[:inputLimit]
+	if r := []rune(s); len(r) > inputLimit {
+		return string(r[:inputLimit])
 	}
 	return s
 }

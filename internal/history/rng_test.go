@@ -167,17 +167,31 @@ func TestPresetsCountCalendarDaysAndMonths(t *testing.T) {
 	if got := start.In(vienna).Format(inputMinutes); got != "2026-03-25T10:00" || end.Sub(start) != 167*time.Hour {
 		t.Errorf("7 days: %s, %v", got, end.Sub(start))
 	}
+	week := start
 
 	start, end = Range{Preset: LastMonth}.Resolve(now, vienna)
 	if got := start.In(vienna).Format(inputMinutes); got != "2026-03-01T10:00" || !end.Equal(now) {
 		t.Errorf("1 month: %s to %v", got, end)
 	}
 
-	// Another zone, another start for the same instant.
+	// Another zone, another start for the same instant: New York changed its
+	// clocks on 8 March, so its last 7 days are a full 168 hours, Vienna's
+	// only 167.
 	ny := zone(t, "America/New_York")
-	startNY, _ := Range{Preset: Last7Days}.Resolve(now, ny)
-	if startNY.Equal(start) {
-		t.Error("the zone did not matter")
+	startNY, endNY := Range{Preset: Last7Days}.Resolve(now, ny)
+	if endNY.Sub(startNY) != 168*time.Hour || startNY.Equal(week) {
+		t.Errorf("7 days in New York: %s (%v), Vienna %s", startNY, endNY.Sub(startNY), week)
+	}
+}
+
+func TestYearsOutsideTheInputRangeAreRejected(t *testing.T) {
+	for _, in := range []string{"1969-12-31T23:59", "2201-01-01T00:00", "2300-06-01T12:00"} {
+		if _, err := ParseLocal(time.UTC, in); err == nil || !strings.Contains(err.Error(), "1970 to 2200") {
+			t.Errorf("%s: %v, want a year error", in, err)
+		}
+	}
+	if _, err := ParseLocal(time.UTC, "2200-12-31T23:59"); err != nil {
+		t.Errorf("2200: %v", err)
 	}
 }
 

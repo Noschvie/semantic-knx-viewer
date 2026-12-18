@@ -36,7 +36,7 @@ type row struct {
 }
 
 // NewSeries builds a series from events in ascending order of time. It
-// exists for callers that have events at hand; a traversal uses Add.
+// exists for callers that have events at hand; a traversal uses add.
 func NewSeries(events []Event) *Series {
 	s := &Series{}
 	for _, e := range events {
@@ -74,9 +74,19 @@ func (s *Series) At(i int) Event {
 // Time is the time of the i-th event, without building the event.
 func (s *Series) Time(i int) time.Time { return time.Unix(0, s.rows[i].nanos).UTC() }
 
+// The times a row can hold: UnixNano covers 1678 to 2262 only.
+var (
+	minRowTime = time.Unix(0, math.MinInt64)
+	maxRowTime = time.Unix(0, math.MaxInt64)
+)
+
 // add appends an event. It fails when the texts of one datapoint do not fit
-// the compact tables, which no gateway answer does.
+// the compact tables, or its time is outside what a row holds, which no
+// gateway answer does.
 func (s *Series) add(e Event) error {
+	if e.Time.Before(minRowTime) || e.Time.After(maxRowTime) {
+		return &gateway.Error{Kind: gateway.KindInvalid}
+	}
 	if s.valueIdx == nil {
 		s.valueIdx, s.typeIdx, s.dptIdx, s.gaIdx = map[string]uint32{}, map[string]uint32{}, map[string]uint32{}, map[string]uint32{}
 	}
