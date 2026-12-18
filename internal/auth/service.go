@@ -261,9 +261,15 @@ func (s *Service) SessionID(r *http.Request) string {
 // HasSessionCookie reports whether the request carries a session cookie.
 func (s *Service) HasSessionCookie(r *http.Request) bool { return s.SessionID(r) != "" }
 
+// PollHeader marks a request the page sends on its own timer, not on behalf
+// of the user. The value "1" means so.
+const PollHeader = "X-Viewer-Poll"
+
 // Session returns the active session of the request, or nil. A session ends
-// at its absolute expiry or after the idle timeout without requests; every
-// request that finds the session active renews the idle timeout.
+// at its absolute expiry or after the idle timeout without activity; every
+// request that finds the session active renews the idle timeout, except one
+// marked with PollHeader: an unattended page must not keep the session alive.
+// A client can only use the header to let its own session end sooner.
 func (s *Service) Session(r *http.Request) *Session {
 	id := s.SessionID(r)
 	if id == "" {
@@ -285,7 +291,9 @@ func (s *Service) Session(r *http.Request) *Session {
 		delete(s.sessions, id)
 		return nil
 	}
-	session.lastSeen = now
+	if r.Header.Get(PollHeader) != "1" {
+		session.lastSeen = now
+	}
 	return session
 }
 

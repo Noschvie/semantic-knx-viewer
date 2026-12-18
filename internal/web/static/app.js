@@ -106,10 +106,19 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 // while the tab is visible. A [data-pending] child means the gateway data was
 // still loading, so the part asks again soon. [data-refresh-now] (Retry)
 // reloads all parts and asks the viewer to query the gateway again. Open
-// <details> and the focus survive a reload.
+// <details> and the focus survive a reload. A reload on the timer (or when the
+// tab becomes visible) is marked with X-Viewer-Poll and does not renew the idle
+// timeout of the sign-in session; when the session has ended, the viewer answers
+// with HX-Refresh and the browser shows the sign-in page.
 (() => {
 	const lastLoad = new WeakMap();
-	const busy = new WeakSet();
+	// busy maps a part with a request in flight to whether it is a Retry.
+	const busy = new WeakMap();
+	// A Retry that comes while a part is reloading on the timer aborts that
+	// reload and is sent at once: the click is never lost, renews the idle
+	// timeout of the session right away, and the focus stays on Retry because
+	// the aborted reload swaps nothing.
+	const forceNext = new WeakSet();
 	const pendingDelay = 1500;
 
 	const pollMs = () => {
@@ -132,10 +141,18 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 	};
 
 	const refresh = (el, force) => {
-		if (busy.has(el) || !window.htmx) return;
+		if (!window.htmx) return;
+		if (busy.has(el)) {
+			// A second Retry while one is in flight changes nothing.
+			if (force && !busy.get(el) && !forceNext.has(el)) {
+				forceNext.add(el);
+				window.htmx.trigger(el, "htmx:abort"); // done() then sends the Retry
+			}
+			return;
+		}
 		const base = el.dataset.refreshUrl;
 		if (!base) return;
-		busy.add(el);
+		busy.set(el, force);
 		const open = [...el.querySelectorAll("details[id][open]")].map((d) => d.id);
 		const focus = focusKey(el);
 		const url = force ? `${base}${base.includes("?") ? "&" : "?"}force=1` : base;
@@ -149,10 +166,14 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 			if (focus && (!document.activeElement || document.activeElement === document.body)) {
 				el.querySelector(focus)?.focus({ preventScroll: true });
 			}
+			if (forceNext.delete(el)) refresh(el, true);
 		};
 		// Each part is its own source: otherwise htmx queues the requests on
 		// <body> and drops all but the last when several parts reload at once.
-		window.htmx.ajax("GET", url, { source: el, target: el, swap: "innerHTML" }).then(done, done);
+		// A reload the page starts itself is marked, so it does not count as
+		// the user's activity for the idle timeout of the session; Retry is.
+		const headers = force ? {} : { "X-Viewer-Poll": "1" };
+		window.htmx.ajax("GET", url, { source: el, target: el, swap: "innerHTML", headers }).then(done, done);
 	};
 
 	const due = (el, now) => {

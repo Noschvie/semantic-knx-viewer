@@ -133,9 +133,12 @@ func TestPagesRequireSignIn(t *testing.T) {
 		}
 	}
 	// htmx navigation: the browser reloads the page in full.
-	resp, _ := fetch(t, client, http.MethodGet, viewer.URL+"/datapoints", nil, map[string]string{"HX-Request": "true"})
+	resp, _ := fetch(t, client, http.MethodGet, viewer.URL+"/datapoints", nil, map[string]string{"HX-Request": "true", "HX-Boosted": "true"})
 	if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("HX-Redirect") != "/datapoints" {
 		t.Errorf("htmx: status %d, HX-Redirect %q", resp.StatusCode, resp.Header.Get("HX-Redirect"))
+	}
+	if resp.Header.Get("HX-Refresh") != "" {
+		t.Errorf("boosted navigation got HX-Refresh %q", resp.Header.Get("HX-Refresh"))
 	}
 }
 
@@ -296,7 +299,7 @@ func TestSignInBelowBasePath(t *testing.T) {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
 	assertContains(t, body, `href="/knx/auth/login?next=%2Fdatapoints"`)
-	resp, _ = fetch(t, client, http.MethodGet, viewer.URL+"/knx/datapoints", nil, map[string]string{"HX-Request": "true"})
+	resp, _ = fetch(t, client, http.MethodGet, viewer.URL+"/knx/datapoints", nil, map[string]string{"HX-Request": "true", "HX-Boosted": "true"})
 	if resp.Header.Get("HX-Redirect") != "/knx/datapoints" {
 		t.Errorf("HX-Redirect = %q", resp.Header.Get("HX-Redirect"))
 	}

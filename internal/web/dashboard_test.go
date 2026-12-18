@@ -240,13 +240,16 @@ func TestChartHasTableWithSameValues(t *testing.T) {
 	}
 }
 
+// A live part that finds the session ended reloads the page it belongs to
+// (HX-Refresh), not the fragment (HX-Redirect), and the sign-in then returns
+// to that page.
 func TestFragmentsRequireSignIn(t *testing.T) {
 	srv, _ := authServer(t, "")
 	client := browser(t)
 	for _, path := range []string{"/fragments/overview", "/fragments/service", "/fragments/status"} {
-		resp, _ := fetch(t, client, http.MethodGet, srv.URL+path, nil, map[string]string{"HX-Request": "true"})
-		if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("HX-Redirect") == "" {
-			t.Errorf("%s without session: %s, HX-Redirect %q", path, resp.Status, resp.Header.Get("HX-Redirect"))
+		resp, _ := fetch(t, client, http.MethodGet, srv.URL+path, nil, map[string]string{"HX-Request": "true", "X-Viewer-Poll": "1"})
+		if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("HX-Refresh") != "true" || resp.Header.Get("HX-Redirect") != "" {
+			t.Errorf("%s without session: %s, HX-Refresh %q, HX-Redirect %q", path, resp.Status, resp.Header.Get("HX-Refresh"), resp.Header.Get("HX-Redirect"))
 		}
 	}
 }

@@ -13,10 +13,11 @@ const origin = `http://127.0.0.1:${port}`;
 const issuer = `${origin}/realms/test`;
 const clientId = 'semantic-knx-viewer';
 const clientSecret = 'e2e-secret';
-// Registered redirect URIs and the matching post-logout URIs: the viewer
-// with sign-in (playwright.config.js, port 4187).
+// Registered redirect URIs and the matching post-logout URIs: the viewers
+// with sign-in (playwright.config.js, ports 4187 and 4190).
 const clients = {
   'http://127.0.0.1:4187/auth/callback': 'http://127.0.0.1:4187/',
+  'http://127.0.0.1:4190/auth/callback': 'http://127.0.0.1:4190/',
 };
 const postLogoutURIs = Object.values(clients);
 // alice has the client role, bob is a valid user without it.
