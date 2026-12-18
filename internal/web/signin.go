@@ -29,8 +29,10 @@ func (h *handler) authEnabled() bool {
 
 // requireSession lets requests with a session that carries the client role
 // through. Others get the sign-in page (401) or, signed in without the role,
-// the access-denied page (403). htmx requests (hx-boost) get HX-Redirect,
-// so the browser loads the page in full and shows the sign-in page.
+// the access-denied page (403). A boosted navigation (hx-boost) gets
+// HX-Redirect to its page, and a reload of a live part (not boosted) gets
+// HX-Refresh: in both cases the browser loads the page in full and shows the
+// sign-in page, for the live part the page it belongs to, not the fragment.
 func (h *handler) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !h.authEnabled() {
@@ -43,7 +45,11 @@ func (h *handler) requireSession(next http.Handler) http.Handler {
 				http.SetCookie(w, h.Auth.ClearCookie()) // expired, or the viewer restarted
 			}
 			if r.Header.Get("HX-Request") == "true" {
-				w.Header().Set("HX-Redirect", string(appURL(r.Context(), r.URL.RequestURI())))
+				if r.Header.Get("HX-Boosted") == "true" {
+					w.Header().Set("HX-Redirect", string(appURL(r.Context(), r.URL.RequestURI())))
+				} else {
+					w.Header().Set("HX-Refresh", "true")
+				}
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}

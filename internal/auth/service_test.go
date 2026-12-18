@@ -223,6 +223,75 @@ func TestSessionEndsAfterIdleTimeout(t *testing.T) {
 	}
 }
 
+// pollFixture signs in at a controlled clock and returns the service, the
+// clock, a user request, a request marked as a poll and the session.
+func pollFixture(t *testing.T) (*Service, *time.Time, *http.Request, *http.Request, *Session) {
+	t.Helper()
+	p := authtest.New(t)
+	s := newService(p)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	id, session, _, err := signIn(t, s, p, viewerUser, "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := requestWithSession(s, id, session)
+	poll := requestWithSession(s, id, session)
+	poll.Header.Set(PollHeader, "1")
+	return s, &now, user, poll, session
+}
+
+func TestPollRequestsDoNotRenewTheIdleTimeout(t *testing.T) {
+	t.Run("polls alone end the session", func(t *testing.T) {
+		s, now, user, poll, session := pollFixture(t)
+		for i := 0; i < 3; i++ {
+			*now = now.Add(testIdleTimeout / 4)
+			if s.Session(poll) == nil {
+				t.Fatalf("session ended early, poll %d", i+1)
+			}
+		}
+		if !session.lastSeen.Before(*now) {
+			t.Error("a poll moved lastSeen")
+		}
+		*now = now.Add(testIdleTimeout / 2)
+		if s.Session(poll) != nil {
+			t.Error("a poll got the session past the idle timeout")
+		}
+		if s.Session(user) != nil {
+			t.Error("the ended session was revived by a user request")
+		}
+	})
+
+	t.Run("a user request renews, polls after it count from there", func(t *testing.T) {
+		s, now, user, poll, _ := pollFixture(t)
+		*now = now.Add(testIdleTimeout - time.Minute)
+		if s.Session(user) == nil {
+			t.Fatal("user request refused")
+		}
+		*now = now.Add(testIdleTimeout - time.Minute)
+		if s.Session(poll) == nil {
+			t.Error("session ended although a user request renewed it")
+		}
+		*now = now.Add(2 * time.Minute)
+		if s.Session(poll) != nil {
+			t.Error("polls after the user request kept the session alive")
+		}
+	})
+
+	t.Run("only the value 1 marks a poll", func(t *testing.T) {
+		s, now, _, poll, _ := pollFixture(t)
+		poll.Header.Set(PollHeader, "0")
+		*now = now.Add(testIdleTimeout - time.Minute)
+		if s.Session(poll) == nil {
+			t.Fatal("request refused")
+		}
+		*now = now.Add(testIdleTimeout - time.Minute)
+		if s.Session(poll) == nil {
+			t.Error("a request without the poll mark did not renew the session")
+		}
+	})
+}
+
 func TestLogout(t *testing.T) {
 	p := authtest.New(t)
 	s := newService(p)

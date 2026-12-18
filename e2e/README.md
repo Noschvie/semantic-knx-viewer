@@ -16,6 +16,9 @@ Playwright tests of the viewer. `playwright.config.js` starts:
   in front of it (`POLL_INTERVAL=5s`, `METRICS_CACHE_TTL=5s`), project
   `gateway`. `POST /test/scenario` with `{"fail": ["/api/v2/stats"]}` switches
   endpoints to errors, `POST /test/reset` restores it;
+- a fifth viewer on `4190` with sign-in, `SESSION_IDLE_TIMEOUT=1m` and the mock
+  gateway, project `auth-idle` (`idle.spec.js`, takes about 100 s): reloads on
+  the timer do not keep the session alive, Retry does;
 - further projects on the same servers: `contrast` (WCAG 2.2 AA contrast of text,
   control borders and focus rings, both themes, also on the sign-in viewer),
   `load` (five parallel sessions against `gateway`; gateway requests per cache
