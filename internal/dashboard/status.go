@@ -75,9 +75,13 @@ type Status struct {
 	Checks []Check
 	// Version is the gateway version from the health endpoint; empty if unknown.
 	Version string
-	// Retrieved is when the health information was read; zero if never.
+	// Retrieved is when the health information was read; zero if the latest
+	// retrieval failed or none has finished yet.
 	Retrieved time.Time
-	// Pending means the first retrieval is still running.
+	// LastOK is the latest successful health retrieval, also after a failure.
+	LastOK time.Time
+	// Pending means the first retrieval of health or statistics is still
+	// running; the level is Unknown until both are in.
 	Pending bool
 	// Stats is the database statistics behind the last-event check and the
 	// information on the Service page.
@@ -99,7 +103,7 @@ var gatewayChecks = []string{"database", "knx", "semantic"}
 // deriveStatus applies the rules of spec 3.3. It is a pure function of the
 // two metrics so that tile, Service page and status bar always agree.
 func deriveStatus(health Metric[*gateway.Health], stats Metric[*gateway.Stats], now time.Time, warnAfter time.Duration) Status {
-	st := Status{Stats: stats, Retrieved: health.Fetched, Pending: health.Pending}
+	st := Status{Stats: stats, Retrieved: health.Fetched, LastOK: health.LastOK, Pending: health.Pending || stats.Pending}
 	api := apiCheck(health)
 	st.Checks = append(st.Checks, api)
 
@@ -122,6 +126,9 @@ func deriveStatus(health Metric[*gateway.Health], stats Metric[*gateway.Stats], 
 	switch {
 	case api.State == StateError || database.State == StateError:
 		st.Level = LevelDown
+	case st.Pending:
+		// A check that is still loading must not read as a warning.
+		st.Level = LevelUnknown
 	case api.State != StateOK:
 		st.Level = LevelUnknown
 	default:
@@ -195,13 +202,15 @@ func gatewayCheck(health Metric[*gateway.Health], name string) Check {
 func lastEventCheck(stats Metric[*gateway.Stats], now time.Time, warnAfter time.Duration) Check {
 	check := Check{Name: "last-event"}
 	switch {
+	case stats.Pending:
+		check.State, check.Detail = StateUnknown, "Waiting for the statistics."
 	case !stats.OK():
 		check.State, check.Detail = StateUnknown, "The statistics are not available."
 	case stats.Value.LastEvent.IsZero():
 		check.State, check.Detail = StateWarn, "No event is stored yet."
 	default:
 		age := max(now.Sub(stats.Value.LastEvent), 0)
-		if age > warnAfter {
+		if age >= warnAfter {
 			check.State = StateWarn
 			check.Detail = fmt.Sprintf("The last event is %s old; the warning starts at %s.", Age(age), Age(warnAfter))
 		} else {

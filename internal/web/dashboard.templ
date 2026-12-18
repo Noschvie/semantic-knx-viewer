@@ -6,6 +6,8 @@ package web
 import (
 	"strconv"
 	"time"
+
+	"github.com/noschvie/semantic-knx-viewer/internal/dashboard"
 )
 
 // overviewContent is what app.js reloads into #overview-live. Every tile and
@@ -36,7 +38,7 @@ templ gatewayTile(v OverviewView) {
 			{ v.O.Status.Level.String() }
 		</div>
 		<p class="tile-note">{ v.GatewayNote() }</p>
-		<div class="tile-foot">@retrieved(v.O.Status.Retrieved, v.Loc)</div>
+		<div class="tile-foot">@statusRetrieved(v.O.Status, v.Loc)</div>
 	</a>
 }
 
@@ -50,7 +52,7 @@ templ eventsTile(v OverviewView) {
 		</div>
 	} else {
 		<div class="tile tile-problem">
-			@tileProblem("Events · 24 h", stateOf(v.O.Events24), v.Loc)
+			@tileProblem("Events · 24 h", stateOf("events-24h", v.O.Events24), v.Loc)
 		</div>
 	}
 }
@@ -65,7 +67,7 @@ templ datapointsTile(v OverviewView) {
 		</a>
 	} else {
 		<div class="tile tile-problem">
-			@tileProblem("Datapoints", stateOf(v.O.Datapoints), v.Loc)
+			@tileProblem("Datapoints", stateOf("datapoints", v.O.Datapoints), v.Loc)
 		</div>
 	}
 }
@@ -90,7 +92,7 @@ templ databaseTile(v OverviewView) {
 		</div>
 	} else {
 		<div class="tile tile-problem">
-			@tileProblem("Database", stateOf(v.O.Database), v.Loc)
+			@tileProblem("Database", stateOf("database", v.O.Database), v.Loc)
 		</div>
 	}
 }
@@ -116,8 +118,18 @@ templ problemBody(s metricState, loc *time.Location) {
 			}
 		</p>
 		if s.CanRetry {
-			<button type="button" class="button secondary" data-refresh-now>Retry</button>
+			<button type="button" class="button secondary" data-refresh-now={ s.Key }>Retry</button>
 		}
+	}
+}
+
+// statusRetrieved is retrieved for the health information; after a failed
+// retrieval it names when the health was last read successfully.
+templ statusRetrieved(s dashboard.Status, loc *time.Location) {
+	if !s.Retrieved.IsZero() {
+		@retrieved(s.Retrieved, loc)
+	} else if !s.LastOK.IsZero() {
+		<span class="retrieved">Last data from <time datetime={ isoTime(s.LastOK) }>{ dateTime(loc, s.LastOK) }</time></span>
 	}
 }
 
@@ -144,7 +156,7 @@ templ hourlyPanel(v OverviewView) {
 			@barChart(v.Hourly)
 			<p class="retrieved">@retrieved(v.O.Hourly.Fetched, v.Loc)</p>
 		} else {
-			@problemBody(stateOf(v.O.Hourly), v.Loc)
+			@problemBody(stateOf("hourly", v.O.Hourly), v.Loc)
 		}
 	</section>
 }
@@ -156,7 +168,7 @@ templ dailyPanel(v OverviewView) {
 			@barChart(v.Daily)
 			<p class="retrieved">@retrieved(v.O.Daily.Fetched, v.Loc)</p>
 		} else {
-			@problemBody(stateOf(v.O.Daily), v.Loc)
+			@problemBody(stateOf("daily", v.O.Daily), v.Loc)
 		}
 	</section>
 }
@@ -246,7 +258,7 @@ templ topPanel(v OverviewView) {
 			}
 			<p class="retrieved">@retrieved(v.O.Top.Fetched, v.Loc)</p>
 		} else {
-			@problemBody(stateOf(v.O.Top), v.Loc)
+			@problemBody(stateOf("top", v.O.Top), v.Loc)
 		}
 	</section>
 }
@@ -261,7 +273,7 @@ templ serviceContent(v ServiceView) {
 				{ v.StatusLabel() }
 			</div>
 			<p class="tile-note">{ v.StatusNote() }</p>
-			<div class="tile-foot">@retrieved(v.Status.Retrieved, v.Loc)</div>
+			<div class="tile-foot">@statusRetrieved(v.Status, v.Loc)</div>
 		</div>
 	</section>
 	<section class="panel" aria-labelledby="checks-heading">
@@ -287,7 +299,7 @@ templ serviceContent(v ServiceView) {
 		if v.Status.Stats.OK() {
 			<p class="retrieved">@retrieved(v.Status.Stats.Fetched, v.Loc)</p>
 		} else {
-			@problemBody(stateOf(v.Status.Stats), v.Loc)
+			@problemBody(stateOf("stats", v.Status.Stats), v.Loc)
 		}
 	</section>
 	if v.Pending() {

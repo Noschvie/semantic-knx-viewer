@@ -17,6 +17,9 @@ const (
 	// errorTTL is how long a failed retrieval is remembered. Without it every
 	// page view would hit a gateway that is down.
 	errorTTL = 10 * time.Second
+	// errorTTLDaily is the same for the 31-day chart: its query is the most
+	// expensive one, so a failing gateway is asked less often.
+	errorTTLDaily = time.Minute
 	// minForceAge and minForceErrAge limit manual retries: pressing "Refresh"
 	// repeatedly must not turn into a stream of gateway requests.
 	minForceAge    = 5 * time.Second
@@ -54,8 +57,10 @@ type cell[T any] struct {
 	ttl   time.Duration
 	// minForce is the age below which a manual refresh is not sent on.
 	minForce time.Duration
-	fetch    func(ctx context.Context) (T, error)
-	report   func(name string, err error)
+	// errTTL is how long a failure is served before asking again.
+	errTTL time.Duration
+	fetch  func(ctx context.Context) (T, error)
+	report func(name string, err error)
 
 	mu       sync.Mutex
 	key      string
@@ -64,8 +69,14 @@ type cell[T any] struct {
 	lastOK   time.Time
 	err      error
 	failedAt time.Time
-	inflight chan struct{}
+	inflight *flight
 	failing  bool
+}
+
+// flight is one running retrieval and the key it is for.
+type flight struct {
+	key  string
+	done chan struct{}
 }
 
 // get returns the cached metric, retrieving it first when it is older than
@@ -81,11 +92,13 @@ func (c *cell[T]) get(ctx context.Context, key string, force bool) Metric[T] {
 	}
 	var wait chan struct{}
 	if !c.fresh(force) {
-		if c.inflight == nil {
-			c.inflight = make(chan struct{})
-			go c.run(c.inflight, key)
+		// A retrieval for an older key (yesterday's chart after midnight)
+		// cannot answer this one: start a new one; the old one is discarded.
+		if c.inflight == nil || c.inflight.key != key {
+			c.inflight = &flight{key: key, done: make(chan struct{})}
+			go c.run(c.inflight)
 		}
-		wait = c.inflight
+		wait = c.inflight.done
 	}
 	c.mu.Unlock()
 
@@ -119,7 +132,7 @@ func (c *cell[T]) fresh(force bool) bool {
 		if force {
 			return age < minForceErrAge
 		}
-		return age < errorTTL
+		return age < c.errTTL
 	}
 	if c.fetched.IsZero() {
 		return false
@@ -131,7 +144,8 @@ func (c *cell[T]) fresh(force bool) bool {
 	return age < c.ttl
 }
 
-func (c *cell[T]) run(done chan struct{}, key string) {
+func (c *cell[T]) run(f *flight) {
+	key := f.key
 	ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 	value, err := c.fetch(ctx)
 	cancel()
@@ -145,11 +159,15 @@ func (c *cell[T]) run(done chan struct{}, key string) {
 			c.value, c.fetched, c.lastOK, c.err = value, now, now, nil
 		}
 	}
-	changed := (err != nil) != c.failing
-	c.failing = err != nil
-	c.inflight = nil
+	changed := c.key == key && (err != nil) != c.failing
+	if c.key == key {
+		c.failing = err != nil
+	}
+	if c.inflight == f {
+		c.inflight = nil
+	}
 	c.mu.Unlock()
-	close(done)
+	close(f.done)
 
 	if changed && c.report != nil {
 		c.report(c.name, err)

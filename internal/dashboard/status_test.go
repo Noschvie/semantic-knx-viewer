@@ -164,8 +164,15 @@ func TestStatusAdoptsGatewayChecksUnchangedAndInOrder(t *testing.T) {
 	if strings.Join(names, ",") != "api,database,knx,semantic,disk,last-event" {
 		t.Errorf("order = %v", names)
 	}
-	if c := got.Check("knx"); c.State != StateError || c.Detail != "tunnel disconnected" {
-		t.Errorf("knx = %+v", c)
+	for _, want := range []Check{
+		{"database", StateOK, "connected"},
+		{"knx", StateError, "tunnel disconnected"},
+		{"semantic", StateOK, "loaded"},
+		{"disk", StateWarn, "85 % full"},
+	} {
+		if c := got.Check(want.Name); c != want {
+			t.Errorf("%s = %+v, want %+v", want.Name, c, want)
+		}
 	}
 	if got.Version != "2026.6" || got.Level != LevelDegraded {
 		t.Errorf("version %q, level %s", got.Version, got.Level)
@@ -191,6 +198,18 @@ func TestAge(t *testing.T) {
 	} {
 		if got := Age(d); got != want {
 			t.Errorf("Age(%s) = %q, want %q", d, got, want)
+		}
+	}
+}
+
+func TestLastEventWarnsFromTheThreshold(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 0, 0, 0, time.UTC)
+	for age, want := range map[time.Duration]State{
+		time.Hour - time.Second: StateOK, time.Hour: StateWarn, time.Hour + time.Second: StateWarn,
+	} {
+		stats := okMetric(&gateway.Stats{LastEvent: now.Add(-age)}, now)
+		if got := lastEventCheck(stats, now, time.Hour).State; got != want {
+			t.Errorf("age %s: %s, want %s", age, got, want)
 		}
 	}
 }

@@ -84,6 +84,14 @@ test('the day chart counts local days', async ({ page }) => {
 
 test('a failed figure stands alone and Retry fetches it again', async ({ page, request }) => {
   await scenario(request, { fail: ['/api/v2/stats/top-active', '/api/v2/stats'] });
+  // The viewer may still hold good values from the tests before: ask it to
+  // retrieve again until the failure has arrived (at most one cache period).
+  await expect
+    .poll(async () => {
+      const html = await (await request.get('/fragments/overview?force=1')).text();
+      return html.includes('top-panel') && (html.match(/Not available/g) ?? []).length;
+    }, { timeout: 20_000, intervals: [1000] })
+    .toBeGreaterThanOrEqual(2);
   await page.goto('/');
 
   const top = page.locator('.top-panel');
@@ -157,5 +165,17 @@ for (const width of [320, 375, 820]) {
       () => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
+    // A long value wraps inside its row and leaves room for the name.
+    const rows = await page.locator('.top-row').evaluateAll((els) =>
+      els.map((row) => {
+        const box = row.getBoundingClientRect();
+        const value = row.querySelector('.top-value')?.getBoundingClientRect();
+        return { right: value ? value.right - box.right : 0, name: (box.width - (value?.width ?? 0)) / box.width };
+      }),
+    );
+    for (const row of rows) {
+      expect(row.right).toBeLessThanOrEqual(1);
+      expect(row.name).toBeGreaterThanOrEqual(0.5); // share of the row
+    }
   });
 }

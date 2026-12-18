@@ -665,12 +665,13 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 .chart-table .num { text-align: right; }
 
 .top-list { display: grid; gap: 2px; margin: 12px 0 0; padding: 0; list-style: none; }
-.top-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-body); }
+.top-row { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(40%); gap: 0 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-body); }
 .top-name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .top-name a { color: var(--ink); }
 @media (hover: hover) { .top-name a:hover { color: var(--accent); } }
 .top-ga, .top-count, .top-value { color: var(--muted); font-size: var(--fs-meta); }
-.top-value { font-variant-numeric: tabular-nums; text-align: right; }
+/* A long text value wraps in at most 40 % of the row, so the name keeps its room. */
+.top-value { font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
 .top-none { color: var(--subtle); }
 .mono { font-family: var(--font-mono), monospace; }
 

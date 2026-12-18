@@ -65,6 +65,9 @@ func stateClass(state dashboard.State) string {
 
 // metricState is what a tile or panel shows instead of a value.
 type metricState struct {
+	// Key tells the Retry buttons apart, so the focus returns to the one
+	// that was pressed.
+	Key      string
 	Pending  bool
 	Message  string
 	CanRetry bool
@@ -72,8 +75,9 @@ type metricState struct {
 	LastOK time.Time
 }
 
-func stateOf[T any](m dashboard.Metric[T]) metricState {
+func stateOf[T any](key string, m dashboard.Metric[T]) metricState {
 	return metricState{
+		Key:      key,
 		Pending:  m.Pending,
 		Message:  dashboard.Message(m.Err),
 		CanRetry: dashboard.CanRetry(m.Err),

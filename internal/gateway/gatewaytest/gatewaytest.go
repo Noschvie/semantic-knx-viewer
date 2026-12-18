@@ -337,11 +337,17 @@ func (s *Server) health(w http.ResponseWriter) {
 func (s *Server) stats(w http.ResponseWriter) {
 	s.mu.Lock()
 	n := len(s.datapoints)
+	states := 0
+	for _, dp := range s.datapoints {
+		if meta, _ := dp["meta"].(map[string]any); meta["hasCurrentState"] == true {
+			states++
+		}
+	}
 	s.mu.Unlock()
 	now := time.Now().UTC()
 	body, _ := json.Marshal(map[string]any{
 		"timestampISO": now.Format(time.RFC3339Nano),
-		"counts":       map[string]int{"events": 48210, "states": n - 1, "datapointMappings": n, "semanticResources": 2 * n},
+		"counts":       map[string]int{"events": 48210, "states": states, "datapointMappings": n, "semanticResources": 2 * n},
 		"eventRange": map[string]string{
 			"firstEventISO": now.Add(-40 * 24 * time.Hour).Format(time.RFC3339Nano),
 			"lastEventISO":  now.Add(-5 * time.Minute).Format(time.RFC3339Nano),
@@ -390,9 +396,14 @@ func (s *Server) topActive(w http.ResponseWriter, r *http.Request) {
 		}
 		attrs, _ := dp["attributes"].(map[string]any)
 		meta, _ := dp["meta"].(map[string]any)
+		// The datapoint's own value; null without a current state.
+		var value any
+		if meta["hasCurrentState"] == true {
+			value = attrs["value"]
+		}
 		rows = append(rows, map[string]any{
 			"id": dp["id"], "ga": meta["ga"], "datapointId": meta["datapointId"],
-			"eventCount": max(900-100*i, 1), "datapointName": attrs["title"], "currentValue": "21.5",
+			"eventCount": max(900-100*i, 1), "datapointName": attrs["title"], "currentValue": value,
 		})
 	}
 	s.mu.Unlock()

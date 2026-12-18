@@ -37,10 +37,9 @@ type HealthCheck struct {
 // Health is the answer of GET /api/v2/health.
 type Health struct {
 	// Status is the gateway's own overall verdict: healthy, degraded or down.
-	Status    string
-	Version   string
-	Timestamp time.Time
-	Checks    []HealthCheck
+	Status  string
+	Version string
+	Checks  []HealthCheck
 }
 
 // Health reads the individual health checks of the gateway.
@@ -50,10 +49,9 @@ func (c *Client) Health(ctx context.Context) (*Health, error) {
 		return nil, err
 	}
 	var raw struct {
-		Status    string `json:"status"`
-		Timestamp string `json:"timestamp"`
-		Version   string `json:"version"`
-		Checks    []struct {
+		Status  string `json:"status"`
+		Version string `json:"version"`
+		Checks  []struct {
 			Name   string `json:"name"`
 			Status string `json:"status"`
 			Detail string `json:"detail"`
@@ -67,11 +65,17 @@ func (c *Client) Health(ctx context.Context) (*Health, error) {
 		return nil, invalid(resp, fmt.Sprintf("%d health checks", len(raw.Checks)))
 	}
 	out := &Health{Status: raw.Status, Version: text(raw.Version)}
-	out.Timestamp, _ = time.Parse(time.RFC3339Nano, raw.Timestamp)
+	seen := map[string]bool{}
 	for _, check := range raw.Checks {
 		if check.Name == "" || check.Status == "" {
 			return nil, invalid(resp, "health check without name or status")
 		}
+		// The status uses the first check of a name; a second one could hide
+		// an error behind an "ok".
+		if seen[check.Name] {
+			return nil, invalid(resp, "duplicate health check "+text(check.Name))
+		}
+		seen[check.Name] = true
 		out.Checks = append(out.Checks, HealthCheck{Name: text(check.Name), Status: check.Status, Detail: text(check.Detail)})
 	}
 	return out, nil
@@ -139,6 +143,13 @@ func (c *Client) Stats(ctx context.Context) (*Stats, error) {
 	}
 	if out.LastEvent, parseErr = optionalTime(raw.EventRange.Last); parseErr != nil {
 		return nil, invalid(resp, "lastEventISO: "+parseErr.Error())
+	}
+	// Stored events without a range would read as "no event stored yet". The
+	// reverse (a range with a count of 0) is not checked: the gateway counts
+	// and reads the range in separate queries, so the very first event can
+	// fall in between.
+	if out.Events > 0 && (out.FirstEvent.IsZero() || out.LastEvent.IsZero()) {
+		return nil, invalid(resp, "events counted but no eventRange")
 	}
 	return out, nil
 }
@@ -213,6 +224,11 @@ func (c *Client) EventStats(ctx context.Context, hours int) (*EventStats, error)
 			return nil, invalid(resp, "malformed hourly bucket")
 		}
 		hour = hour.UTC()
+		// The gateway buckets by whole UTC hours; any other instant would
+		// vanish from the hourly chart but still count per day.
+		if !hour.Equal(hour.Truncate(time.Hour)) {
+			return nil, invalid(resp, "hourly bucket not on a whole hour")
+		}
 		if seen[hour] {
 			return nil, invalid(resp, "duplicate hourly bucket")
 		}
@@ -260,6 +276,9 @@ func (c *Client) TopActive(ctx context.Context, hours, limit int) ([]TopDatapoin
 	}
 	if raw.Datapoints == nil {
 		return nil, invalid(resp, "top-active without datapoints")
+	}
+	if len(*raw.Datapoints) > limit {
+		return nil, invalid(resp, fmt.Sprintf("top-active with %d entries for a limit of %d", len(*raw.Datapoints), limit))
 	}
 	out := make([]TopDatapoint, 0, len(*raw.Datapoints))
 	for _, row := range *raw.Datapoints {

@@ -161,6 +161,22 @@ func TestDailyChartWithoutAnyEventHasNoData(t *testing.T) {
 	}
 }
 
+func TestDailyChartWithAGatewayClockBehindTheViewer(t *testing.T) {
+	vienna := mustLoad(t, "Europe/Vienna")
+	viewer := utc(t, "2026-06-15T22:02:00Z")   // 00:02 on the 16th in Vienna
+	gatewayNow := viewer.Add(-5 * time.Minute) // still the 15th in Vienna
+	fetch := dailyFetchHours(viewer, vienna)
+	var buckets []gateway.HourBucket
+	for h := gatewayNow.Truncate(time.Hour); h.After(gatewayNow.Add(-time.Duration(fetch) * time.Hour)); h = h.Add(-time.Hour) {
+		buckets = append(buckets, gateway.HourBucket{Hour: h, Count: 1})
+	}
+	chart := dailyChart(eventsAt(gatewayNow, fetch, buckets...), viewer.Add(-100*24*time.Hour), vienna)
+	oldest := chart.Bars[0]
+	if want := int(oldest.End.Sub(oldest.Start) / time.Hour); oldest.Count != want {
+		t.Errorf("the oldest day has %d events, want %d: it is cut off", oldest.Count, want)
+	}
+}
+
 func TestDailyChartIsApproximateForOffsetsOfHalfAnHour(t *testing.T) {
 	kolkata := mustLoad(t, "Asia/Kolkata")
 	now := utc(t, "2026-06-15T10:30:00Z")
@@ -179,7 +195,10 @@ func TestDailyFetchHoursCoverTheOldestDay(t *testing.T) {
 		at := utc(t, now)
 		hours := dailyFetchHours(at, vienna)
 		oldest := dailyStart(at, vienna, DailyBars-1)
-		if since := at.Add(-time.Duration(hours) * time.Hour); !since.Before(oldest) || oldest.Sub(since) > 2*time.Hour {
+		// A day of margin for a gateway clock behind the viewer's, at most
+		// two hours more.
+		margin := clockMarginHours * time.Hour
+		if since := at.Add(-time.Duration(hours) * time.Hour); oldest.Sub(since) < margin || oldest.Sub(since) > margin+2*time.Hour {
 			t.Errorf("%s: the period starts %s, the oldest day %s", now, since, oldest)
 		}
 		if hours > gateway.MaxEventHours {

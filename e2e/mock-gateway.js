@@ -51,7 +51,9 @@ const top = [
   { id: 'dp-2', ga: '1/1/2', datapointId: 'DPST-9-1', eventCount: 700, datapointName: '<b>Hostile</b> name', currentValue: '21.5' },
   { id: null, ga: '1/1/3', datapointId: 'DPST-5-1', eventCount: 500, datapointName: 'No id', currentValue: 'N/A' },
   { id: 'dp-4', ga: '1/1/4', datapointId: 'DPST-1-1', eventCount: 300, datapointName: 'Hall', currentValue: 'off' },
-  { id: 'dp-5', ga: '1/1/5', datapointId: 'DPST-1-1', eventCount: 1, datapointName: 'Cellar', currentValue: 'off' },
+  { id: 'dp-5', ga: '1/1/5', datapointId: 'DPST-1-1', eventCount: 1, datapointName: 'Cellar',
+    // A long value without spaces: the narrow layouts must wrap it.
+    currentValue: 'Ventilation-stage-three-boost-mode-active-until-manual-reset' },
 ];
 
 async function route(req, res) {

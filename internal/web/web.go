@@ -121,7 +121,8 @@ func (h *handler) meta(r *http.Request, title, nav string) PageMeta {
 		AssetVersion: h.assetVersion,
 		TimeZone:     zoneLabel(h.Location, h.Now()),
 		AuthEnabled:  h.authEnabled(),
-		PollSeconds:  int(h.PollInterval / time.Second),
+		// Rounded up: the browser never polls more often than configured.
+		PollSeconds: int((h.PollInterval + time.Second - 1) / time.Second),
 	}
 	if session := sessionFrom(r); session != nil {
 		meta.Username = session.Username

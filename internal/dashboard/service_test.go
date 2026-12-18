@@ -6,7 +6,6 @@ package dashboard
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -47,6 +46,9 @@ type fakeSource struct {
 	stats     *gateway.Stats
 	hourly    []gateway.HourBucket
 	top       []gateway.TopDatapoint
+	// The arguments of the latest calls, to check the requested periods.
+	dailyHours int
+	topArgs    [2]int
 }
 
 func newFakeSource(c *clock) *fakeSource {
@@ -105,7 +107,16 @@ func (f *fakeSource) Stats(ctx context.Context) (*gateway.Stats, error) {
 }
 
 func (f *fakeSource) EventStats(ctx context.Context, hours int) (*gateway.EventStats, error) {
-	f.enter(ctx, fmt.Sprintf("events:%d", min(hours, 25)))
+	// The 24-hour figures and the 31-day chart under their own names, so a
+	// daily request of the wrong length cannot pass as either.
+	name := "events:24"
+	if hours != topHours {
+		name = "events:daily"
+		f.mu.Lock()
+		f.dailyHours = hours
+		f.mu.Unlock()
+	}
+	f.enter(ctx, name)
 	if f.eventsErr != nil {
 		return nil, f.eventsErr
 	}
@@ -118,6 +129,9 @@ func (f *fakeSource) EventStats(ctx context.Context, hours int) (*gateway.EventS
 }
 
 func (f *fakeSource) TopActive(ctx context.Context, hours, limit int) ([]gateway.TopDatapoint, error) {
+	f.mu.Lock()
+	f.topArgs = [2]int{hours, limit}
+	f.mu.Unlock()
 	f.enter(ctx, "top")
 	return f.top, f.topErr
 }
@@ -158,7 +172,13 @@ func TestFiveSessionsShareOneRetrievalPerMetric(t *testing.T) {
 	close(src.gate)
 	wg.Wait()
 
-	want := map[string]int{"health": 1, "stats": 1, "events:24": 1, "events:25": 1, "top": 1}
+	want := map[string]int{"health": 1, "stats": 1, "events:24": 1, "events:daily": 1, "top": 1}
+	if want, got := dailyFetchHours(c.Now(), time.UTC), src.dailyHours; got != want {
+		t.Errorf("daily chart asked for %d hours, want %d", got, want)
+	}
+	if src.topArgs != [2]int{topHours, TopLimit} {
+		t.Errorf("top-active asked for hours and limit %v, want [%d %d]", src.topArgs, topHours, TopLimit)
+	}
 	for name, n := range want {
 		if got := src.count(name); got != n {
 			t.Errorf("%s retrieved %d times, want %d", name, got, n)
@@ -183,12 +203,12 @@ func TestFiveSessionsShareOneRetrievalPerMetric(t *testing.T) {
 	// After the short TTL everything but the daily chart is read again.
 	c.Advance(20 * time.Second)
 	svc.Overview(context.Background(), false)
-	if src.total() != 9 || src.count("events:25") != 1 {
+	if src.total() != 9 || src.count("events:daily") != 1 {
 		t.Errorf("calls = %v", src.calls)
 	}
 	c.Advance(15 * time.Minute)
 	svc.Overview(context.Background(), false)
-	if src.count("events:25") != 2 {
+	if src.count("events:daily") != 2 {
 		t.Errorf("daily chart not refreshed after its TTL: %v", src.calls)
 	}
 }
@@ -289,14 +309,14 @@ func TestSlowGatewayYieldsPendingWhileRetrievalContinues(t *testing.T) {
 func TestDailyChartIsRetrievedAgainAfterMidnight(t *testing.T) {
 	c := newClock(t, "2026-06-15T21:50:00Z") // 23:50 in Vienna
 	src := newFakeSource(c)
-	loc, _ := time.LoadLocation("Europe/Vienna")
+	loc := mustLoad(t, "Europe/Vienna")
 	svc := newService(t, src, c, loc)
 
 	first := svc.Overview(context.Background(), false)
 	c.Advance(15 * time.Minute) // 00:05 on the 16th, 10 minutes before the TTL ends
 	second := svc.Overview(context.Background(), false)
-	if src.count("events:25") != 2 {
-		t.Fatalf("daily chart read %d times, want 2 (new day)", src.count("events:25"))
+	if src.count("events:daily") != 2 {
+		t.Fatalf("daily chart read %d times, want 2 (new day)", src.count("events:daily"))
 	}
 	if first.Daily.Value.Bars[DailyBars-1].Start.Day() != 15 || second.Daily.Value.Bars[DailyBars-1].Start.Day() != 16 {
 		t.Error("today's bar did not move to the new day")
@@ -320,5 +340,68 @@ func TestNoGatewayConfigured(t *testing.T) {
 	}
 	if !strings.Contains(o.Status.Check("api").Detail, "GATEWAY_URL") {
 		t.Errorf("api check = %+v", o.Status.Check("api"))
+	}
+}
+
+func TestStatusStaysUnknownWhileTheStatisticsLoad(t *testing.T) {
+	c := newClock(t, "2026-06-15T10:30:00Z")
+	src := newFakeSource(c)
+	svc := newService(t, src, c, time.UTC)
+	svc.health.get(context.Background(), "", false) // health is in, statistics are not
+
+	src.gate = make(chan struct{})
+	defer close(src.gate)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	st := svc.Status(ctx, false)
+	if !st.Pending || st.Level != LevelUnknown {
+		t.Errorf("pending %v, level %s; want pending and Unknown, never Degraded", st.Pending, st.Level)
+	}
+	if c := st.Check("last-event"); c.State != StateUnknown || !strings.Contains(c.Detail, "Waiting") {
+		t.Errorf("last-event = %+v", c)
+	}
+}
+
+func TestDailyFailureIsRememberedLonger(t *testing.T) {
+	c := newClock(t, "2026-06-15T10:30:00Z")
+	src := newFakeSource(c)
+	src.eventsErr = &gateway.Error{Kind: gateway.KindServer, Status: 500}
+	svc := newService(t, src, c, time.UTC)
+
+	svc.Overview(context.Background(), false)
+	c.Advance(30 * time.Second) // one poll later: the 24-hour figures ask again
+	svc.Overview(context.Background(), false)
+	if got := src.count("events:24"); got != 2 {
+		t.Errorf("24-hour events read %d times, want 2", got)
+	}
+	if got := src.count("events:daily"); got != 1 {
+		t.Errorf("daily chart read %d times within its error TTL, want 1", got)
+	}
+	c.Advance(time.Minute)
+	svc.Overview(context.Background(), false)
+	if got := src.count("events:daily"); got != 2 {
+		t.Errorf("daily chart read %d times after its error TTL, want 2", got)
+	}
+}
+
+func TestDailyChartIsLastGoodWhenBothInputsWere(t *testing.T) {
+	c := newClock(t, "2026-06-15T10:30:00Z")
+	src := newFakeSource(c)
+	svc := newService(t, src, c, time.UTC)
+	statsOK := c.Now()
+	svc.Overview(context.Background(), false)
+
+	c.Advance(2 * time.Minute)
+	src.statsErr = &gateway.Error{Kind: gateway.KindServer, Status: 500}
+	src.eventsErr = &gateway.Error{Kind: gateway.KindServer, Status: 500}
+	o := svc.Overview(context.Background(), true)
+	if o.Daily.OK() || !o.Daily.LastOK.Equal(statsOK) {
+		t.Errorf("daily = ok %v, last good %s; want failed, last good %s", o.Daily.OK(), o.Daily.LastOK, statsOK)
+	}
+
+	fresh := newService(t, src, c, time.UTC)
+	src.eventsErr = nil
+	if o := fresh.Overview(context.Background(), false); !o.Daily.LastOK.IsZero() {
+		t.Errorf("daily last good %s without good statistics, want none", o.Daily.LastOK)
 	}
 }

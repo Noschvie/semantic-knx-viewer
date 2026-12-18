@@ -100,31 +100,31 @@ func New(src Source, cfg Config) *Service {
 		}
 	}
 
-	s.health = newCellFor(s, "health", cfg.TTL, minForceAge, report, func(ctx context.Context) (*gateway.Health, error) {
+	s.health = newCellFor(s, "health", cfg.TTL, minForceAge, errorTTL, report, func(ctx context.Context) (*gateway.Health, error) {
 		if src == nil {
 			return nil, ErrNotConfigured
 		}
 		return src.Health(ctx)
 	})
-	s.stats = newCellFor(s, "stats", cfg.TTL, minForceAge, report, func(ctx context.Context) (*gateway.Stats, error) {
+	s.stats = newCellFor(s, "stats", cfg.TTL, minForceAge, errorTTL, report, func(ctx context.Context) (*gateway.Stats, error) {
 		if src == nil {
 			return nil, ErrNotConfigured
 		}
 		return src.Stats(ctx)
 	})
-	s.events24 = newCellFor(s, "events-24h", cfg.TTL, minForceAge, report, func(ctx context.Context) (*gateway.EventStats, error) {
+	s.events24 = newCellFor(s, "events-24h", cfg.TTL, minForceAge, errorTTL, report, func(ctx context.Context) (*gateway.EventStats, error) {
 		if src == nil {
 			return nil, ErrNotConfigured
 		}
 		return src.EventStats(ctx, topHours)
 	})
-	s.daily = newCellFor(s, "events-31d", cfg.TTLDaily, minForceDailyAge, report, func(ctx context.Context) (*gateway.EventStats, error) {
+	s.daily = newCellFor(s, "events-31d", cfg.TTLDaily, minForceDailyAge, errorTTLDaily, report, func(ctx context.Context) (*gateway.EventStats, error) {
 		if src == nil {
 			return nil, ErrNotConfigured
 		}
 		return src.EventStats(ctx, dailyFetchHours(cfg.Now(), loc))
 	})
-	s.top = newCellFor(s, "top-active", cfg.TTL, minForceAge, report, func(ctx context.Context) ([]gateway.TopDatapoint, error) {
+	s.top = newCellFor(s, "top-active", cfg.TTL, minForceAge, errorTTL, report, func(ctx context.Context) ([]gateway.TopDatapoint, error) {
 		if src == nil {
 			return nil, ErrNotConfigured
 		}
@@ -133,8 +133,8 @@ func New(src Source, cfg Config) *Service {
 	return s
 }
 
-func newCellFor[T any](s *Service, name string, ttl, minForce time.Duration, report func(string, error), fetch func(context.Context) (T, error)) *cell[T] {
-	return &cell[T]{name: name, clock: s.cfg.Now, ttl: ttl, minForce: min(minForce, ttl), fetch: fetch, report: report}
+func newCellFor[T any](s *Service, name string, ttl, minForce, errTTL time.Duration, report func(string, error), fetch func(context.Context) (T, error)) *cell[T] {
+	return &cell[T]{name: name, clock: s.cfg.Now, ttl: ttl, minForce: min(minForce, ttl), errTTL: min(errTTL, ttl), fetch: fetch, report: report}
 }
 
 // Status returns the overall status and its checks. Waiting is bounded by
@@ -184,7 +184,14 @@ func (s *Service) Overview(ctx context.Context, force bool) Overview {
 // dailyChart needs the event counts and the oldest event: without either,
 // the days before the first event could not be told from zeros.
 func (s *Service) dailyChart(events Metric[*gateway.EventStats], stats Metric[*gateway.Stats]) Metric[Chart] {
-	out := Metric[Chart]{Err: events.Err, LastOK: events.LastOK, Pending: events.Pending || stats.Pending, Fetched: events.Fetched}
+	out := Metric[Chart]{Err: events.Err, Pending: events.Pending || stats.Pending, Fetched: events.Fetched}
+	// The chart was last good when both inputs were: the older of the two.
+	if !events.LastOK.IsZero() && !stats.LastOK.IsZero() {
+		out.LastOK = events.LastOK
+		if stats.LastOK.Before(out.LastOK) {
+			out.LastOK = stats.LastOK
+		}
+	}
 	if out.Err == nil {
 		out.Err = stats.Err
 	}

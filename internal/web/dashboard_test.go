@@ -52,7 +52,7 @@ func TestOverviewShowsGatewayData(t *testing.T) {
 	assertContains(t, body,
 		overviewMarker,
 		`<h2 class="tile-label">Events · 24 h</h2>`, `stored in the last 24 hours`,
-		`437 / 438`,
+		`376 / 438`, // GA-6 has no state: 62 of 438
 		`128 MB`,
 		`Events per hour`, `Events per day`, `Most active datapoints`,
 		`<details class="chart-table" id="hourly-table">`,
@@ -249,4 +249,54 @@ func TestFragmentsRequireSignIn(t *testing.T) {
 			t.Errorf("%s without session: %s, HX-Redirect %q", path, resp.Status, resp.Header.Get("HX-Redirect"))
 		}
 	}
+}
+
+func TestChartsWithoutEventsStayReadable(t *testing.T) {
+	day := func(n int) time.Time { return fixtureNow.AddDate(0, 0, n) }
+	var o dashboard.Overview
+	o.Daily = dashboard.Metric[dashboard.Chart]{
+		Fetched: fixtureNow,
+		Value: dashboard.Chart{Bars: []dashboard.Bar{
+			{Start: day(-1), End: day(0), NoData: true},
+			{Start: day(0), End: day(1), NoData: true, Partial: true},
+		}},
+	}
+	o.Hourly = dashboard.Metric[dashboard.Chart]{
+		Fetched: fixtureNow,
+		Value:   dashboard.Chart{Bars: []dashboard.Bar{{Start: fixtureNow, End: fixtureNow.Add(time.Hour)}}},
+	}
+	_, body := get(t, stubHandler(t, "", o), "/fragments/overview")
+	// The upper axis label reads 0, not blank, and today stays marked running.
+	if strings.Contains(body, "<span></span>") {
+		t.Error("an axis label is empty")
+	}
+	assertContains(t, body, `bar nodata partial`, `no data, partial`)
+}
+
+func TestGatewayTileNamesTheLastGoodHealthAfterAFailure(t *testing.T) {
+	lastGood := fixtureNow.Add(-3 * time.Minute)
+	var o dashboard.Overview
+	o.Status = dashboard.Status{LastOK: lastGood}
+	h := stubHandler(t, "", o)
+	for _, path := range []string{"/", "/service"} {
+		_, body := get(t, h, path)
+		assertContains(t, body, `Last data from <time datetime="`+lastGood.Format(time.RFC3339))
+	}
+}
+
+func TestRetryButtonsCanBeToldApart(t *testing.T) {
+	failed := &gateway.Error{Kind: gateway.KindServer, Status: 500}
+	var o dashboard.Overview
+	o.Top.Err, o.Events24.Err = failed, failed
+	_, body := get(t, stubHandler(t, "", o), "/fragments/overview")
+	assertContains(t, body, `data-refresh-now="top"`, `data-refresh-now="events-24h"`)
+}
+
+func TestPollIntervalIsRoundedUp(t *testing.T) {
+	h := NewHandler(Dependencies{
+		Version: "test", Location: time.UTC, PollInterval: 2500 * time.Millisecond,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	_, body := get(t, h, "/service")
+	assertContains(t, body, `data-poll="3"`)
 }

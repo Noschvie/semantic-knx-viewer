@@ -76,9 +76,8 @@ func newChartView(id string, kind chartKind, chart dashboard.Chart, loc *time.Lo
 		ID: id, Kind: kind, ViewBox: fmt.Sprintf("0 0 %d %d", n*slotWidth, plotTop),
 		AxisEnd: n * slotWidth, Approximate: chart.Approximate,
 	}
-	if chart.Max > 0 {
-		v.MaxLabel = number(chart.Max)
-	}
+	// Also "0" for a chart without events, so the axis is still labelled.
+	v.MaxLabel = number(chart.Max)
 	v.PeriodCol = "Hour"
 	if kind == dailyKind {
 		v.PeriodCol = "Day"
@@ -96,6 +95,13 @@ func newChartView(id string, kind chartKind, chart dashboard.Chart, loc *time.Lo
 			row.Count, row.Note = "–", "no data"
 			what = "no data"
 			v.HasNoData = true
+			// Today stays marked as running, also without stored events.
+			if bar.Partial {
+				view.Class += " partial"
+				row.Note = "no data, partial"
+				what += ", still running"
+				v.HasPart = true
+			}
 		default:
 			height := 0.0
 			if chart.Max > 0 {

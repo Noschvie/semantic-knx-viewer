@@ -25,7 +25,7 @@ func TestHealth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Status != "degraded" || got.Version != "2026.12.18" || got.Timestamp.IsZero() {
+	if got.Status != "degraded" || got.Version != "2026.12.18" {
 		t.Errorf("health = %+v", got)
 	}
 	names := map[string]string{}
@@ -43,7 +43,8 @@ func TestStats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Events != 48210 || got.States != 437 || got.DatapointMappings != 438 || got.DatabaseSize != "128 MB" {
+	// Every seventh fixture datapoint (GA-6) has no current state.
+	if got.Events != 48210 || got.States != 438-62 || got.DatapointMappings != 438 || got.DatabaseSize != "128 MB" {
 		t.Errorf("stats = %+v", got)
 	}
 	if got.FirstEvent.IsZero() || !got.LastEvent.After(got.FirstEvent) {
@@ -83,7 +84,7 @@ func TestEventStats(t *testing.T) {
 	if sum != got.TotalEvents {
 		t.Errorf("buckets add up to %d, total is %d", sum, got.TotalEvents)
 	}
-	if until := got.Until(); time.Since(until) > time.Minute || until.Before(got.Since) {
+	if until := got.Until(); until.Before(time.Now().Add(-time.Minute)) || until.After(time.Now().Add(time.Minute)) {
 		t.Errorf("period %s to %s", got.Since, until)
 	}
 	if h.gw.Requests()[len(h.gw.Requests())-1].Query.Get("hours") != "48" {
@@ -111,8 +112,11 @@ func TestTopActive(t *testing.T) {
 	if len(got) != 5 {
 		t.Fatalf("%d entries, want 5", len(got))
 	}
+	// The fixture values: binary, scaling, float, text, an array (no plain
+	// value).
+	values := []string{"1", "62", "21.4", "Welcome home", ""}
 	for i, entry := range got {
-		if entry.ID == "" || entry.GA == "" || entry.EventCount <= 0 || entry.Name == "" || entry.CurrentValue != "21.5" {
+		if entry.ID == "" || entry.GA == "" || entry.EventCount <= 0 || entry.Name == "" || entry.CurrentValue != values[i] {
 			t.Errorf("entry %d = %+v", i, entry)
 		}
 		if i > 0 && entry.EventCount > got[i-1].EventCount {
@@ -164,6 +168,10 @@ func TestStatisticsAnswersWithMissingPartsAreInvalid(t *testing.T) {
 		{"top-active without count", topRoute, `{"datapoints":[{"id":"a","ga":"1/1/1"}]}`, func(c *Client) error { _, err := c.TopActive(context.Background(), 24, 5); return err }},
 		{"health without checks", "GET /api/v2/health", `{"status":"healthy","checks":[]}`, func(c *Client) error { _, err := c.Health(context.Background()); return err }},
 		{"health with an unnamed check", "GET /api/v2/health", `{"status":"healthy","checks":[{"status":"ok"}]}`, func(c *Client) error { _, err := c.Health(context.Background()); return err }},
+		{"stats with events but no range", statsRoute, `{"counts":{"events":5,"states":1,"datapointMappings":1},"eventRange":{"firstEventISO":null,"lastEventISO":null}}`, func(c *Client) error { _, err := c.Stats(context.Background()); return err }},
+		{"events with a bucket off the hour", eventsRoute, `{"period":{"hours":24,"sinceISO":"2026-12-17T10:00:00Z"},"summary":{"total_events":1},"hourly":[{"hourISO":"2026-12-17T11:30:00Z","count":1}]}`, func(c *Client) error { _, err := c.EventStats(context.Background(), 24); return err }},
+		{"top-active above the limit", topRoute, `{"datapoints":[{"ga":"1/1/1","eventCount":3},{"ga":"1/1/2","eventCount":2},{"ga":"1/1/3","eventCount":1}]}`, func(c *Client) error { _, err := c.TopActive(context.Background(), 24, 2); return err }},
+		{"health with a duplicate check", "GET /api/v2/health", `{"status":"healthy","checks":[{"name":"knx","status":"error"},{"name":"knx","status":"ok"}]}`, func(c *Client) error { _, err := c.Health(context.Background()); return err }},
 		{"health that is not json", "GET /api/v2/health", `<html>`, func(c *Client) error { _, err := c.Health(context.Background()); return err }},
 	}
 	for _, tt := range tests {

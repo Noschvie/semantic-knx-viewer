@@ -123,7 +123,9 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 		const details = active.tagName === "SUMMARY" ? active.parentElement : null;
 		if (details?.id) return `#${CSS.escape(details.id)} > summary`;
 		if (active.id) return `#${CSS.escape(active.id)}`;
-		if (active.hasAttribute("data-refresh-now")) return "[data-refresh-now]";
+		if (active.hasAttribute("data-refresh-now")) {
+			return `[data-refresh-now="${CSS.escape(active.getAttribute("data-refresh-now"))}"]`;
+		}
 		const href = active.getAttribute("href");
 		if (href) return `a[href="${CSS.escape(href)}"]`;
 		return null;

@@ -70,12 +70,18 @@ func dailyStart(t time.Time, loc *time.Location, n int) time.Time {
 }
 
 // dailyFetchHours is how many hours back stats/events must look to cover the
-// start of the oldest day, plus one so the oldest hour is complete.
+// start of the oldest day, plus one so the oldest hour is complete. now is the
+// viewer's clock, but the bars follow the gateway's (dailyChart): one more day
+// keeps the oldest day complete when the two clocks disagree around
+// midnight. Buckets outside the bars are ignored.
 func dailyFetchHours(now time.Time, loc *time.Location) int {
 	back := now.Sub(dailyStart(now, loc, DailyBars-1))
 	hours := int((back + time.Hour - 1) / time.Hour)
-	return min(hours+1, gateway.MaxEventHours)
+	return min(hours+1+clockMarginHours, gateway.MaxEventHours)
 }
+
+// clockMarginHours is the extra day dailyFetchHours asks for.
+const clockMarginHours = 24
 
 // dailyChart sums the hour buckets per local calendar day. A bucket counts
 // for the day in which its first instant lies; with whole-hour offsets that is

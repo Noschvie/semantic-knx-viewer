@@ -8,20 +8,26 @@ Read-only web GUI for [semantic-knx-gateway](https://github.com/Noschvie/semanti
 
 The viewer talks to the gateway only through its REST API (KNX IoT 3rd Party API plus vendor extensions). It never accesses the database, the KNX bus or gateway internals directly, and it never writes values to the bus.
 
-> **Status:** Specification and planning done, implementation starting (see [Specification](#specification)).
+> **Status:** In development, not released yet. Done: sign-in with Keycloak, the gateway client, Overview and Service. Next: Datapoints and History (see [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)).
 
-## Planned Features
+## Features
+
+Implemented:
 
 - **Overview (dashboard)**, modelled on the Phylax Syslog Viewer:
   - Status tiles for gateway health, events in the last 24 hours, datapoints with state / total, and database size
   - Events per hour (last 24 hours) and events per day (last 31 days) as server-rendered SVG charts, each also available as a table
   - The five most active datapoints of the last 24 hours, linked to their detail page
 - **Service page** with the gateway's individual health checks (API, database, KNX connection, semantic layer, age of the last event)
-- **Datapoints**: list with full-text search across name, group address, DPT and ID, and a detail page with properties, semantic context and history
-- **History** for selectable time ranges up to one calendar month, as a chart suited to the datapoint type and as an accessible table
 - **Sign-in with Keycloak** (OIDC Authorization Code with PKCE, client role check, session timeouts, Keycloak sign-out); the gateway is accessed with a dedicated client that has `read` scope only
 - **Container time zone** (`TZ`) for all times, shown in the status bar
-- Light and dark theme, usable on desktop, tablet and phone, WCAG 2.2 AA as the target
+- Light and dark theme, usable on desktop, tablet and phone
+
+Planned:
+
+- **Datapoints**: list with full-text search across name, group address, DPT and ID, and a detail page with properties, semantic context and history
+- **History** for selectable time ranges up to one calendar month, as a chart suited to the datapoint type and as an accessible table
+- WCAG 2.2 AA as the target, checked in phase 7
 
 ## Architecture
 
@@ -66,7 +72,7 @@ GATEWAY_CLIENT_SECRET=<secret>
 
 ### Overview and Service
 
-Without `GATEWAY_URL` every figure reads "Not available" and the status is "Unknown". With a gateway, the visible pages reload their live parts every `POLL_INTERVAL` (default `30s`); hidden tabs do not poll. The statistics are cached in the viewer and shared by all sessions: `METRICS_CACHE_TTL` (default `60s`) for the tiles, the hourly chart and the top list, `METRICS_CACHE_TTL_DAILY` (default `15m`) for the 31-day chart. `LAST_EVENT_WARN_AFTER` (default `60m`) sets when the `last-event` check turns to a warning. The day chart shows days before the oldest stored event as "No data" instead of 0, so a gateway that keeps fewer than 31 days of events is visible in the chart.
+Without `GATEWAY_URL` every figure reads "Not available" and the status is "Unknown". With a gateway, the visible pages reload their live parts every `POLL_INTERVAL` (default `30s`); hidden tabs do not poll. The statistics are cached in the viewer and shared by all sessions: `METRICS_CACHE_TTL` (default `60s`) for the tiles, the hourly chart and the top list, `METRICS_CACHE_TTL_DAILY` (default `15m`) for the 31-day chart. A failed retrieval is repeated after 10 seconds at the earliest (1 minute for the 31-day chart), so a gateway that is down is not asked on every page view. `LAST_EVENT_WARN_AFTER` (default `60m`) sets when the `last-event` check turns to a warning. The day chart shows days before the oldest stored event as "No data" instead of 0, so a gateway that keeps fewer than 31 days of events is visible in the chart.
 
 ## Related Projects
 
