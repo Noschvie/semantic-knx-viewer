@@ -5,6 +5,7 @@ package dashboard
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -124,5 +125,124 @@ func TestCellStartsANewRetrievalForANewKey(t *testing.T) {
 		if m := receive(t, "today's callers", ch); !m.OK() || m.Value != "value for "+today {
 			t.Errorf("today = %+v, want its own value", m)
 		}
+	}
+}
+
+// scripted is a fetch whose answers the test sets: it blocks while gate is
+// set and fails while err is set; it counts its calls.
+type scripted struct {
+	mu    sync.Mutex
+	calls int
+	value int
+	err   error
+	gate  chan struct{}
+}
+
+func (s *scripted) fetch(ctx context.Context) (int, error) {
+	s.mu.Lock()
+	s.calls++
+	s.value++
+	value, err, gate := s.value, s.err, s.gate
+	s.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		}
+	}
+	return value, err
+}
+
+func (s *scripted) set(f func(*scripted)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f(s)
+}
+
+func (s *scripted) count() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.calls
+}
+
+func scriptedCell(c *clock, s *scripted) *cell[int] {
+	return &cell[int]{clock: c.Now, ttl: time.Minute, minForce: time.Second, errTTL: 10 * time.Second, fetch: s.fetch}
+}
+
+func TestCellRefreshesInTheBackgroundBeforeTheValueExpires(t *testing.T) {
+	c := newClock(t, "2026-06-15T10:00:00Z")
+	src := &scripted{}
+	cell := scriptedCell(c, src)
+	if m := cell.get(context.Background(), "", false); m.Value != 1 {
+		t.Fatalf("first read = %+v", m)
+	}
+
+	// 47s of 60s: below the refresh point, nothing happens.
+	c.Advance(47 * time.Second)
+	cell.get(context.Background(), "", false)
+	if src.count() != 1 {
+		t.Fatalf("%d retrievals before the refresh point, want 1", src.count())
+	}
+
+	// 48s: the reads get the cached value at once, even while the refresh
+	// hangs, and all of them share one refresh.
+	release := make(chan struct{})
+	src.set(func(s *scripted) { s.gate = release })
+	c.Advance(time.Second)
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			if m := cell.get(ctx, "", false); !m.OK() || m.Value != 1 {
+				t.Errorf("read during the refresh = %+v, want the cached value", m)
+			}
+		}()
+	}
+	wg.Wait()
+	// The refresh runs in its own goroutine and may count its call after the
+	// reads returned.
+	waitFor(t, "the background refresh", func() bool { return src.count() >= 2 })
+	time.Sleep(20 * time.Millisecond)
+	if src.count() != 2 {
+		t.Fatalf("%d retrievals, want one refresh", src.count())
+	}
+
+	close(release)
+	waitFor(t, "the refreshed value", func() bool { return cell.get(context.Background(), "", false).Value == 2 })
+}
+
+func TestCellKeepsAValidValueWhenAnEarlyRefreshFails(t *testing.T) {
+	c := newClock(t, "2026-06-15T10:00:00Z")
+	src := &scripted{}
+	cell := scriptedCell(c, src)
+	cell.get(context.Background(), "", false)
+
+	src.set(func(s *scripted) { s.err = errors.New("gateway: timeout") })
+	c.Advance(50 * time.Second)
+	cell.get(context.Background(), "", false)
+	waitFor(t, "the failed refresh", func() bool { return src.count() == 2 })
+
+	// Still within the TTL: the value stays, and no new refresh before errTTL.
+	waitFor(t, "the refresh to settle", func() bool {
+		cell.mu.Lock()
+		defer cell.mu.Unlock()
+		return cell.inflight == nil
+	})
+	c.Advance(5 * time.Second)
+	if m := cell.get(context.Background(), "", false); !m.OK() || m.Value != 1 {
+		t.Errorf("read after a failed early refresh = %+v, want the still valid value", m)
+	}
+	if src.count() != 2 {
+		t.Errorf("%d retrievals, want no new refresh within errTTL", src.count())
+	}
+
+	// After the TTL the read fetches in the foreground and shows the failure.
+	c.Advance(10 * time.Second)
+	if m := cell.get(context.Background(), "", false); m.OK() || m.Err == nil || m.LastOK.IsZero() {
+		t.Errorf("read after the TTL = %+v, want the failure with the last good time", m)
 	}
 }

@@ -281,9 +281,34 @@ func (c *Client) send(ctx context.Context, build func(context.Context) (*http.Re
 	}
 }
 
+// attemptTimeoutKey carries a longer attempt timeout for one request.
+type attemptTimeoutKey struct{}
+
+// WithAttemptTimeout lets the requests made with ctx take up to d per
+// attempt, for a request known to be slow (the 31-day statistics). It never
+// shortens the configured timeout and does not apply to the token request;
+// the deadline of ctx still applies.
+func WithAttemptTimeout(ctx context.Context, d time.Duration) context.Context {
+	return context.WithValue(ctx, attemptTimeoutKey{}, d)
+}
+
+// withoutAttemptTimeout drops a raised attempt timeout from ctx, for requests
+// that are not the slow one, such as the token request a slow read starts.
+func withoutAttemptTimeout(ctx context.Context) context.Context {
+	return context.WithValue(ctx, attemptTimeoutKey{}, time.Duration(0))
+}
+
+// attemptTimeout is the configured timeout, or the longer one of ctx.
+func (c *Client) attemptTimeout(ctx context.Context) time.Duration {
+	if d, ok := ctx.Value(attemptTimeoutKey{}).(time.Duration); ok && d > c.timeout {
+		return d
+	}
+	return c.timeout
+}
+
 // attempt sends one request and reads its body within the attempt timeout.
 func (c *Client) attempt(ctx context.Context, build func(context.Context) (*http.Request, error)) (*response, *Error) {
-	attemptCtx, cancel := context.WithTimeout(ctx, c.timeout)
+	attemptCtx, cancel := context.WithTimeout(ctx, c.attemptTimeout(ctx))
 	defer cancel()
 
 	req, err := build(attemptCtx)

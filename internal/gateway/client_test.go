@@ -707,3 +707,39 @@ func TestRawPathsAreRejected(t *testing.T) {
 		t.Error("a bad path reached the gateway")
 	}
 }
+
+// WithAttemptTimeout gives one request more time per attempt; it never
+// shortens the configured timeout.
+func TestAttemptTimeoutCanBeRaisedPerRequest(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.Timeout = time.Second; c.MaxAttempts = 1 })
+	if err := h.readHealth(t); err != nil { // fetch the token first
+		t.Fatal(err)
+	}
+	slow := func() { h.gw.Script(health, gatewaytest.Slow(1500*time.Millisecond)) }
+
+	slow()
+	wantKind(t, h.readHealth(t), KindTimeout)
+
+	slow()
+	var out struct{}
+	if err := h.client.GetJSON(WithAttemptTimeout(context.Background(), 3*time.Second), "/health", nil, &out); err != nil {
+		t.Errorf("with a raised attempt timeout: %v", err)
+	}
+
+	// 300ms is within the configured second: a shorter override is ignored.
+	h.gw.Script(health, gatewaytest.Slow(300*time.Millisecond))
+	if err := h.client.GetJSON(WithAttemptTimeout(context.Background(), 100*time.Millisecond), "/health", nil, &out); err != nil {
+		t.Errorf("a shorter override shortened the timeout: %v", err)
+	}
+}
+
+// A raised attempt timeout is for the slow read only: the token request it
+// starts keeps the configured timeout, so it cannot hold up other callers.
+func TestRaisedAttemptTimeoutDoesNotApplyToTheTokenRequest(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.Timeout = time.Second; c.MaxAttempts = 1 })
+	h.gw.Script(tokenPOST, gatewaytest.Slow(1500*time.Millisecond))
+
+	var out struct{}
+	err := h.client.GetJSON(WithAttemptTimeout(context.Background(), 3*time.Second), "/health", nil, &out)
+	wantKind(t, err, KindTimeout)
+}

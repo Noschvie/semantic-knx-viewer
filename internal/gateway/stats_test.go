@@ -6,6 +6,7 @@ package gateway
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -207,5 +208,38 @@ func TestTextIsCleaned(t *testing.T) {
 	long := strings.Repeat("ä", maxTextRunes+10)
 	if got := text(long); len([]rune(got)) != maxTextRunes+1 || !strings.HasSuffix(got, "…") {
 		t.Errorf("text(long) has %d runes", len([]rune(got)))
+	}
+}
+
+// The viewer asks only for the hours (gateway #110); a gateway before #110
+// ignores the parameter, and its full answer reads the same.
+func TestEventStatsAskOnlyForTheHours(t *testing.T) {
+	h := newHarness(t)
+	got, err := h.client.EventStats(context.Background(), 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var query url.Values
+	for _, r := range h.gw.Requests() {
+		if r.Route() == eventsRoute {
+			query = r.Query
+		}
+	}
+	if query.Get("fields") != "hourly" || query.Get("hours") != "24" {
+		t.Errorf("query = %v, want hours=24 and fields=hourly", query)
+	}
+	sum := 0
+	for _, b := range got.Hourly {
+		sum += b.Count
+	}
+	if got.TotalEvents != sum || sum == 0 {
+		t.Errorf("total %d, sum of the hours %d", got.TotalEvents, sum)
+	}
+
+	// The full answer of an older gateway, with unique_* and byType.
+	h.gw.Always(eventsRoute, gatewaytest.Raw(200, "application/json",
+		`{"period":{"hours":24,"sinceISO":"2026-12-17T08:00:00Z"},"summary":{"total_events":7,"unique_gas":3,"unique_sources":2,"unique_datapoints":3},"hourly":[{"hourISO":"2026-12-18T07:00:00Z","count":7}],"byType":[{"event_type":"GroupValue_Write","count":"7"}]}`))
+	if full, err := h.client.EventStats(context.Background(), 24); err != nil || full.TotalEvents != 7 {
+		t.Errorf("full answer = %+v, %v", full, err)
 	}
 }
