@@ -108,12 +108,12 @@ The gateway data must not be visible without sign-in, so sign-in comes before an
 
 Issue: [#4](https://github.com/Noschvie/semantic-knx-viewer/issues/4)
 
-- [ ] Token source with `client_credentials` and `read` scope at `/oauth/access`; on `401` renew the token once and repeat a safe read request
-- [ ] HTTP client with timeouts, `Accept: application/vnd.api+json`, bounded retry with backoff for `429` and `5xx`, no rapid endless retries
-- [ ] JSON:API decoding for collections and single resources, `meta.collection` paging, plain JSON for vendor extensions
-- [ ] Error mapping to the states of spec 3.7 (401/403/404/429/5xx/timeout/network); gateway details are not passed to the browser
-- [ ] Fake gateway (`httptest`) with fixtures taken from a real installation; scenarios for errors, slow answers and more than 1000 datapoints
-- [ ] Logging without tokens, secrets or authorization codes
+- [x] Token source with `client_credentials` and `read` scope at `/oauth/access`; on `401` renew the token once and repeat a safe read request
+- [x] HTTP client with timeouts, `Accept: application/vnd.api+json`, bounded retry with backoff for `429` and `5xx`, no rapid endless retries
+- [x] JSON:API decoding for collections and single resources, `meta.collection` paging, plain JSON for vendor extensions
+- [x] Error mapping to the states of spec 3.7 (401/403/404/429/5xx/timeout/network); gateway details are not passed to the browser
+- [x] Fake gateway (`httptest`) with fixtures; scenarios for errors, slow answers and more than 1000 datapoints. The fixtures follow the gateway's source and transform code, not a capture from a real installation; replace them with a capture when one is available.
+- [x] Logging without tokens, secrets or authorization codes
 
 **Done when:** every error class of K6 is covered by tests against the fake gateway.
 

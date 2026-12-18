@@ -1,0 +1,178 @@
+[
+  {
+    "id": "0c2f3e1a-7b64-4d0e-9a51-3f6a8c1d2b01",
+    "type": "datapoint",
+    "attributes": {
+      "title": "Living room light",
+      "readable": true,
+      "writable": true,
+      "value": "1",
+      "valueType": "string",
+      "timestamp": "2026-12-18T07:12:44.120Z",
+      "datapointType": ["knx:dpa.1.1"],
+      "knx:groupAddress": 2305
+    },
+    "meta": {
+      "@type": ["knx:dpa.1.1"],
+      "datapointId": "GA-1",
+      "ga": "1/1/1",
+      "dpt": "1.001",
+      "hasCurrentState": true
+    },
+    "relationships": {
+      "datapointFunctions": { "links": { "related": "/functions?datapointId=0c2f3e1a-7b64-4d0e-9a51-3f6a8c1d2b01" } },
+      "datapointDevice": { "links": { "related": "/devices?datapointId=0c2f3e1a-7b64-4d0e-9a51-3f6a8c1d2b01" } }
+    }
+  },
+  {
+    "id": "1d3a4f2b-8c75-4e1f-8b62-4a7b9d2e3c02",
+    "type": "datapoint",
+    "attributes": {
+      "title": "Living room dimming value",
+      "readable": true,
+      "writable": true,
+      "value": "62",
+      "valueType": "string",
+      "timestamp": "2026-12-18T07:12:44.480Z",
+      "datapointType": ["knx:dpa.5.1"],
+      "knx:groupAddress": 2306
+    },
+    "meta": {
+      "@type": ["knx:dpa.5.1"],
+      "datapointId": "GA-2",
+      "ga": "1/1/2",
+      "dpt": "5.001",
+      "hasCurrentState": true
+    },
+    "relationships": {
+      "datapointFunctions": { "links": { "related": "/functions?datapointId=1d3a4f2b-8c75-4e1f-8b62-4a7b9d2e3c02" } },
+      "datapointDevice": { "links": { "related": "/devices?datapointId=1d3a4f2b-8c75-4e1f-8b62-4a7b9d2e3c02" } }
+    }
+  },
+  {
+    "id": "2e4b5a3c-9d86-4f20-9c73-5b8cae3f4d03",
+    "type": "datapoint",
+    "attributes": {
+      "title": "Kitchen temperature",
+      "readable": true,
+      "writable": true,
+      "value": "21.4",
+      "valueType": "string",
+      "timestamp": "2026-12-18T07:29:01.007Z",
+      "datapointType": ["knx:dpa.9.1"],
+      "knx:groupAddress": 4097
+    },
+    "meta": {
+      "@type": ["knx:dpa.9.1"],
+      "datapointId": "GA-3",
+      "ga": "2/0/1",
+      "dpt": "9.001",
+      "hasCurrentState": true
+    },
+    "relationships": {
+      "datapointFunctions": { "links": { "related": "/functions?datapointId=2e4b5a3c-9d86-4f20-9c73-5b8cae3f4d03" } },
+      "datapointDevice": { "links": { "related": "/devices?datapointId=2e4b5a3c-9d86-4f20-9c73-5b8cae3f4d03" } }
+    }
+  },
+  {
+    "id": "3f5c6b4d-ae97-4031-8d84-6c9dbf405e04",
+    "type": "datapoint",
+    "attributes": {
+      "title": "Display text hallway",
+      "readable": true,
+      "writable": true,
+      "value": "Welcome home",
+      "valueType": "string",
+      "timestamp": "2026-12-17T18:03:55.300Z",
+      "datapointType": ["knx:dpa.16.0"],
+      "knx:groupAddress": 6401
+    },
+    "meta": {
+      "@type": ["knx:dpa.16.0"],
+      "datapointId": "GA-4",
+      "ga": "3/0/1",
+      "dpt": "16.000",
+      "hasCurrentState": true
+    },
+    "relationships": {
+      "datapointFunctions": { "links": { "related": "/functions?datapointId=3f5c6b4d-ae97-4031-8d84-6c9dbf405e04" } },
+      "datapointDevice": { "links": { "related": "/devices?datapointId=3f5c6b4d-ae97-4031-8d84-6c9dbf405e04" } }
+    }
+  },
+  {
+    "id": "4a6d7c5e-bfa8-4142-9e95-7daecf516f05",
+    "type": "datapoint",
+    "attributes": {
+      "title": "Scene bedroom",
+      "readable": true,
+      "writable": true,
+      "value": ["3", "1"],
+      "valueType": "object",
+      "timestamp": "2026-12-18T05:45:10.900Z",
+      "datapointType": ["knx:dpa.18.1"],
+      "knx:groupAddress": 8449
+    },
+    "meta": {
+      "@type": ["knx:dpa.18.1"],
+      "datapointId": "GA-5",
+      "ga": "4/0/1",
+      "dpt": "18.001",
+      "hasCurrentState": true
+    },
+    "relationships": {
+      "datapointFunctions": { "links": { "related": "/functions?datapointId=4a6d7c5e-bfa8-4142-9e95-7daecf516f05" } },
+      "datapointDevice": { "links": { "related": "/devices?datapointId=4a6d7c5e-bfa8-4142-9e95-7daecf516f05" } }
+    }
+  },
+  {
+    "id": "5b7e8d6f-c0b9-4253-8fa6-8ebfd0627a06",
+    "type": "datapoint",
+    "attributes": {
+      "title": "Garage door status",
+      "readable": true,
+      "writable": true,
+      "value": null,
+      "valueType": "string",
+      "timestamp": null,
+      "datapointType": ["knx:dpa.1.9"],
+      "knx:groupAddress": 10497
+    },
+    "meta": {
+      "@type": ["knx:dpa.1.9"],
+      "datapointId": "GA-6",
+      "ga": "5/0/1",
+      "dpt": "1.009",
+      "hasCurrentState": false
+    },
+    "relationships": {
+      "datapointFunctions": { "links": { "related": "/functions?datapointId=5b7e8d6f-c0b9-4253-8fa6-8ebfd0627a06" } },
+      "datapointDevice": { "links": { "related": "/devices?datapointId=5b7e8d6f-c0b9-4253-8fa6-8ebfd0627a06" } }
+    }
+  },
+  {
+    "id": "6c8f9e70-d1ca-4364-90b7-9fc0e1738b07",
+    "type": "datapoint",
+    "attributes": {
+      "title": "Hallway motion",
+      "readable": true,
+      "writable": true,
+      "value": "0",
+      "valueType": "string",
+      "timestamp": "2026-12-18T07:30:00.250Z",
+      "datapointType": ["knx:dpa.1.1"],
+      "knx:groupAddress": 12545
+    },
+    "meta": {
+      "@type": ["knx:dpa.1.1"],
+      "datapointId": "GA-7",
+      "ga": "6/0/1",
+      "dpt": "1.001",
+      "knx:dptAtCapture": "1.018",
+      "hasCurrentState": true
+    },
+    "relationships": {
+      "datapointFunctions": { "links": { "related": "/functions?datapointId=6c8f9e70-d1ca-4364-90b7-9fc0e1738b07" } },
+      "datapointDevice": { "links": { "related": "/devices?datapointId=6c8f9e70-d1ca-4364-90b7-9fc0e1738b07" } }
+    }
+  }
+]

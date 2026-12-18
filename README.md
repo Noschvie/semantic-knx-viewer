@@ -48,6 +48,22 @@ semantic-knx-gateway REST API (/api/v2)
 
 The viewer requires semantic-knx-gateway [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18) or later, which provides the complete datapoint history ([#83](https://github.com/Noschvie/semantic-knx-gateway/issues/83)) and the health and statistics endpoints ([#98](https://github.com/Noschvie/semantic-knx-gateway/issues/98)).
 
+### Gateway access
+
+The viewer signs in to the gateway with its own OAuth client (`client_credentials`, scope `read`). Define it in the gateway's `OAUTH_CLIENTS` and give the same values to the viewer:
+
+```text
+# gateway .env
+OAUTH_CLIENTS={"semantic-knx-viewer":{"secret":"<secret>","allowedGrantTypes":["client_credentials"],"allowedScopes":["read"]}}
+
+# viewer .env
+GATEWAY_URL=https://gateway.example.com
+GATEWAY_CLIENT_ID=semantic-knx-viewer
+GATEWAY_CLIENT_SECRET=<secret>
+```
+
+`GATEWAY_CLIENT_SECRET` is required when `GATEWAY_URL` is set. The token is kept in memory only and renewed automatically, for example after a gateway restart. Requests time out after `GATEWAY_TIMEOUT` (default `10s`); temporary failures are retried a few times. Error details from the gateway are never shown in the browser or the logs.
+
 ## Related Projects
 
 - [semantic-knx-gateway](https://github.com/Noschvie/semantic-knx-gateway): KNX backend implementing the KNX IoT 3rd Party API with a semantic layer
