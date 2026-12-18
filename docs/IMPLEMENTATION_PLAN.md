@@ -137,13 +137,13 @@ Issue: [#5](https://github.com/Noschvie/semantic-knx-viewer/issues/5)
 
 Issue: [#6](https://github.com/Noschvie/semantic-knx-viewer/issues/6)
 
-- [ ] Full scan of `GET /api/v2/datapoints` across all pages (`page[size]` 1000), with progress and a shared short-lived cache
-- [ ] Case-insensitive substring search over name, group address, DPT and resource ID; paging of 50 after the search; "results may be incomplete" instead of "no matches" after a failed or partial scan (spec 3.4)
-- [ ] Search and page in the URL, browser back restores them
-- [ ] Table on large screens, card list or horizontal scrolling on phones without losing information
-- [ ] Value formatting: DPT table for the agreed common types (`1.x`, `5.001`, `9.001`, `9.004`, `9.007`), unit only when reliably known, original value otherwise, `null` is not `0`
-- [ ] Detail page by resource ID: header with value and timestamp, properties, semantic context only where the gateway resolves it reliably (A2), "Not found" with a way back
-- [ ] Breadcrumb `Datapoints / <name>` that restores the list state
+- [x] Full scan of `GET /api/v2/datapoints` across all pages (`page[size]` 1000), with progress and a shared short-lived cache
+- [x] Case-insensitive substring search over name, group address, DPT and resource ID; paging of 50 after the search; "results may be incomplete" instead of "no matches" after a failed or partial scan (spec 3.4)
+- [x] Search and page in the URL, browser back restores them
+- [x] Table on large screens, card list or horizontal scrolling on phones without losing information
+- [x] Value formatting: DPT table for the agreed common types (`1.x`, `5.001`, `9.001`, `9.004`, `9.007`), unit only when reliably known, original value otherwise, `null` is not `0`
+- [x] Detail page by resource ID: header with value and timestamp, properties, semantic context only where the gateway resolves it reliably (A2; relations are not fetched, so the page says "Assignment not available"), "Not found" with a way back
+- [x] Breadcrumb `Datapoints / <name>` that restores the list state
 
 **Done when:** K1, K2 and the value cases of K3 for current values are met.
 

@@ -1,0 +1,199 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import "github.com/noschvie/semantic-knx-viewer/internal/datapoints"
+
+// datapointsContent is what app.js reloads into #datapoints-live. The search
+// form sits outside, so typing is never interrupted by a reload. A list that
+// is not complete never says "no matches": it says what is missing (spec 3.4).
+templ datapointsContent(v DatapointsView) {
+	switch {
+		case v.Failed():
+			<section class="panel" aria-label="Datapoints">
+				@problemBody(v.Problem(), v.Loc)
+			</section>
+		case len(v.Snap.Items) == 0 && v.Waiting():
+			@dpProgress(v)
+		case v.Snap.Complete && len(v.Snap.Items) == 0:
+			<section class="panel">
+				<p class="empty-hint">The gateway has no datapoints.</p>
+			</section>
+		default:
+			if v.Waiting() {
+				@dpProgress(v)
+			}
+			if v.Partial() {
+				<div class="dp-note" role="status">
+					<p class="dp-note-title">{ v.IncompleteTitle() }</p>
+					<p>{ v.IncompleteText() }</p>
+					if v.CanRetry() {
+						<button type="button" class="button secondary" data-refresh-now="datapoints">Retry</button>
+					}
+				</div>
+			} else if v.Outdated() {
+				<div class="dp-note" role="status">
+					<p class="dp-note-title">The list could not be refreshed</p>
+					<p>
+						{ v.ErrorMessage() } Showing the list from
+						<time datetime={ isoTime(v.Snap.Fetched) }>{ clockTime(v.Loc, v.Snap.Fetched) }</time>.
+					</p>
+					if v.CanRetry() {
+						<button type="button" class="button secondary" data-refresh-now="datapoints">Retry</button>
+					}
+				</div>
+			}
+			if v.Page.Matches == 0 {
+				<section class="panel">
+					if v.Snap.Complete && v.State.Query != "" {
+						<p class="empty-hint">No datapoints match “{ v.State.Query }”.</p>
+						<a class="button secondary" href={ appURL(ctx, "/datapoints") }>Clear the search</a>
+					} else if v.State.Query != "" {
+						<p class="empty-hint">No match among the datapoints read so far.</p>
+					} else {
+						<p class="empty-hint">No datapoints could be read.</p>
+					}
+				</section>
+			} else {
+				@datapointsTable(v)
+				@pager(v)
+			}
+			<p class="dp-foot">
+				@retrieved(v.Snap.Fetched, v.Loc)
+				<button type="button" class="button secondary" data-refresh-now="datapoints">Refresh</button>
+			</p>
+	}
+	if v.Waiting() {
+		<span data-pending hidden></span>
+	}
+}
+
+templ dpProgress(v DatapointsView) {
+	<div class="dp-progress" role="status">
+		<p>{ v.Progress() }</p>
+		if v.Snap.Expected > 0 {
+			<progress value={ v.ProgressValue() } max={ v.ProgressMax() }></progress>
+		} else {
+			<progress></progress>
+		}
+	</div>
+}
+
+templ datapointsTable(v DatapointsView) {
+	<p class="dp-count" aria-live="polite">{ v.CountText() }</p>
+	<table class="dp-table">
+		<caption class="sr-only">Datapoints</caption>
+		<thead>
+			<tr>
+				<th scope="col">Name</th>
+				<th scope="col">Current value</th>
+				<th scope="col">Last update</th>
+				<th scope="col">Type</th>
+				<th scope="col">Group address</th>
+			</tr>
+		</thead>
+		<tbody>
+			for _, dp := range v.Page.Items {
+				@datapointRow(v, dp)
+			}
+		</tbody>
+	</table>
+}
+
+templ datapointRow(v DatapointsView, dp datapoints.Datapoint) {
+	{{ value := dp.Display() }}
+	<tr>
+		<th scope="row" data-label="Name"><a href={ v.RowURL(ctx, dp.ID) }>{ dp.Name() }</a></th>
+		<td data-label="Current value">
+			if value.Present {
+				<span class="dp-value">{ shorten(value.Text, 80) }</span>
+				if value.Note != "" {
+					<span class="dp-flag" title={ value.Note }>DPT changed</span>
+				}
+			} else {
+				<span class="dp-none">No current value</span>
+			}
+		</td>
+		<td data-label="Last update">
+			if value.Present && !dp.Timestamp.IsZero() {
+				<time datetime={ isoTime(dp.Timestamp) }>{ dateTimeZone(v.Loc, dp.Timestamp) }</time>
+			} else {
+				<span class="dp-none">No current value</span>
+			}
+		</td>
+		<td data-label="Type" class="mono">{ dp.DPT }</td>
+		<td data-label="Group address" class="mono">{ dp.GA }</td>
+	</tr>
+}
+
+templ pager(v DatapointsView) {
+	if v.Page.Pages > 1 {
+		<nav class="pager" aria-label="Pages">
+			if v.Page.Number > 1 {
+				<a class="button secondary" rel="prev" href={ appURL(ctx, v.ListPath(v.Page.Number-1)) }>Previous</a>
+			} else {
+				<span class="button secondary" aria-disabled="true">Previous</span>
+			}
+			<span class="pager-state">Page { number(v.Page.Number) } of { number(v.Page.Pages) }</span>
+			if v.Page.Number < v.Page.Pages {
+				<a class="button secondary" rel="next" href={ appURL(ctx, v.ListPath(v.Page.Number+1)) }>Next</a>
+			} else {
+				<span class="button secondary" aria-disabled="true">Next</span>
+			}
+		</nav>
+	}
+}
+
+// datapointContent is what app.js reloads into #datapoint-live. A datapoint
+// that is not found has no live part to retry, the page shows the way back.
+templ datapointContent(v DatapointView) {
+	if v.NotFound() {
+		<section class="panel">
+			<p class="empty-hint">The gateway has no datapoint with the ID “{ v.ID }”. It may have been removed.</p>
+			<a class="button secondary" href={ appURL(ctx, v.ListPath()) }>Back to the datapoints</a>
+		</section>
+	} else if v.Err != nil {
+		<section class="panel" aria-label="Datapoint">
+			@problemBody(v.Problem(), v.Loc)
+		</section>
+	} else {
+		<section class="panel" aria-labelledby="dp-value-heading">
+			@panelHeading("Now", "dp-value-heading", "Current value")
+			if v.Value.Present {
+				<p class="dp-big">{ v.Value.Text }</p>
+				if v.Value.Interpreted {
+					<p class="dp-original">Value as sent by the gateway: <span class="mono">{ v.Value.Original }</span></p>
+				}
+				if v.Value.Note != "" {
+					<p class="dp-note-inline">{ v.Value.Note }</p>
+				}
+				if !v.DP.Timestamp.IsZero() {
+					<p class="dp-original">Last update: <time datetime={ isoTime(v.DP.Timestamp) }>{ dateTimeZone(v.Loc, v.DP.Timestamp) }</time></p>
+				}
+			} else {
+				<p class="dp-big dp-none">No current value</p>
+				<p class="dp-original">The gateway has no state for this datapoint yet.</p>
+			}
+			<p class="dp-foot">
+				@retrieved(v.Fetched, v.Loc)
+				<button type="button" class="button secondary" data-refresh-now="datapoint">Refresh</button>
+			</p>
+		</section>
+		<section class="panel" aria-labelledby="dp-props-heading">
+			@panelHeading("Datapoint", "dp-props-heading", "Properties")
+			<dl class="facts">
+				for _, fact := range v.Facts() {
+					<div class="fact"><dt>{ fact.Label }</dt><dd>{ fact.Value }</dd></div>
+				}
+			</dl>
+			<p class="retrieved">“Writable” is a property reported by the gateway. This viewer never writes.</p>
+		</section>
+		<section class="panel" aria-labelledby="dp-context-heading">
+			@panelHeading("Semantic context", "dp-context-heading", "Device, function and location")
+			<p class="dp-none">Assignment not available</p>
+			<p class="retrieved">Nothing is derived from group addresses or names.</p>
+		</section>
+		@placeholderPanel("History", "The value history arrives in a later phase.")
+	}
+}

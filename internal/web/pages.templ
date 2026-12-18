@@ -12,10 +12,29 @@ templ OverviewPage(meta PageMeta, v OverviewView) {
 	}
 }
 
-templ DatapointsPage(meta PageMeta) {
+templ DatapointsPage(meta PageMeta, v DatapointsView) {
 	@Layout(meta) {
 		@pageHeading("", "Datapoints", "All datapoints with their current values.")
-		@placeholderPanel("Datapoints", "The datapoint list arrives in a later phase.")
+		<form class="dp-search" method="get" role="search" action={ appURL(ctx, "/datapoints") }>
+			<label class="sr-only" for="dp-q">Search datapoints</label>
+			<input id="dp-q" class="dp-search-input" type="search" name="q" value={ v.State.Query } maxlength="100" placeholder="Search name, group address, DPT or ID" autocomplete="off"/>
+			<button type="submit" class="button">Search</button>
+			if v.State.Query != "" {
+				<a class="button secondary" href={ appURL(ctx, "/datapoints") }>Clear</a>
+			}
+		</form>
+		<div id="datapoints-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+			@datapointsContent(v)
+		</div>
+	}
+}
+
+templ DatapointPage(meta PageMeta, v DatapointView) {
+	@Layout(meta) {
+		@pageHeading("Datapoint", v.Heading(), v.Subtitle())
+		<div id="datapoint-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+			@datapointContent(v)
+		</div>
 	}
 }
 

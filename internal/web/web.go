@@ -20,6 +20,7 @@ import (
 
 	"github.com/noschvie/semantic-knx-viewer/internal/auth"
 	"github.com/noschvie/semantic-knx-viewer/internal/dashboard"
+	"github.com/noschvie/semantic-knx-viewer/internal/datapoints"
 )
 
 //go:embed static/*
@@ -40,6 +41,9 @@ type Dependencies struct {
 	// Dashboard supplies statistics and health; nil means no gateway is
 	// configured, so every metric is "Not available" and the status Unknown.
 	Dashboard Dashboard
+	// Datapoints supplies the datapoint list and details; nil means no
+	// gateway is configured.
+	Datapoints Catalog
 	// PollInterval is how often visible pages reload their live parts (D5);
 	// 30 seconds if zero.
 	PollInterval time.Duration
@@ -75,6 +79,9 @@ func NewHandler(deps Dependencies) http.Handler {
 	if deps.Dashboard == nil {
 		deps.Dashboard = dashboard.New(nil, dashboard.Config{Location: deps.Location, Now: deps.Now})
 	}
+	if deps.Datapoints == nil {
+		deps.Datapoints = datapoints.New(nil, datapoints.Config{Now: deps.Now, Logger: deps.Logger})
+	}
 	h := &handler{Dependencies: deps, assetVersion: assetVersion(deps.Version, deps.Now())}
 
 	static, err := fs.Sub(staticFiles, "static")
@@ -86,7 +93,10 @@ func NewHandler(deps Dependencies) http.Handler {
 	// static files, the health check and the sign-in routes do not.
 	pages := http.NewServeMux()
 	pages.HandleFunc("GET /datapoints", h.datapoints)
+	pages.HandleFunc("GET /datapoints/{id}", h.datapoint)
 	pages.HandleFunc("GET /service", h.service)
+	pages.HandleFunc("GET /fragments/datapoints", h.datapointsFragment)
+	pages.HandleFunc("GET /fragments/datapoints/{id}", h.datapointFragment)
 	pages.HandleFunc("GET /fragments/overview", h.overviewFragment)
 	pages.HandleFunc("GET /fragments/service", h.serviceFragment)
 	pages.HandleFunc("GET /fragments/status", h.statusFragment)
@@ -142,14 +152,6 @@ func (h *handler) overview(w http.ResponseWriter, r *http.Request) {
 	meta := h.meta(r, "Overview", "overview")
 	meta.Status = o.Status
 	h.render(w, r, OverviewPage(meta, newOverviewView(o, h.Location)))
-}
-
-func (h *handler) datapoints(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), pageWait)
-	defer cancel()
-	meta := h.meta(r, "Datapoints", "datapoints")
-	meta.Status = h.Dashboard.Status(ctx, false)
-	h.render(w, r, DatapointsPage(meta))
 }
 
 func (h *handler) service(w http.ResponseWriter, r *http.Request) {
