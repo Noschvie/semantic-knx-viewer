@@ -14,7 +14,7 @@ Identifiers such as D6, A1 or K12 refer to the spec's design decisions (D), inte
 - **API only.** All data comes from the gateway REST API under `/api/v2`. No database access, no gateway internals.
 - **No invented data.** Errors, missing values and incomplete results stay visible as such; no `0` as a fallback (spec 3.2, 3.6, 3.7).
 - **Reuse before inventing.** App shell, styles, theme handling, sign-in and test setup are taken from `phylax-syslog-viewer` (D7) and adapted. Deviations are noted in the pull request.
-- **Gateway dependencies are explicit.** Features that depend on #83 or #98 ship with a visible limitation notice until the gateway change is released (section 5).
+- **Gateway dependencies are explicit.** Features that depend on [gateway #83](https://github.com/Noschvie/semantic-knx-gateway/issues/83) or [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) ship with a visible limitation notice until the gateway change is released (section 5).
 
 ## 2. Technology
 
@@ -53,9 +53,11 @@ semantic-knx-viewer/
 
 ## 4. Phases
 
-Each phase is delivered as one or more pull requests to `development`. A phase is done when its tasks are complete, its tests pass in CI and the listed acceptance criteria are met.
+Each phase has a tracking issue and is delivered as one or more pull requests to `development`; the last pull request of a phase closes its issue. The task lists below are the single source; the issues do not repeat them. A phase is done when its tasks are complete, its tests pass in CI and the listed acceptance criteria are met.
 
 ### Phase 0 — Project Setup
+
+Issue: [#1](https://github.com/Noschvie/semantic-knx-viewer/issues/1)
 
 - [x] Create branch `development` and make it the working branch
 - [ ] Go module `github.com/noschvie/semantic-knx-viewer`, `cmd/` with version flag (`-ldflags -X main.version`)
@@ -70,6 +72,8 @@ Each phase is delivered as one or more pull requests to `development`. A phase i
 
 ### Phase 1 — Skeleton and App Shell
 
+Issue: [#2](https://github.com/Noschvie/semantic-knx-viewer/issues/2)
+
 - [ ] Configuration loader with validation: `HTTP_ADDR` (default `:8091`), `BASE_PATH`, `TZ`, `GATEWAY_URL`, poll interval; unknown `TZ` stops start-up (D6, K14)
 - [ ] App shell from `phylax-syslog-viewer`: top bar with Overview / Datapoints / Service, user menu, phone header and drawer, status bar, skip link, light/dark/auto theme, design tokens and breakpoints
 - [ ] Status bar: gateway and database status (placeholders until phase 4), "times in <TZ> (UTC±hh:mm)", version
@@ -80,6 +84,8 @@ Each phase is delivered as one or more pull requests to `development`. A phase i
 **Done when:** the shell renders at all breakpoints with both themes, and the base-path and shell tests from the template pass.
 
 ### Phase 2 — Sign-in with Keycloak
+
+Issue: [#3](https://github.com/Noschvie/semantic-knx-viewer/issues/3)
 
 The gateway data must not be visible without sign-in, so sign-in comes before any real data.
 
@@ -96,6 +102,8 @@ The gateway data must not be visible without sign-in, so sign-in comes before an
 
 ### Phase 3 — Gateway Client
 
+Issue: [#4](https://github.com/Noschvie/semantic-knx-viewer/issues/4)
+
 - [ ] Token source with `client_credentials` and `read` scope at `/oauth/access`; on `401` renew the token once and repeat a safe read request
 - [ ] HTTP client with timeouts, `Accept: application/vnd.api+json`, bounded retry with backoff for `429` and `5xx`, no rapid endless retries
 - [ ] JSON:API decoding for collections and single resources, `meta.collection` paging, plain JSON for vendor extensions
@@ -107,19 +115,23 @@ The gateway data must not be visible without sign-in, so sign-in comes before an
 
 ### Phase 4 — Overview and Service
 
+Issue: [#5](https://github.com/Noschvie/semantic-knx-viewer/issues/5)
+
 - [ ] Shared statistics cache: one fetch per metric and cache period for all sessions (single-flight), configurable periods (default 60 s and 15 min), timestamp per value (D11, K15)
 - [ ] Tiles: Gateway status, Events · 24 h, Datapoints with state / total, Database (spec 3.2)
 - [ ] Events per hour (24 h): SVG bar chart, current hour marked as partial, "Show as table"
 - [ ] Events per day (31 days): hourly buckets from `stats/events` summed per calendar day in `TZ`, correct across DST changes, "No data" before the oldest event, today marked as partial, "approximate" for non-whole-hour offsets
-- [ ] Top 5 datapoints (24 h): mapping group address → resource ID through the datapoint list until #98 delivers the ID; ambiguous entries are shown without a link
+- [ ] Top 5 datapoints (24 h): mapping group address → resource ID through the datapoint list until [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) delivers the ID; ambiguous entries are shown without a link
 - [ ] Service page: checks `api`, `database`, `knx`, `semantic`, `last-event` with status text; derivation of Healthy / Degraded / Down / Unknown (spec 3.3)
-- [ ] Without #98: health from `/health`, `/api/v2/database/health` and `stats`; `knx` shows "Unknown", the overall status is never "Healthy"; figures of `0` together with an unhealthy database are shown as "Not available"
+- [ ] Without [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98): health from `/health`, `/api/v2/database/health` and `stats`; `knx` shows "Unknown", the overall status is never "Healthy"; figures of `0` together with an unhealthy database are shown as "Not available"
 - [ ] Status bar shows the same overall status as the tile
 - [ ] Refresh every 30 s only while the page is visible, refresh when the tab becomes visible again (D5, K9)
 
-**Done when:** K12 to K15 are met. K12 and K13 can only be accepted with the gateway release of #98; until then the phase ships with the limitation notices above.
+**Done when:** K12 to K15 are met. K12 and K13 can only be accepted with the gateway release of [#98](https://github.com/Noschvie/semantic-knx-gateway/issues/98); until then the phase ships with the limitation notices above.
 
 ### Phase 5 — Datapoints List and Detail
+
+Issue: [#6](https://github.com/Noschvie/semantic-knx-viewer/issues/6)
 
 - [ ] Full scan of `GET /api/v2/datapoints` across all pages (`page[size]` 1000), with progress and a shared short-lived cache
 - [ ] Case-insensitive substring search over name, group address, DPT and resource ID; paging of 50 after the search; "results may be incomplete" instead of "no matches" after a failed or partial scan (spec 3.4)
@@ -133,16 +145,16 @@ The gateway data must not be visible without sign-in, so sign-in comes before an
 
 ### Phase 6 — History
 
-**6a — Preview with the current API (before #83).**
+**6a — Preview with the current API (before [gateway #83](https://github.com/Noschvie/semantic-knx-gateway/issues/83)).** Issue: [#7](https://github.com/Noschvie/semantic-knx-viewer/issues/7)
 
 - [ ] History source based on `GET /api/v2/datapoints/{id}/timeseries`, limited to the last 24 hours
 - [ ] Clearly visible notice "History may be incomplete; currently last 24 hours only"; no other ranges offered, no claim of completeness
 - [ ] Charts by type: numeric step chart with points, binary state chart, table for text, objects, unknown and mixed types
 - [ ] Event table with timestamp, original value and DPT at capture when delivered; uncertain interpretation marked when the DPT may have changed
 
-**6b — Full history (after #83).**
+**6b — Full history (after [gateway #83](https://github.com/Noschvie/semantic-knx-gateway/issues/83)).** Issue: [#8](https://github.com/Noschvie/semantic-knx-viewer/issues/8)
 
-- [ ] History source for the agreed contract (A1.1 or the result of #83): `[start, end)`, cursor paging, snapshot, `410 Gone` handling
+- [ ] History source for the agreed contract (A1.1 or the result of [gateway #83](https://github.com/Noschvie/semantic-knx-gateway/issues/83)): `[start, end)`, cursor paging, snapshot, `410 Gone` handling
 - [ ] Ranges 24 hours, 7 days, 1 month and custom up to one calendar month; longer ranges rejected with a message
 - [ ] Time input in `TZ` and conversion to RFC 3339; ambiguous or non-existent local times at DST changes are rejected, not guessed
 - [ ] Chart reduction only when visible and with the full table still reachable
@@ -151,6 +163,8 @@ The gateway data must not be visible without sign-in, so sign-in comes before an
 **Done when:** 6a meets K3 for history values; 6b meets K4 and K5.
 
 ### Phase 7 — Quality, Documentation and Release
+
+Issue: [#9](https://github.com/Noschvie/semantic-knx-viewer/issues/9)
 
 - [ ] Playwright projects for desktop, laptop, iPad portrait/landscape (Chromium and WebKit) and phone, as in the template
 - [ ] Flows: sign-in, overview, service, search, detail, history, errors and recovery, base path
@@ -165,11 +179,11 @@ The gateway data must not be visible without sign-in, so sign-in comes before an
 
 | Gateway change | Needed for | Until then |
 |---|---|---|
-| [#98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.1 health with individual checks | Phase 4: overall status, `knx` check (K13) | status "Unknown" for KNX, overall status never "Healthy" |
-| #98 A5.2 errors instead of zeros | Phase 4: reliable figures (K12) | "Not available" for zeros combined with an unhealthy database |
-| #98 A5.3 top-active with resource ID | Phase 4: links in the top 5 | mapping by group address, no link when ambiguous |
-| #98 A5.4 daily buckets (optional) | exact days for non-whole-hour time zones | "approximate" marker |
-| [#83](https://github.com/Noschvie/semantic-knx-gateway/issues/83) complete history | Phase 6b (K4, K5) | Phase 6a preview with notice |
+| [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.1 health with individual checks | Phase 4: overall status, `knx` check (K13) | status "Unknown" for KNX, overall status never "Healthy" |
+| [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.2 errors instead of zeros | Phase 4: reliable figures (K12) | "Not available" for zeros combined with an unhealthy database |
+| [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.3 top-active with resource ID | Phase 4: links in the top 5 | mapping by group address, no link when ambiguous |
+| [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.4 daily buckets (optional) | exact days for non-whole-hour time zones | "approximate" marker |
+| [gateway #83](https://github.com/Noschvie/semantic-knx-gateway/issues/83) complete history | Phase 6b (K4, K5) | Phase 6a preview with notice |
 
 The viewer checks at start-up and on every refresh which gateway features are available (for example whether `GET /api/v2/health` answers) and switches from the fallback automatically, so it does not need a new release when the gateway is updated.
 
@@ -183,11 +197,11 @@ The proposals below were reviewed and accepted on 2026-12-18. Items that change 
 | Keycloak realm, client ID, required role | Phase 2 | ✅ realm is deployment-specific and set only through `OIDC_ISSUER_URL`; code, tests and documentation use the neutral example realm `home` (`https://auth.example.com/realms/home`). Defaults: client `semantic-knx-viewer`, client role `knx-viewer`, both overridable |
 | No-sign-in mode for development | Phase 2 | ✅ allowed only when `OIDC_ISSUER_URL` is empty, with a visible "No sign-in" badge as in the template. Not for production; the spec needs a matching exception to "no anonymous access" (spec 3.7, K8) |
 | Keycloak-wide sign-out | Phase 2 | ✅ local sign-out plus RP-initiated logout at Keycloak, as in the template (spec 5.1, item 3) |
-| Route and format of the health endpoint (#98) | Phase 4 | ✅ as in spec A5.1 (`GET /api/v2/health`) |
+| Route and format of the health endpoint ([gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98)) | Phase 4 | ✅ as in spec A5.1 (`GET /api/v2/health`) |
 | Cache periods and `last-event` threshold | Phase 4 | ✅ 60 s / 15 min / 60 min, configurable |
 | Retention of events covers 31 days | Phase 4 | ✅ to be checked on the production gateway before phase 4 is accepted |
 | DPT and unit matrix | Phase 5 | ✅ the five types of spec 3.6 as a start (`1.x`, `5.001`, `9.001`, `9.004`, `9.007`) |
-| API contract for history (#83) | Phase 6b | ✅ spec A1.1 |
+| API contract for history ([gateway #83](https://github.com/Noschvie/semantic-knx-gateway/issues/83)) | Phase 6b | ✅ spec A1.1 |
 | Supported browsers and performance targets | Phase 7 | ✅ current Chromium, Firefox, Safari/WebKit; performance targets from real installation size and event rate |
 | Reuse of code from `phylax-syslog-viewer` | Phase 1 | ✅ copy and adapt now; extract a shared Go module only when a third project needs it |
 
@@ -195,8 +209,8 @@ The proposals below were reviewed and accepted on 2026-12-18. Items that change 
 
 | Version | Content |
 |---|---|
-| `v0.1.0` | Phases 0–5 and 6a: overview, service, datapoints, history preview with notice |
-| `v0.2.0` | Phase 6b after the gateway release of #83: full history up to one month |
+| `v0.1.0` | Phases 0–5, 6a and 7: overview, service, datapoints, history preview with notice (milestone `v0.1.0`: [#1](https://github.com/Noschvie/semantic-knx-viewer/issues/1)–[#7](https://github.com/Noschvie/semantic-knx-viewer/issues/7), [#9](https://github.com/Noschvie/semantic-knx-viewer/issues/9)) |
+| `v0.2.0` | Phase 6b after the gateway release of [#83](https://github.com/Noschvie/semantic-knx-gateway/issues/83): full history up to one month (milestone `v0.2.0`: [#8](https://github.com/Noschvie/semantic-knx-viewer/issues/8)) |
 
 `development` holds the current state and publishes the image tag `development`; releases are tagged on `main`.
 
@@ -204,7 +218,7 @@ The proposals below were reviewed and accepted on 2026-12-18. Items that change 
 
 | Risk | Effect | Mitigation |
 |---|---|---|
-| #83 or #98 is delayed | history or status stays limited | fallbacks with notices (section 5); phases 4–6a do not wait for the gateway |
+| [gateway #83](https://github.com/Noschvie/semantic-knx-gateway/issues/83) or [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) is delayed | history or status stays limited | fallbacks with notices (section 5); phases 4–6a do not wait for the gateway |
 | Full scan of the datapoint list is slow for large installations | search and top-5 mapping are slow | shared cache, progress display, measure with real ETS projects (A3) |
 | `stats` counts the whole `knx_events` table | load on the gateway database | shared cache (D11), cache period configurable |
 | Divergence from the Phylax viewer after copying | two shells drift apart | note the template version in the code; compare at each release |
