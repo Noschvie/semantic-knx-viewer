@@ -62,7 +62,7 @@ GATEWAY_CLIENT_ID=semantic-knx-viewer
 GATEWAY_CLIENT_SECRET=<secret>
 ```
 
-`GATEWAY_CLIENT_SECRET` is required when `GATEWAY_URL` is set. The token is kept in memory only and renewed automatically, for example after a gateway restart. Requests time out after `GATEWAY_TIMEOUT` (default `10s`); temporary failures are retried a few times. Error details from the gateway are never shown in the browser or the logs.
+`GATEWAY_CLIENT_SECRET` is required when `GATEWAY_URL` is set. The token is kept in memory only and renewed automatically, for example after a gateway restart. Each attempt times out after `GATEWAY_TIMEOUT` (default `10s`); temporary failures are retried a few times. Error details from the gateway are never shown in the browser or the logs.
 
 ## Related Projects
 
