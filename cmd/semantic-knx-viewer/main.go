@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -112,8 +113,13 @@ func healthcheck() error {
 	if err != nil {
 		return err
 	}
-	client := &http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Get("http://" + addr + "/healthz")
+	// Never through HTTP_PROXY: the check is about this container.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	client := &http.Client{Timeout: 3 * time.Second, Transport: transport}
+	// url.URL escapes the zone of a link-local IPv6 address ("%eth0" → "%25eth0").
+	target := url.URL{Scheme: "http", Host: addr, Path: "/healthz"}
+	resp, err := client.Get(target.String())
 	if err != nil {
 		return err
 	}
