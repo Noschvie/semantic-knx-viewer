@@ -5,6 +5,7 @@ package web
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -19,8 +20,8 @@ type PageMeta struct {
 	AssetVersion string
 	// TimeZone is the label of the status bar, e.g. "Europe/Vienna (UTC+01:00)".
 	TimeZone string
-	// The sign-in fields are filled from phase 2 on (Keycloak); without
-	// sign-in the shell shows the "No sign-in" badge.
+	// Without sign-in (OIDC_ISSUER_URL unset) the shell shows the "No
+	// sign-in" badge; otherwise the signed-in user, role and CSRF token.
 	AuthEnabled bool
 	Username    string
 	CSRFToken   string
@@ -42,9 +43,30 @@ type Crumb struct {
 	Href  string
 }
 
-// ShowNav reports whether the page shows the navigation. Sign-in pages (no
-// Nav key) show the brand and the theme only.
+// ShowNav reports whether the page shows the navigation. Sign-in and access
+// denied pages (no Nav key) show the brand and the theme only.
 func (m PageMeta) ShowNav() bool { return m.Nav != "" }
+
+// SignInView is the sign-in page.
+type SignInView struct {
+	Next  string
+	Error string
+}
+
+// LoginURL starts the sign-in and returns to Next afterwards.
+func (v SignInView) LoginURL() string {
+	if v.Next == "" || v.Next == "/" {
+		return "/auth/login"
+	}
+	return "/auth/login?" + url.Values{"next": {v.Next}}.Encode()
+}
+
+// ForbiddenView is the page for users without the client role.
+type ForbiddenView struct {
+	Username string
+	Role     string
+	ClientID string
+}
 
 // areaLabel is the title of the phone header: the name of the current area.
 func areaLabel(nav string) string {

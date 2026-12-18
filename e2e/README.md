@@ -5,9 +5,13 @@ Playwright tests of the viewer. `playwright.config.js` starts:
 - the viewer with `go run` on `127.0.0.1:4183` (`TZ=Europe/Vienna`), project `chromium`;
 - a second viewer with `BASE_PATH=/knx` on `4185`, behind `base-path-proxy.js` on
   `4186` (a reverse proxy that keeps the path and sends misleading
-  `X-Forwarded-*` headers), project `base-path`.
+  `X-Forwarded-*` headers), project `base-path`;
+- `mock-oidc.js`, a mock Keycloak realm on `4184` (users `alice` with the role
+  `knx-viewer` and `bob` without it, password `test-password`), and a third
+  viewer on `4187` with sign-in enabled against it, project `auth`.
 
-Later phases add a fake gateway and a mock OIDC provider here.
+The projects `chromium` and `base-path` run without sign-in; a later phase adds
+a fake gateway here.
 
 ```bash
 cd e2e

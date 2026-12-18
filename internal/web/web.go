@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
+
+	"github.com/noschvie/semantic-knx-viewer/internal/auth"
 )
 
 //go:embed static/*
@@ -31,6 +33,8 @@ type Dependencies struct {
 	// Now returns the current time; tests replace it.
 	Now    func() time.Time
 	Logger *slog.Logger
+	// Auth signs users in; nil or not enabled means no sign-in.
+	Auth *auth.Service
 }
 
 type handler struct {
@@ -56,40 +60,64 @@ func NewHandler(deps Dependencies) http.Handler {
 		panic(err)
 	}
 
-	mux := http.NewServeMux()
-	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServerFS(static))))
-	mux.HandleFunc("GET /healthz", h.healthz)
-	mux.HandleFunc("GET /datapoints", h.datapoints)
-	mux.HandleFunc("GET /service", h.service)
-	mux.HandleFunc("GET /{$}", h.overview)
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+	// Pages require a session with the client role when sign-in is enabled;
+	// static files, the health check and the sign-in routes do not.
+	pages := http.NewServeMux()
+	pages.HandleFunc("GET /datapoints", h.datapoints)
+	pages.HandleFunc("GET /service", h.service)
+	pages.HandleFunc("GET /{$}", h.overview)
+	pages.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Not found", http.StatusNotFound)
 	})
 
+	mux := http.NewServeMux()
+	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServerFS(static))))
+	mux.HandleFunc("GET /healthz", h.healthz)
+	mux.HandleFunc("GET /auth/login", h.login)
+	mux.HandleFunc("GET /auth/callback", h.callback)
+	mux.HandleFunc("POST /auth/logout", h.logout)
+	mux.Handle("/", h.requireSession(pages))
+
+	formAction := "'self'"
+	if h.authEnabled() {
+		// The logout form redirects to Keycloak; browsers apply form-action
+		// to redirects after a form submission.
+		formAction += " " + h.Auth.ProviderOrigin()
+	}
 	root := mount(h.BasePath, mux, http.HandlerFunc(h.healthz))
-	return securityHeaders(withBasePath(h.BasePath, root))
+	return securityHeaders(withBasePath(h.BasePath, root), formAction)
 }
 
-func (h *handler) meta(title, nav string) PageMeta {
-	return PageMeta{
+func (h *handler) meta(r *http.Request, title, nav string) PageMeta {
+	meta := PageMeta{
 		Title:        title,
 		Nav:          nav,
 		Version:      h.Version,
 		AssetVersion: h.assetVersion,
 		TimeZone:     zoneLabel(h.Location, h.Now()),
+		AuthEnabled:  h.authEnabled(),
 	}
+	if session := sessionFrom(r); session != nil {
+		meta.Username = session.Username
+		meta.CSRFToken = session.CSRFToken
+		meta.Role = "no access"
+		if session.Authorized {
+			meta.Role = h.Auth.RequiredRole()
+		}
+	}
+	return meta
 }
 
 func (h *handler) overview(w http.ResponseWriter, r *http.Request) {
-	h.render(w, r, OverviewPage(h.meta("Overview", "overview")))
+	h.render(w, r, OverviewPage(h.meta(r, "Overview", "overview")))
 }
 
 func (h *handler) datapoints(w http.ResponseWriter, r *http.Request) {
-	h.render(w, r, DatapointsPage(h.meta("Datapoints", "datapoints")))
+	h.render(w, r, DatapointsPage(h.meta(r, "Datapoints", "datapoints")))
 }
 
 func (h *handler) service(w http.ResponseWriter, r *http.Request) {
-	h.render(w, r, ServicePage(h.meta("Service", "service")))
+	h.render(w, r, ServicePage(h.meta(r, "Service", "service")))
 }
 
 // healthz is the liveness check of the viewer container. The viewer does not
@@ -113,12 +141,12 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, component templ
 // securityHeaders sets a strict Content Security Policy (no inline scripts or
 // styles; htmx indicator styles are disabled in the htmx-config meta tag) and
 // the usual hardening headers.
-func securityHeaders(next http.Handler) http.Handler {
+func securityHeaders(next http.Handler, formAction string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := w.Header()
 		header.Set("Content-Security-Policy",
 			"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "+
-				"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+				"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action "+formAction)
 		header.Set("X-Content-Type-Options", "nosniff")
 		header.Set("Referrer-Policy", "same-origin")
 		header.Set("X-Frame-Options", "DENY")

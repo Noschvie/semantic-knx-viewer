@@ -1,0 +1,40 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+// The sign-in and access denied pages show heading, notice and card as one
+// block in the middle of the screen.
+templ SignInPage(meta PageMeta, view SignInView) {
+	@Layout(meta) {
+		<div class="auth-center">
+			@pageHeading("", "Sign in", "The Semantic KNX Viewer shows your KNX installation to signed-in users.")
+			if view.Error != "" {
+				<div class="notice" role="alert"><strong>Sign-in failed</strong>{ view.Error }</div>
+			}
+			<section class="info-panel panel auth-panel" aria-label="Sign in">
+				<div class="eyebrow">SINGLE SIGN-ON</div>
+				<h2>Sign in with your account</h2>
+				<p>Sign-in uses Keycloak with the authorization code flow and PKCE. Tokens stay on the server; the browser only keeps a session cookie.</p>
+				<a class="button" href={ appURL(ctx, view.LoginURL()) } hx-boost="false">Sign in with Keycloak</a>
+			</section>
+		</div>
+	}
+}
+
+templ ForbiddenPage(meta PageMeta, view ForbiddenView) {
+	@Layout(meta) {
+		<div class="auth-center">
+			@pageHeading("", "Access denied", "You are signed in, but your account may not read the KNX data.")
+			<section class="info-panel panel auth-panel" aria-label="Access denied">
+				<div class="eyebrow">MISSING ROLE</div>
+				<h2>{ view.Username } has no access</h2>
+				<p>Access needs the client role <code>{ view.Role }</code> of the client <code>{ view.ClientID }</code>. An administrator can assign it in Keycloak (Users → { view.Username } → Role mapping, or to a group). Then sign out and in again.</p>
+				<form method="post" action={ appURL(ctx, "/auth/logout") } hx-boost="false">
+					<input type="hidden" name="csrf_token" value={ meta.CSRFToken }/>
+					<button class="button secondary" type="submit">Sign out</button>
+				</form>
+			</section>
+		</div>
+	}
+}

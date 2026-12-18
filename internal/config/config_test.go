@@ -66,6 +66,15 @@ func TestLoadErrors(t *testing.T) {
 		{"gateway with query", map[string]string{"GATEWAY_URL": "https://gateway?x=1"}, "GATEWAY_URL"},
 		{"gateway with fragment", map[string]string{"GATEWAY_URL": "https://gateway#api"}, "GATEWAY_URL"},
 		{"base path reserved for healthz", map[string]string{"BASE_PATH": "/healthz"}, "BASE_PATH"},
+		{"issuer without client secret", map[string]string{"OIDC_ISSUER_URL": "https://auth.example.com/realms/home"}, "OIDC_CLIENT_SECRET"},
+		{"client secret without issuer", map[string]string{"OIDC_CLIENT_SECRET": "s"}, "OIDC_CLIENT_SECRET"},
+		{"issuer without scheme", map[string]string{"OIDC_ISSUER_URL": "auth.example.com", "OIDC_CLIENT_SECRET": "s"}, "OIDC_ISSUER_URL"},
+		{"internal URL with other scheme", map[string]string{"OIDC_ISSUER_URL": "https://auth.example.com/realms/home", "OIDC_CLIENT_SECRET": "s", "OIDC_INTERNAL_URL": "ftp://keycloak"}, "OIDC_INTERNAL_URL"},
+		{"callback without callback path", map[string]string{"OIDC_ISSUER_URL": "https://auth.example.com/realms/home", "OIDC_CLIENT_SECRET": "s", "OIDC_CALLBACK_URL": "https://knx.example.com/"}, "OIDC_CALLBACK_URL"},
+		{"callback misses the base path", map[string]string{"OIDC_ISSUER_URL": "https://auth.example.com/realms/home", "OIDC_CLIENT_SECRET": "s", "BASE_PATH": "/knx", "OIDC_CALLBACK_URL": "https://knx.example.com/auth/callback"}, "/knx/auth/callback"},
+		{"cookie secure not a bool", map[string]string{"OIDC_COOKIE_SECURE": "sometimes"}, "OIDC_COOKIE_SECURE"},
+		{"session max age too short", map[string]string{"SESSION_MAX_AGE": "10s"}, "SESSION_MAX_AGE"},
+		{"session idle timeout not a duration", map[string]string{"SESSION_IDLE_TIMEOUT": "soon"}, "SESSION_IDLE_TIMEOUT"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -74,6 +83,46 @@ func TestLoadErrors(t *testing.T) {
 				t.Fatalf("Load() error = %v, want it to mention %q", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestLoadOIDCDefaultsWithoutIssuer(t *testing.T) {
+	cfg, err := Load(lookupFrom(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.OIDC.Enabled() {
+		t.Error("sign-in enabled without OIDC_ISSUER_URL")
+	}
+	if cfg.OIDC.ClientID != "semantic-knx-viewer" || cfg.OIDC.RequiredRole != "knx-viewer" || !cfg.OIDC.CookieSecure ||
+		cfg.OIDC.SessionMaxAge != 8*time.Hour || cfg.OIDC.SessionIdleTimeout != time.Hour {
+		t.Errorf("OIDC defaults = %+v", cfg.OIDC)
+	}
+}
+
+func TestLoadOIDC(t *testing.T) {
+	cfg, err := Load(lookupFrom(map[string]string{
+		"BASE_PATH":            "/knx",
+		"OIDC_ISSUER_URL":      "https://auth.example.com/realms/home/",
+		"OIDC_INTERNAL_URL":    "http://keycloak:8080/realms/home",
+		"OIDC_CLIENT_SECRET":   "secret",
+		"OIDC_CALLBACK_URL":    "https://knx.example.com/knx/auth/callback",
+		"OIDC_CLIENT_ID":       "my-client",
+		"OIDC_REQUIRED_ROLE":   "reader",
+		"OIDC_COOKIE_SECURE":   "false",
+		"SESSION_MAX_AGE":      "12h",
+		"SESSION_IDLE_TIMEOUT": "15m",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := OIDCConfig{
+		IssuerURL: "https://auth.example.com/realms/home", InternalURL: "http://keycloak:8080/realms/home",
+		ClientID: "my-client", ClientSecret: "secret", CallbackURL: "https://knx.example.com/knx/auth/callback",
+		RequiredRole: "reader", SessionMaxAge: 12 * time.Hour, SessionIdleTimeout: 15 * time.Minute, BasePath: "/knx",
+	}
+	if cfg.OIDC != want || !cfg.OIDC.Enabled() {
+		t.Errorf("OIDC = %+v, want %+v", cfg.OIDC, want)
 	}
 }
 

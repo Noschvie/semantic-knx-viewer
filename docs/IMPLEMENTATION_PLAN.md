@@ -93,14 +93,14 @@ Issue: [#3](https://github.com/Noschvie/semantic-knx-viewer/issues/3)
 
 The gateway data must not be visible without sign-in, so sign-in comes before any real data.
 
-- [ ] Port `internal/auth` from `phylax-syslog-viewer`: Authorization Code with PKCE (`S256`), `state`, `nonce`, issuer/audience/expiry checks, `OIDC_INTERNAL_URL` for container networks
-- [ ] Realm only through configuration (`OIDC_ISSUER_URL`, e.g. `https://auth.example.com/realms/home`), never hard-coded; confidential client `semantic-knx-viewer` (`OIDC_CLIENT_ID`), required client role `knx-viewer` (`OIDC_REQUIRED_ROLE`), both as overridable defaults; missing role gives "access denied"
-- [ ] Server-side sessions: random ID, `Secure`, `HttpOnly`, `SameSite`, new ID after sign-in, absolute and idle timeouts
-- [ ] CSRF protection for state-changing actions, including sign-out; strict redirect targets
-- [ ] Sign-in, access-denied and session-expired pages
-- [ ] Mock OIDC provider for Go tests and Playwright (`authtest`, `mock-oidc.js`)
-- [ ] No-sign-in mode for development: only when `OIDC_ISSUER_URL` is empty, with the "No sign-in" badge as in the template (section 6)
-- [ ] Sign-out ends the local session and signs out at Keycloak (RP-initiated logout)
+- [x] Port `internal/auth` from `phylax-syslog-viewer`: Authorization Code with PKCE (`S256`), `state`, `nonce`, issuer/audience/expiry checks, `OIDC_INTERNAL_URL` for container networks
+- [x] Realm only through configuration (`OIDC_ISSUER_URL`, e.g. `https://auth.example.com/realms/home`), never hard-coded; confidential client `semantic-knx-viewer` (`OIDC_CLIENT_ID`), required client role `knx-viewer` (`OIDC_REQUIRED_ROLE`), both as overridable defaults; missing role gives "access denied"
+- [x] Server-side sessions: random ID, `Secure`, `HttpOnly`, `SameSite`, new ID after sign-in, absolute and idle timeouts
+- [x] CSRF protection for state-changing actions, including sign-out; strict redirect targets
+- [x] Sign-in, access-denied and session-expired pages
+- [x] Mock OIDC provider for Go tests and Playwright (`authtest`, `mock-oidc.js`)
+- [x] No-sign-in mode for development: only when `OIDC_ISSUER_URL` is empty, with the "No sign-in" badge as in the template (section 6)
+- [x] Sign-out ends the local session and signs out at Keycloak (RP-initiated logout)
 
 **Done when:** K8 is met: no protected URL is reachable without a valid session and the role, invalid OIDC responses are rejected, and neither tokens nor secrets appear in HTML, browser storage or logs.
 

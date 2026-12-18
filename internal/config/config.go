@@ -5,10 +5,12 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -29,11 +31,50 @@ type Config struct {
 	// PollInterval is how often visible pages refresh themselves (D5),
 	// default 30s.
 	PollInterval time.Duration
+	// OIDC is the Keycloak sign-in; disabled (development mode, "No sign-in")
+	// when OIDC_ISSUER_URL is empty.
+	OIDC OIDCConfig
 }
+
+// OIDCConfig configures the sign-in with Keycloak (spec 5.1).
+type OIDCConfig struct {
+	// IssuerURL is the realm URL as the browser sees it, e.g.
+	// https://auth.example.com/realms/home (OIDC_ISSUER_URL). Empty disables
+	// sign-in. The realm is deployment-specific and never hard-coded.
+	IssuerURL string
+	// InternalURL optionally reaches the same realm from the container,
+	// e.g. http://keycloak:8080/realms/home (OIDC_INTERNAL_URL).
+	InternalURL string
+	// ClientID is the confidential Keycloak client (OIDC_CLIENT_ID).
+	ClientID     string
+	ClientSecret string
+	// CallbackURL is the redirect URI registered in Keycloak, ending in
+	// BASE_PATH + /auth/callback (OIDC_CALLBACK_URL).
+	CallbackURL string
+	// CookieSecure marks the session cookie Secure (HTTPS only), default true.
+	CookieSecure bool
+	// RequiredRole is the client role of ClientID that grants access
+	// (OIDC_REQUIRED_ROLE).
+	RequiredRole string
+	// SessionMaxAge is the absolute lifetime of a session (SESSION_MAX_AGE).
+	// The role is checked at sign-in only, so it also bounds how long a
+	// revoked role stays effective.
+	SessionMaxAge time.Duration
+	// SessionIdleTimeout ends a session without requests (SESSION_IDLE_TIMEOUT).
+	SessionIdleTimeout time.Duration
+	// BasePath is Config.BasePath; it sets the cookie paths.
+	BasePath string
+}
+
+// Enabled reports whether sign-in is configured.
+func (c OIDCConfig) Enabled() bool { return c.IssuerURL != "" }
 
 const (
 	minPollInterval = 5 * time.Second
 	maxPollInterval = 10 * time.Minute
+
+	minSessionTime = time.Minute
+	maxSessionTime = 30 * 24 * time.Hour
 )
 
 // Load reads and validates the configuration. lookup is os.LookupEnv in production.
@@ -78,6 +119,12 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	}
 	cfg.PollInterval = interval
 
+	oidc, err := loadOIDC(get, cfg.BasePath)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.OIDC = oidc
+
 	// The binary embeds the time zone database (time/tzdata), so every IANA
 	// name works in the distroless image. An unknown name stops the start
 	// instead of silently falling back to UTC (K14).
@@ -92,6 +139,72 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	}
 	cfg.Location = location
 
+	return cfg, nil
+}
+
+func loadOIDC(get func(name, fallback string) string, basePath string) (OIDCConfig, error) {
+	cfg := OIDCConfig{
+		BasePath:     basePath,
+		IssuerURL:    strings.TrimRight(get("OIDC_ISSUER_URL", ""), "/"),
+		InternalURL:  strings.TrimRight(get("OIDC_INTERNAL_URL", ""), "/"),
+		ClientID:     get("OIDC_CLIENT_ID", "semantic-knx-viewer"),
+		ClientSecret: get("OIDC_CLIENT_SECRET", ""),
+		CallbackURL:  get("OIDC_CALLBACK_URL", "http://localhost:8091"+basePath+"/auth/callback"),
+		RequiredRole: get("OIDC_REQUIRED_ROLE", "knx-viewer"),
+	}
+
+	secure := get("OIDC_COOKIE_SECURE", "true")
+	parsed, err := strconv.ParseBool(secure)
+	if err != nil {
+		return OIDCConfig{}, fmt.Errorf("OIDC_COOKIE_SECURE must be true or false, got %q", secure)
+	}
+	cfg.CookieSecure = parsed
+
+	for _, d := range []struct {
+		name, fallback string
+		target         *time.Duration
+	}{
+		{"SESSION_MAX_AGE", "8h", &cfg.SessionMaxAge},
+		{"SESSION_IDLE_TIMEOUT", "1h", &cfg.SessionIdleTimeout},
+	} {
+		value := get(d.name, d.fallback)
+		duration, err := time.ParseDuration(value)
+		if err != nil || duration < minSessionTime || duration > maxSessionTime {
+			return OIDCConfig{}, fmt.Errorf("%s must be a duration between %s and %s (e.g. %s), got %q",
+				d.name, minSessionTime, maxSessionTime, d.fallback, value)
+		}
+		*d.target = duration
+	}
+
+	if !cfg.Enabled() {
+		if cfg.ClientSecret != "" {
+			return OIDCConfig{}, errors.New("OIDC_CLIENT_SECRET is set but OIDC_ISSUER_URL is empty")
+		}
+		return cfg, nil
+	}
+	if cfg.ClientSecret == "" {
+		return OIDCConfig{}, errors.New("OIDC_CLIENT_SECRET is required with OIDC_ISSUER_URL (confidential client)")
+	}
+	for name, value := range map[string]string{
+		"OIDC_ISSUER_URL":   cfg.IssuerURL,
+		"OIDC_INTERNAL_URL": cfg.InternalURL,
+		"OIDC_CALLBACK_URL": cfg.CallbackURL,
+	} {
+		if value == "" {
+			continue
+		}
+		u, err := url.Parse(value)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return OIDCConfig{}, fmt.Errorf("%s must be an http(s) URL, got %q", name, value)
+		}
+	}
+	// The callback must reach the viewer below its base path; a mismatch
+	// would only show up as a failed sign-in, so the viewer refuses to start.
+	callbackPath := basePath + "/auth/callback"
+	callback, _ := url.Parse(cfg.CallbackURL)
+	if callback.RawQuery != "" || callback.Fragment != "" || !strings.HasSuffix(callback.Path, callbackPath) {
+		return OIDCConfig{}, fmt.Errorf("OIDC_CALLBACK_URL must end with %s, got %q", callbackPath, cfg.CallbackURL)
+	}
 	return cfg, nil
 }
 

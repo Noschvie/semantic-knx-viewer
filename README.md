@@ -19,7 +19,7 @@ The viewer talks to the gateway only through its REST API (KNX IoT 3rd Party API
 - **Service page** with the gateway's individual health checks (API, database, KNX connection, semantic layer, age of the last event)
 - **Datapoints**: list with full-text search across name, group address, DPT and ID, and a detail page with properties, semantic context and history
 - **History** for selectable time ranges up to one calendar month, as a chart suited to the datapoint type and as an accessible table
-- **Sign-in with Keycloak** (OIDC Authorization Code with PKCE); the gateway is accessed with a dedicated client that has `read` scope only
+- **Sign-in with Keycloak** (OIDC Authorization Code with PKCE, client role check, session timeouts, Keycloak sign-out); the gateway is accessed with a dedicated client that has `read` scope only
 - **Container time zone** (`TZ`) for all times, shown in the status bar
 - Light and dark theme, usable on desktop, tablet and phone, WCAG 2.2 AA as the target
 
