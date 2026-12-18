@@ -3,7 +3,10 @@
 
 package web
 
-import "github.com/noschvie/semantic-knx-viewer/internal/datapoints"
+import (
+	"github.com/noschvie/semantic-knx-viewer/internal/datapoints"
+	"github.com/noschvie/semantic-knx-viewer/internal/history"
+)
 
 // datapointsContent is what app.js reloads into #datapoints-live. The search
 // form sits outside, so typing is never interrupted by a reload. A list that
@@ -222,6 +225,193 @@ templ datapointContent(v DatapointView) {
 			<p class="dp-none">Assignment not available</p>
 			<p class="retrieved">Nothing is derived from group addresses or names.</p>
 		</section>
-		@placeholderPanel("History", "The value history arrives in a later phase.")
+		@historyPanel(v.History)
+	}
+}
+
+// historyPanel is the last 24 hours of the datapoint. It says what is missing
+// instead of looking complete: an empty list is only "no events" after a
+// complete read (spec 3.7).
+templ historyPanel(v HistoryView) {
+	<section class="panel" id="history" aria-labelledby="dp-history-heading">
+		@panelHeading("Last 24 hours", "dp-history-heading", "History")
+		switch {
+			case v.Snap.Pending:
+				@historyProgress(v)
+			case v.Failed():
+				@problemBody(v.Problem(), v.Loc)
+			default:
+				if v.Waiting() {
+					@historyProgress(v)
+				}
+				if v.Partial() {
+					<div class="dp-note" role="status">
+						<p class="dp-note-title">The history is possibly incomplete</p>
+						<p>{ v.IncompleteText() }</p>
+						if v.CanRetry() {
+							<button type="button" class="button secondary" data-refresh-now="history">Retry</button>
+						}
+					</div>
+				} else if v.Outdated() {
+					<div class="dp-note" role="status">
+						<p class="dp-note-title">The history could not be refreshed</p>
+						<p>
+							{ v.Message() } Showing the history from
+							<time datetime={ isoTime(v.Snap.Fetched) }>{ clockTime(v.Loc, v.Snap.Fetched) }</time>.
+						</p>
+						if v.CanRetry() {
+							<button type="button" class="button secondary" data-refresh-now="history">Retry</button>
+						}
+					</div>
+				}
+				<p class="hist-range">
+					From <time datetime={ isoMillis(v.Snap.Start) }>{ dateTimeZone(v.Loc, v.Snap.Start) }</time>
+					to <time datetime={ isoMillis(v.Snap.End) }>{ dateTimeZone(v.Loc, v.Snap.End) }</time>.
+					if !v.Snap.AsOf.IsZero() {
+						Events as of <time datetime={ isoMillis(v.Snap.AsOf) }>{ timeMillis(v.Loc, v.Snap.AsOf) }</time>.
+					}
+				</p>
+				if v.Empty() {
+					<p class="empty-hint">No events in this time range.</p>
+				} else {
+					if v.Chart != nil {
+						@historyChart(*v.Chart)
+					} else if v.NoChart != "" {
+						<p class="chart-note">No chart: { string(v.NoChart) } The table lists every event.</p>
+					}
+					if notes := v.Notes(); len(notes) > 0 {
+						<div class="hist-notes" role="status">
+							for _, note := range notes {
+								<p class="dp-note-inline">{ note }</p>
+							}
+						</div>
+					}
+					@historyTable(v)
+					@historyPager(v)
+				}
+				<p class="dp-foot">
+					@retrieved(v.Snap.Fetched, v.Loc)
+					<button type="button" class="button secondary" data-refresh-now="history">Refresh</button>
+				</p>
+		}
+		if v.Waiting() {
+			<span data-pending hidden></span>
+		}
+	</section>
+}
+
+templ historyProgress(v HistoryView) {
+	<div class="dp-progress" role="status">
+		<p>{ v.Progress() }</p>
+		<progress></progress>
+	</div>
+}
+
+// historyChart is a step chart without script. The table below it has all
+// events, so nothing depends on the picture.
+templ historyChart(c HistoryChart) {
+	<div class="chart hist-chart">
+		<div class={ "chart-y", templ.KV("flat", c.Flat) } aria-hidden="true">
+			<span>{ c.Top }</span>
+			if !c.Flat {
+				<span>{ c.Bottom }</span>
+			}
+		</div>
+		<div class="chart-plot">
+			<svg class="chart-svg" viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label={ c.Summary }>
+				if c.Flat {
+					<line class="chart-grid" x1="0" y1="50" x2="1000" y2="50"></line>
+				} else {
+					<line class="chart-grid" x1="0" y1="6" x2="1000" y2="6"></line>
+					<line class="chart-grid" x1="0" y1="94" x2="1000" y2="94"></line>
+				}
+				<line class="chart-grid" x1="333.3" y1="0" x2="333.3" y2="100"></line>
+				<line class="chart-grid" x1="666.7" y1="0" x2="666.7" y2="100"></line>
+				<line class="chart-axis" x1="0" y1="100" x2="1000" y2="100"></line>
+				<path class="hist-line" d={ c.Line }></path>
+				<path class="hist-dots" d={ c.Dots }></path>
+			</svg>
+		</div>
+		<div class="chart-x chart-x-3" aria-hidden="true">
+			<span>{ c.Ticks[0] }</span>
+			<span>{ c.Ticks[1] }</span>
+			<span class="x-ends"><span>{ c.Ticks[2] }</span><span>{ c.Ticks[3] }</span></span>
+		</div>
+	</div>
+	<p class="chart-note">Each dot is an event. The line holds a value until the next event and ends at the last one; before the first event the value is not known.</p>
+}
+
+templ historyTable(v HistoryView) {
+	<p class="dp-count">{ v.CountText() }</p>
+	<table class="dp-table hist-table">
+		<caption class="sr-only">Events of the last 24 hours, newest first</caption>
+		<thead>
+			<tr>
+				<th scope="col">Time</th>
+				<th scope="col">Value</th>
+				<th scope="col">DPT at capture</th>
+				<th scope="col">Group address</th>
+			</tr>
+		</thead>
+		<tbody>
+			for _, r := range v.Rows {
+				@historyRow(v, r)
+			}
+		</tbody>
+	</table>
+}
+
+templ historyRow(v HistoryView, r history.Reading) {
+	<tr>
+		<th scope="row" data-label="Time"><time datetime={ isoMillis(r.Time) }>{ timeMillis(v.Loc, r.Time) }</time></th>
+		<td data-label="Value">
+			if r.Value.Present {
+				<span class="dp-value">{ shorten(r.Value.Text, 120) }</span>
+				if r.Value.Interpreted {
+					<span class="hist-sent">as sent: <span class="mono">{ shorten(r.Value.Original, 60) }</span></span>
+				}
+			} else {
+				<span class="dp-none">No value</span>
+			}
+			if r.Imported {
+				<span class="dp-flag" title="Imported from knx-lens. The DPT at capture is not known, so the value is shown as sent.">Imported</span>
+			} else if r.Changed {
+				<span class="dp-flag" title={ r.Value.Note }>DPT changed</span>
+			} else if r.Uncertain {
+				<span class="dp-flag" title="The gateway has no DPT at capture for this event. The value is read with the current DPT.">DPT unknown</span>
+			}
+		</td>
+		<td data-label="DPT at capture" class="mono">
+			if r.DPTAtCapture != "" {
+				{ r.DPTAtCapture }
+			} else {
+				<span class="dp-none">Not available</span>
+			}
+		</td>
+		<td data-label="Group address" class="mono">
+			if r.GA != "" {
+				{ r.GA }
+			} else {
+				<span class="dp-none">Not available</span>
+			}
+		</td>
+	</tr>
+}
+
+templ historyPager(v HistoryView) {
+	if v.Pages > 1 {
+		<nav class="pager" aria-label="Pages of the history">
+			if v.Page > 1 {
+				<a class="button secondary" rel="prev" href={ appURL(ctx, v.PagePath(v.Page-1)) }>Newer</a>
+			} else {
+				<span class="button secondary" aria-disabled="true">Newer</span>
+			}
+			<span class="pager-state">Page { number(v.Page) } of { number(v.Pages) }</span>
+			if v.Page < v.Pages {
+				<a class="button secondary" rel="next" href={ appURL(ctx, v.PagePath(v.Page+1)) }>Older</a>
+			} else {
+				<span class="button secondary" aria-disabled="true">Older</span>
+			}
+		</nav>
 	}
 }

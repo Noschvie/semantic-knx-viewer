@@ -100,6 +100,30 @@ func TestValuesAreCleanedAndBounded(t *testing.T) {
 	}
 }
 
+func TestChartHelpersKnowTheSameTypesAsTheDisplay(t *testing.T) {
+	kinds := map[string]Kind{"9.001": KindNumeric, "5.001": KindNumeric, "1.001": KindBinary, "1.018": KindBinary,
+		"1": KindOther, "1.": KindOther, "1.x": KindOther, "9.002": KindOther, "16.000": KindOther, "": KindOther}
+	for dpt, want := range kinds {
+		if got := KindOf(dpt); got != want {
+			t.Errorf("KindOf(%q) = %v, want %v", dpt, got, want)
+		}
+	}
+	if n, ok := ParseNumber("9.001", "21.5"); !ok || n != 21.5 {
+		t.Errorf("ParseNumber = %v, %v", n, ok)
+	}
+	for _, bad := range []string{"", "warm", "NaN", "1e999", "-300", " 21", "0x10"} {
+		if _, ok := ParseNumber("9.001", bad); ok {
+			t.Errorf("ParseNumber accepted %q", bad)
+		}
+	}
+	if _, ok := ParseNumber("16.000", "1"); ok {
+		t.Error("ParseNumber accepted a DPT without a numeric rule")
+	}
+	if off, on := BinaryLabels("1.009"); off != "Open" || on != "Closed" {
+		t.Errorf("labels = %q, %q", off, on)
+	}
+}
+
 func TestChangedDPTIsNotedForStructuredValues(t *testing.T) {
 	for _, dp := range []Datapoint{
 		{DPT: "232.600", DPTAtCapture: "9.001", HasState: true, Value: json.RawMessage(`[3, 1]`)},

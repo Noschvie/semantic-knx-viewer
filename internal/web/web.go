@@ -21,6 +21,7 @@ import (
 	"github.com/noschvie/semantic-knx-viewer/internal/auth"
 	"github.com/noschvie/semantic-knx-viewer/internal/dashboard"
 	"github.com/noschvie/semantic-knx-viewer/internal/datapoints"
+	"github.com/noschvie/semantic-knx-viewer/internal/history"
 )
 
 //go:embed static/*
@@ -44,6 +45,9 @@ type Dependencies struct {
 	// Datapoints supplies the datapoint list and details; nil means no
 	// gateway is configured.
 	Datapoints Catalog
+	// History supplies the events of the last 24 hours of a datapoint; nil
+	// means no gateway is configured.
+	History History
 	// PollInterval is how often visible pages reload their live parts (D5);
 	// 30 seconds if zero.
 	PollInterval time.Duration
@@ -81,6 +85,9 @@ func NewHandler(deps Dependencies) http.Handler {
 	}
 	if deps.Datapoints == nil {
 		deps.Datapoints = datapoints.New(nil, datapoints.Config{Now: deps.Now, Logger: deps.Logger})
+	}
+	if deps.History == nil {
+		deps.History = history.New(nil, history.Config{Now: deps.Now, Logger: deps.Logger})
 	}
 	h := &handler{Dependencies: deps, assetVersion: assetVersion(deps.Version, deps.Now())}
 

@@ -106,6 +106,75 @@ function datapoints(url, res) {
   return json(res, 200, { meta: { collection: { number, size, total: datapointList.length } }, data }, apiType);
 }
 
+// History events, relative to the start of the mock, so the last 24 hours of
+// the viewer hold them for the whole run. dp-4 has none; dp-129 and dp-130
+// have 1150, which takes two requests of 1000 (dp-130 pages, dp-129 fails on
+// the second request); dp-128 fails as a whole; dp-6 was captured under
+// another DPT.
+const bootedAt = Date.now();
+const minute = 60_000;
+const historyOf = {
+  'dp-120': { dpt: '9.001', values: [19.5, 20.1, 21.4, 22.8, 21.9, 20.7, 20.2, 21.0, 22.3, 23.1, 22.0, 21.4], every: 90 * minute },
+  'dp-1': { dpt: '1.001', values: [true, false, true, true, false, true], every: 120 * minute },
+  'dp-5': { dpt: '16.000', values: ['Stage one', 'Stage two', 'Ventilation-stage-three-boost-mode-active-until-manual-reset'], every: 200 * minute },
+  'dp-6': { dpt: '1.018', values: [true, false, true], every: 150 * minute },
+  'dp-2': { dpt: '9.001', values: [20, 21.5], every: 100 * minute },
+  'dp-130': { dpt: '9.001', values: Array.from({ length: 1150 }, (_, i) => 18 + ((i * 7) % 90) / 10), every: minute },
+  'dp-129': { dpt: '9.001', values: Array.from({ length: 1150 }, (_, i) => 18 + ((i * 7) % 90) / 10), every: minute },
+  'dp-128': { dpt: '9.001', values: [20, 22, 21], every: 60 * minute },
+};
+
+function historyEvents(key, url, res) {
+  const found = datapointList.find((dp) => dp.id === key || dp.meta.datapointId === key || dp.meta.ga === key);
+  if (!found) return json(res, 404, { errors: [{ status: '404', title: 'Not Found' }] }, apiType);
+  const start = Date.parse(url.searchParams.get('start') ?? '');
+  const end = Date.parse(url.searchParams.get('end') ?? '');
+  const limit = Number(url.searchParams.get('limit') ?? 500);
+  if (Number.isNaN(start) || Number.isNaN(end) || start >= end || !(limit >= 1 && limit <= 1000)) {
+    return json(res, 400, { errors: [{ status: '400', title: 'Bad Request' }] }, apiType);
+  }
+  if (scenario.failCursor && url.searchParams.get('cursor')) {
+    return json(res, 503, { errors: [{ status: '503', title: 'Service Unavailable' }] }, apiType);
+  }
+  let offset = 0;
+  let asOf = Math.min(end, Date.now());
+  const cursor = url.searchParams.get('cursor');
+  if (cursor) {
+    const decoded = JSON.parse(Buffer.from(cursor, 'base64url').toString());
+    offset = decoded.offset;
+    asOf = decoded.asOf;
+  }
+
+  const spec = historyOf[found.id];
+  const all = (spec?.values ?? [])
+    .map((value, i, list) => ({
+      at: bootedAt - (list.length - i) * spec.every,
+      value,
+      i,
+    }))
+    .filter((e) => e.at >= start && e.at < asOf);
+  const page = all.slice(offset, offset + limit);
+  const next = offset + limit < all.length ? Buffer.from(JSON.stringify({ offset: offset + limit, asOf })).toString('base64url') : null;
+  const data = page.map((e) => ({
+    id: `ev-${found.id}-${e.i}`,
+    type: 'history-event',
+    attributes: {
+      timestamp: new Date(e.at).toISOString(),
+      value: e.value,
+      valueType: typeof e.value === 'boolean' ? 'boolean' : typeof e.value === 'number' ? 'number' : 'string',
+      dptAtCapture: spec.dpt,
+    },
+    meta: { ga: found.meta.ga, imported: false },
+  }));
+  return json(res, 200, {
+    meta: {
+      query: { datapointId: found.id, start: new Date(start).toISOString(), end: new Date(end).toISOString(), asOf: new Date(asOf).toISOString() },
+      page: { limit, returned: data.length, nextCursor: next },
+    },
+    data,
+  });
+}
+
 async function route(req, res) {
   const url = new URL(req.url, `http://127.0.0.1:${port}`);
   const path = url.pathname;
@@ -168,6 +237,8 @@ async function route(req, res) {
       return json(res, 200, { datapoints: top.slice(0, Number(url.searchParams.get('limit') ?? 20)) });
     default: {
       if (path === '/api/v2/datapoints') return datapoints(url, res);
+      const events = path.match(/^\/api\/v2\/datapoints\/([^/]+)\/history-events$/);
+      if (events) return historyEvents(decodeURIComponent(events[1]), url, res);
       // Like the gateway, also by datapointId or group address.
       const key = path.startsWith('/api/v2/datapoints/') && decodeURIComponent(path.slice(19));
       const found = key && datapointList.find((dp) => dp.id === key || dp.meta.datapointId === key || dp.meta.ga === key);

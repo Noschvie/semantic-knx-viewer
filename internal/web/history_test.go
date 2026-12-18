@@ -1,0 +1,305 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/noschvie/semantic-knx-viewer/internal/datapoints"
+	"github.com/noschvie/semantic-knx-viewer/internal/gateway"
+	"github.com/noschvie/semantic-knx-viewer/internal/gateway/gatewaytest"
+	"github.com/noschvie/semantic-knx-viewer/internal/history"
+)
+
+const (
+	lightID = "0c2f3e1a-7b64-4d0e-9a51-3f6a8c1d2b01"
+	textID  = "3f5c6b4d-ae97-4031-8d84-6c9dbf405e04"
+)
+
+// ago is a time in the last 24 hours, to the millisecond like the gateway's.
+func ago(d time.Duration) time.Time { return time.Now().Add(-d).UTC().Truncate(time.Millisecond) }
+
+func kitchenEvents(n int) []gatewaytest.HistoryEvent {
+	events := make([]gatewaytest.HistoryEvent, n)
+	for i := range events {
+		events[i] = gatewaytest.HistoryEvent{
+			Time: ago(time.Duration(i+1) * time.Minute), Value: 20 + float64(i%5), DPTAtCapture: "9.001", GA: "2/0/1",
+		}
+	}
+	return events
+}
+
+func indexOf(t *testing.T, body, want string) int {
+	t.Helper()
+	i := strings.Index(body, want)
+	if i < 0 {
+		t.Fatalf("page lacks %q", want)
+	}
+	return i
+}
+
+func TestHistoryShowsTheChartAndTheEventsNewestFirst(t *testing.T) {
+	gw := gatewaytest.New(t)
+	gw.SetHistory(kitchenID, []gatewaytest.HistoryEvent{
+		{Time: ago(3 * time.Hour), Value: 19.0, DPTAtCapture: "9.001", GA: "2/0/1"},
+		{Time: ago(2 * time.Hour), Value: 21.4, DPTAtCapture: "9.001", GA: "2/0/1"},
+		{Time: ago(time.Hour), Value: 20.5, DPTAtCapture: "9.001", GA: "2/0/1"},
+	})
+	h := dpHandler(t, gw, "/viewer")
+
+	resp, body := get(t, h, "/viewer/datapoints/"+kitchenID)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %s", resp.Status)
+	}
+	assertContains(t, body,
+		`id="history"`, `Showing 1–3 of 3 events, newest first`, `Events as of`,
+		`<svg class="chart-svg" viewBox="0 0 1000 100"`, `class="hist-line"`, `class="hist-dots"`,
+		`<span>21.4 °C</span>`, `<span>19 °C</span>`,
+		`Each dot is an event.`, `data-refresh-now="history"`,
+		`<th scope="col">DPT at capture</th>`, `2/0/1`,
+	)
+	if strings.Contains(body, "possibly incomplete") || strings.Contains(body, "DPT changed") {
+		t.Error("an ordinary history carries a warning")
+	}
+	newest, oldest := indexOf(t, body, "20.5\u00a0°C"), indexOf(t, body, "19\u00a0°C</span>")
+	if newest > oldest {
+		t.Error("the table is not newest first")
+	}
+	if n := gw.Count("GET /api/v2/datapoints/" + kitchenID + "/history-events"); n != 1 {
+		t.Errorf("history reads = %d, want 1", n)
+	}
+}
+
+func TestHistoryChartForASwitch(t *testing.T) {
+	gw := gatewaytest.New(t)
+	gw.SetHistory(lightID, []gatewaytest.HistoryEvent{
+		{Time: ago(3 * time.Hour), Value: true, DPTAtCapture: "1.001", GA: "1/1/1"},
+		{Time: ago(2 * time.Hour), Value: false, DPTAtCapture: "1.001", GA: "1/1/1"},
+	})
+	_, body := get(t, dpHandler(t, gw, ""), "/datapoints/"+lightID)
+	assertContains(t, body, `class="hist-line"`, `<span>On</span>`, `<span>Off</span>`, `>On<`, `>Off<`, `switching between Off and On`)
+}
+
+func TestHistoryOfATextDatapointHasATableOnly(t *testing.T) {
+	gw := gatewaytest.New(t)
+	gw.SetHistory(textID, []gatewaytest.HistoryEvent{{Time: ago(time.Hour), Value: "Hello", DPTAtCapture: "16.000", GA: "3/0/1"}})
+	_, body := get(t, dpHandler(t, gw, ""), "/datapoints/"+textID)
+	assertContains(t, body, `No chart: This type of value has no chart.`, `Hello`, `Showing 1–1 of 1 event`)
+	if strings.Contains(body, "hist-line") {
+		t.Error("a text datapoint has a chart")
+	}
+}
+
+func TestHistoryWithoutEventsIsEmptyOnlyAfterACompleteRead(t *testing.T) {
+	gw := gatewaytest.New(t)
+	h := dpHandler(t, gw, "")
+	_, body := get(t, h, "/datapoints/"+kitchenID)
+	assertContains(t, body, `No events in this time range.`, `Events as of`)
+	if strings.Contains(body, "hist-line") || strings.Contains(body, "<table class=\"dp-table hist-table\"") {
+		t.Error("an empty history shows a chart or a table")
+	}
+
+	gw.Always("GET /api/v2/datapoints/"+kitchenID+"/history-events", gatewaytest.Respond(503))
+	_, body = get(t, dpHandler(t, gw, ""), "/datapoints/"+kitchenID)
+	assertContains(t, body, `tile-word">Not available`, `data-refresh-now="history"`, `<p class="dp-big">21.4`)
+	if strings.Contains(body, "No events") {
+		t.Error("a failed read says there are no events")
+	}
+	if strings.Contains(body, "SQLITE") {
+		t.Error("gateway details leak")
+	}
+}
+
+func TestHistoryPagesTheTable(t *testing.T) {
+	gw := gatewaytest.New(t)
+	gw.SetHistory(kitchenID, kitchenEvents(250))
+	h := dpHandler(t, gw, "/viewer")
+
+	_, body := get(t, h, "/viewer/datapoints/"+kitchenID+"?q=kitchen")
+	assertContains(t, body,
+		`Showing 1–100 of 250 events, newest first`, `Page 1 of 3`,
+		`href="/viewer/datapoints/`+kitchenID+`?hp=2&amp;q=kitchen#history"`,
+		// The breadcrumb restores the list, not the page of the events.
+		`<a href="/viewer/datapoints?q=kitchen">Datapoints</a>`,
+	)
+	if strings.Count(body, `scope="row"`) != 100 {
+		t.Errorf("rows = %d, want 100", strings.Count(body, `scope="row"`))
+	}
+
+	_, body = get(t, h, "/viewer/datapoints/"+kitchenID+"?hp=99")
+	assertContains(t, body, `Showing 201–250 of 250 events`, `Page 3 of 3`,
+		`data-refresh-url="/viewer/fragments/datapoints/`+kitchenID+`?hp=3"`)
+	if strings.Count(body, `scope="row"`) != 50 {
+		t.Errorf("rows on the last page = %d, want 50", strings.Count(body, `scope="row"`))
+	}
+	if n := gw.Count("GET /api/v2/datapoints/" + kitchenID + "/history-events"); n != 1 {
+		t.Errorf("history requests = %d, want 1 for 250 events and two page views", n)
+	}
+}
+
+func TestHistoryTellsWhatItDoesNotKnowAboutTheDPT(t *testing.T) {
+	gw := gatewaytest.New(t)
+	gw.SetHistory(motionID, []gatewaytest.HistoryEvent{
+		{Time: ago(4 * time.Hour), Value: "1", DPTAtCapture: "1.018", GA: "6/0/1"},
+		{Time: ago(3 * time.Hour), Value: "1", GA: "6/0/1", Imported: true},
+		{Time: ago(2 * time.Hour), Value: "0", GA: "6/0/1"},
+		{Time: ago(time.Hour), Value: nil, DPTAtCapture: "1.001", GA: "6/0/1"},
+	})
+	_, body := get(t, dpHandler(t, gw, ""), "/datapoints/"+motionID)
+	assertContains(t, body,
+		`1 event was imported from knx-lens.`, `1 event has no DPT at capture.`,
+		`1 event was captured under another DPT than the current one (1.001).`, `1 event has no value.`,
+		`>Imported<`, `>DPT changed<`, `>DPT unknown<`, `No value`, `No chart:`,
+	)
+	// Neither the changed nor the imported event is read as On under DPT 1.001.
+	for _, row := range strings.Split(body, "<tr>")[1:] {
+		if strings.Contains(row, ">Imported<") || strings.Contains(row, ">DPT changed<") {
+			if strings.Contains(row, `>On<`) || strings.Contains(row, `>Off<`) {
+				t.Errorf("an event of another or unknown DPT is interpreted: %s", row)
+			}
+		}
+	}
+}
+
+func TestHistoryEscapesGatewayText(t *testing.T) {
+	gw := gatewaytest.New(t)
+	gw.SetHistory(textID, []gatewaytest.HistoryEvent{{
+		Time: ago(time.Hour), Value: `<img src=x onerror=alert(1)>`, DPTAtCapture: `<script>alert(1)</script>`, GA: "<b>x</b>",
+	}})
+	_, body := get(t, dpHandler(t, gw, ""), "/datapoints/"+textID)
+	for _, bad := range []string{"<img src=x", "<script>alert", "<b>x</b>"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("unescaped %q", bad)
+		}
+	}
+}
+
+// stubHistory serves a fixed snapshot.
+type stubHistory struct{ snap history.Snapshot }
+
+func (s stubHistory) Recent(context.Context, string, bool) history.Snapshot { return s.snap }
+
+func stubbedHistory(t *testing.T, snap history.Snapshot) string {
+	t.Helper()
+	dp := datapoints.Datapoint{ID: "x", Title: "Kitchen temperature", GA: "2/0/1", DPT: "9.001", HasState: true, Value: json.RawMessage(`21.4`)}
+	h := NewHandler(Dependencies{
+		Version: "test", Location: time.UTC, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now: func() time.Time { return fixtureNow }, Datapoints: stubCatalog{dp: dp}, History: stubHistory{snap},
+	})
+	resp, body := get(t, h, "/datapoints/x")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %s", resp.Status)
+	}
+	return body
+}
+
+func event(at time.Time, value string) history.Event {
+	return history.Event{ID: at.String(), Time: at, Value: json.RawMessage(value), ValueType: "number", DPTAtCapture: "9.001", GA: "2/0/1"}
+}
+
+func TestHistoryStates(t *testing.T) {
+	start := fixtureNow.Add(-history.Window)
+	two := []history.Event{event(start.Add(time.Hour), `20`), event(start.Add(2*time.Hour), `21`)}
+	base := history.Snapshot{Events: two, Start: start, End: fixtureNow, Fetched: fixtureNow}
+	broken := &gateway.Error{Kind: gateway.KindServer}
+
+	tests := []struct {
+		name    string
+		snap    history.Snapshot
+		want    []string
+		notWant []string
+	}{
+		{"loading", history.Snapshot{Pending: true, Scanning: true, Loaded: 3000},
+			[]string{`Loaded 3,000 events so far.`, `data-pending`}, []string{`No events`, `tile-word">Not available`}},
+		{"loading without progress", history.Snapshot{Pending: true, Scanning: true},
+			[]string{`Waiting for the gateway.`, `data-pending`}, nil},
+		{"refreshing", func() history.Snapshot { s := base; s.Complete, s.Scanning, s.Loaded = true, true, 500; return s }(),
+			[]string{`Loaded 500 events so far.`, `Showing 1–2 of 2 events`, `data-pending`}, []string{`possibly incomplete`}},
+		{"partial", func() history.Snapshot { s := base; s.Err = broken; return s }(),
+			[]string{`The history is possibly incomplete`, `Only 2 events could be read.`, `Showing 1–2 of 2 events, newest first read so far`, `data-refresh-now="history">Retry`},
+			[]string{`No events`}},
+		{"too many", func() history.Snapshot { s := base; s.Err = history.ErrTooMany; return s }(),
+			[]string{`The history is possibly incomplete`, `more events in this range than the viewer reads (50,000)`, `These are the oldest 2 events of the range.`},
+			[]string{`>Retry<`}},
+		{"changed while read", func() history.Snapshot { s := base; s.Err = history.ErrChanged; return s }(),
+			[]string{`The events changed while they were read.`, `>Retry<`}, nil},
+		{"outdated", func() history.Snapshot { s := base; s.Complete, s.Err = true, broken; return s }(),
+			[]string{`The history could not be refreshed`, `Showing the history from`, `Showing 1–2 of 2 events, newest first<`}, []string{`possibly incomplete`}},
+		{"failed", history.Snapshot{Err: broken, Start: start, End: fixtureNow},
+			[]string{`tile-word">Not available`, `data-refresh-now="history">Retry`}, []string{`No events`, `hist-line`}},
+		{"not configured", history.Snapshot{Err: history.ErrNotConfigured},
+			[]string{`tile-word">Not available`}, []string{`No events`}},
+		{"empty", history.Snapshot{Complete: true, Start: start, End: fixtureNow, Fetched: fixtureNow},
+			[]string{`No events in this time range.`}, []string{`hist-line`, `tile-word">Not available`}},
+		{"empty but outdated", history.Snapshot{Complete: true, Err: broken, Start: start, End: fixtureNow, Fetched: fixtureNow},
+			[]string{`The history could not be refreshed`, `No events in this time range.`}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body := stubbedHistory(t, tt.snap)
+			assertContains(t, body, tt.want...)
+			for _, bad := range tt.notWant {
+				if strings.Contains(body, bad) {
+					t.Errorf("page contains %q", bad)
+				}
+			}
+			if strings.Contains(body, "KindServer") {
+				t.Error("an internal error text leaks")
+			}
+		})
+	}
+}
+
+func TestHistoryChartGeometry(t *testing.T) {
+	start := fixtureNow.Add(-history.Window)
+	snap := history.Snapshot{Start: start, End: fixtureNow}
+	point := func(d time.Duration, v float64) history.Point { return history.Point{Time: start.Add(d), Value: v} }
+
+	c := newHistoryChart(history.Plot{
+		Kind: datapoints.KindNumeric, Min: 10, Max: 20, Unit: "°C",
+		Points: []history.Point{point(0, 10), point(12*time.Hour, 20), point(history.Window, 15)},
+	}, snap, time.UTC)
+	if c.Line != "M0.0 94.0H500.0V6.0H1000.0V50.0" {
+		t.Errorf("line = %q", c.Line)
+	}
+	if c.Dots != "M0.0 94.0h.1M500.0 6.0h.1M1000.0 50.0h.1" {
+		t.Errorf("dots = %q", c.Dots)
+	}
+	if c.Top != "20 °C" || c.Bottom != "10 °C" || c.Flat {
+		t.Errorf("labels = %q, %q, flat %v", c.Top, c.Bottom, c.Flat)
+	}
+	if want := [4]string{"07:12", "15:12", "23:12", "07:12"}; len(c.Ticks[0]) != 5 || c.Ticks[0] != c.Ticks[3] || c.Ticks[1] == c.Ticks[0] {
+		t.Errorf("ticks = %v, want 8-hour steps like %v", c.Ticks, want)
+	}
+
+	flat := newHistoryChart(history.Plot{Kind: datapoints.KindNumeric, Min: 7, Max: 7, Points: []history.Point{point(time.Hour, 7)}}, snap, time.UTC)
+	if !flat.Flat || !strings.HasPrefix(flat.Line, "M41.7 50.0") {
+		t.Errorf("flat = %+v", flat)
+	}
+
+	sw := newHistoryChart(history.Plot{
+		Kind: datapoints.KindBinary, Off: "Off", On: "On", Points: []history.Point{point(time.Hour, 1), point(2*time.Hour, 0)},
+	}, snap, time.UTC)
+	if sw.Top != "On" || sw.Bottom != "Off" || !strings.Contains(sw.Line, "V94.0") || !strings.HasPrefix(sw.Line, "M41.7 6.0") {
+		t.Errorf("switch = %+v", sw)
+	}
+}
+
+func TestHistoryFragmentKeepsThePageAndRequiresNoGatewayDetail(t *testing.T) {
+	gw := gatewaytest.New(t)
+	gw.SetHistory(kitchenID, kitchenEvents(150))
+	h := dpHandler(t, gw, "")
+	resp, body := get(t, h, "/fragments/datapoints/"+kitchenID+"?hp=2")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %s", resp.Status)
+	}
+	assertContains(t, body, `Showing 101–150 of 150 events`, `Page 2 of 2`, `<title>Kitchen temperature`)
+}

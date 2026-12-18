@@ -38,6 +38,9 @@ func (h *handler) datapoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view := newDatapointView(id, dp, fetched, err, state, h.Location)
+	if err == nil {
+		view = view.WithHistory(h.History.Recent(ctx, dp.ID, forced(r)))
+	}
 	meta := h.meta(r, view.Heading(), "datapoints")
 	meta.Crumbs = view.Crumbs()
 	meta.Status = h.Dashboard.Status(ctx, false)
@@ -53,5 +56,9 @@ func (h *handler) datapointFragment(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	id := r.PathValue("id")
 	dp, fetched, err := h.Datapoints.Get(ctx, id)
-	h.render(w, r, datapointFragment(newDatapointView(id, dp, fetched, err, parseListState(r.URL.Query()), h.Location)))
+	view := newDatapointView(id, dp, fetched, err, parseListState(r.URL.Query()), h.Location)
+	if err == nil {
+		view = view.WithHistory(h.History.Recent(ctx, dp.ID, forced(r)))
+	}
+	h.render(w, r, datapointFragment(view))
 }
