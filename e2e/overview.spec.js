@@ -180,29 +180,43 @@ for (const width of [320, 375, 820]) {
   });
 }
 
-// Wide: the Gateway tile and the health checks share a row. Phone: they are
-// stacked, and each check keeps name and state on one line.
+// Wide: the Gateway tile and the health checks share a row from 56.25rem
+// (900 px) on. Narrower: they are stacked, and on phones each check keeps
+// name and state on one line with the detail below.
 test('Service puts status and checks side by side on wide screens', async ({ page }) => {
   const tile = page.locator('.service-top .tile');
   const checks = page.locator('.service-top .panel');
+  const sideBySide = async () => {
+    const t = await tile.boundingBox();
+    const c = await checks.boundingBox();
+    return Math.abs(t.y - c.y) < 2 && c.x > t.x + t.width;
+  };
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/service');
   await expect(page.locator('.check')).toHaveCount(5);
-  let t = await tile.boundingBox();
-  let c = await checks.boundingBox();
-  expect(Math.abs(t.y - c.y)).toBeLessThan(2);
-  expect(c.x).toBeGreaterThan(t.x + t.width);
+  expect(await sideBySide()).toBe(true);
+  const t = await tile.boundingBox();
+  const c = await checks.boundingBox();
   expect(t.width).toBeLessThan(c.width);
 
+  // Around the breakpoint.
+  await page.setViewportSize({ width: 905, height: 900 });
+  expect(await sideBySide()).toBe(true);
+  await page.setViewportSize({ width: 895, height: 900 });
+  expect(await sideBySide()).toBe(false);
+  expect((await checks.boundingBox()).y).toBeGreaterThan((await tile.boundingBox()).y + (await tile.boundingBox()).height);
+
   await page.setViewportSize({ width: 390, height: 900 });
-  t = await tile.boundingBox();
-  c = await checks.boundingBox();
-  expect(c.y).toBeGreaterThan(t.y + t.height);
+  expect((await checks.boundingBox()).y).toBeGreaterThan((await tile.boundingBox()).y + (await tile.boundingBox()).height);
   for (const row of await page.locator('.check').all()) {
     const name = await row.locator('.check-name').boundingBox();
     const state = await row.locator('.check-state').boundingBox();
+    const detail = await row.locator('.check-detail').boundingBox();
     expect(Math.abs(name.y - state.y)).toBeLessThan(4);
     expect(state.x).toBeGreaterThan(name.x + name.width);
+    // The detail sits below the name, starting where the name starts.
+    expect(detail.y).toBeGreaterThan(name.y + name.height - 1);
+    expect(Math.abs(detail.x - name.x)).toBeLessThan(2);
   }
 });
