@@ -98,12 +98,41 @@ const (
 
 // Load reads and validates the configuration. lookup is os.LookupEnv in production.
 func Load(lookup func(string) (string, bool)) (Config, error) {
-	get := func(name, fallback string) string {
-		if value, ok := lookup(name); ok && strings.TrimSpace(value) != "" {
-			return strings.TrimSpace(value)
-		}
-		return fallback
+	cfg, blank, err := load(lookup)
+	if err != nil {
+		return Config{}, err
 	}
+	// A setting of only spaces is neither empty nor a value. Taking it as
+	// empty would let OIDC_ISSUER_URL=" " pass the guard of
+	// docker-compose.yml and then run without sign-in.
+	switch len(blank) {
+	case 0:
+	case 1:
+		return Config{}, fmt.Errorf("%s contains only spaces: give a value, or leave it empty to use the default", blank[0])
+	default:
+		return Config{}, fmt.Errorf("%s contain only spaces: give values, or leave them empty to use the defaults", strings.Join(blank, ", "))
+	}
+	return cfg, nil
+}
+
+func load(lookup func(string) (string, bool)) (Config, []string, error) {
+	var blank []string
+	get := func(name, fallback string) string {
+		value, ok := lookup(name)
+		if !ok || value == "" {
+			return fallback
+		}
+		if strings.TrimSpace(value) == "" {
+			blank = append(blank, name)
+			return fallback
+		}
+		return strings.TrimSpace(value)
+	}
+	cfg, err := loadWith(get)
+	return cfg, blank, err
+}
+
+func loadWith(get func(name, fallback string) string) (Config, error) {
 
 	cfg := Config{
 		HTTPAddr: get("HTTP_ADDR", ":8091"),
