@@ -551,3 +551,60 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 @media (max-width: 44.99rem) {
 	.status-db, .status-zone { display: none; }
 }
+
+/* Sign-in and access denied */
+.notice {
+	margin-bottom: 17px;
+	padding: 14px 17px;
+	border: 1px solid var(--bad-line);
+	border-radius: var(--radius);
+	background: var(--bad-soft);
+	color: var(--bad);
+	font-size: var(--fs-meta);
+	line-height: var(--lh-body);
+}
+.notice strong { display: block; margin-bottom: 3px; font-size: var(--fs-h2-sm); font-weight: 600; }
+.notice code { font-family: var(--font-mono), monospace; }
+.button {
+	display: inline-flex;
+	min-height: var(--ctl);
+	align-items: center;
+	justify-content: center;
+	padding: 0 13px;
+	border: 1px solid var(--accent);
+	border-radius: 7px;
+	background: var(--accent);
+	color: var(--on-accent);
+	font-size: var(--fs-ui);
+	font-weight: 600;
+	cursor: pointer;
+}
+@media (hover: hover) { .button:hover { filter: brightness(.96); } }
+.button.secondary { border-color: var(--control-border); background: var(--surface); color: var(--muted); font-weight: 500; }
+@media (hover: hover) { .button.secondary:hover { background: var(--surface-soft); color: var(--ink); } }
+.auth-panel { max-width: 640px; }
+/* Heading, notice and card as one block in the middle of the space under the
+   header. min-height, not height: with a low window the block starts at the
+   top and the page scrolls. 36 px are the top and bottom padding of .page-body. */
+.auth-center {
+	display: grid;
+	min-height: calc(100vh - var(--header-h) - 36px);
+	align-content: center;
+	justify-content: center;
+	grid-template-columns: min(36rem, 100%);
+}
+@supports (min-height: 100dvh) {
+	.auth-center { min-height: calc(100dvh - var(--header-h) - 36px); }
+}
+.auth-center .auth-panel { max-width: none; margin-bottom: 0; }
+.auth-center .readonly-badge { flex: 0 0 auto; white-space: nowrap; }
+.auth-panel h2 { margin: 0 0 8px; font-size: var(--fs-h2); font-weight: 600; }
+.auth-panel p { margin: 0 0 16px; color: var(--muted); font-size: var(--fs-meta); line-height: var(--lh-body); }
+.auth-panel code { color: var(--ink); font-family: var(--font-mono), monospace; }
+
+/* Sign-in and access denied pages have no navigation: on phones the header is
+   the single top bar line, with or without JavaScript (no second row, no
+   phone header), so the block is centred under that. */
+@media (max-width: 44.99rem) {
+	:root:has(header.top:not(:has(.tb-groups))) { --header-h: 53px; }
+}

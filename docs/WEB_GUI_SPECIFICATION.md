@@ -1,5 +1,10 @@
 # Web-GUI-Spezifikation: Übersicht, Datenpunkte und Verlauf
 
+> **Eingefroren (2026-12-18).** Diese deutsche Fassung wird nicht mehr
+> geändert. Maßgeblich ist die englische Fassung
+> [WEB_GUI_SPECIFICATION_EN.md](WEB_GUI_SPECIFICATION_EN.md); alle weiteren
+> Änderungen erfolgen nur dort.
+
 **Status:** Entwurf zur fachlichen und technischen Prüfung  
 **Version:** 0.3  
 **Stand:** 2026-12-18  

@@ -19,7 +19,7 @@ The viewer talks to the gateway only through its REST API (KNX IoT 3rd Party API
 - **Service page** with the gateway's individual health checks (API, database, KNX connection, semantic layer, age of the last event)
 - **Datapoints**: list with full-text search across name, group address, DPT and ID, and a detail page with properties, semantic context and history
 - **History** for selectable time ranges up to one calendar month, as a chart suited to the datapoint type and as an accessible table
-- **Sign-in with Keycloak** (OIDC Authorization Code with PKCE); the gateway is accessed with a dedicated client that has `read` scope only
+- **Sign-in with Keycloak** (OIDC Authorization Code with PKCE, client role check, session timeouts, Keycloak sign-out); the gateway is accessed with a dedicated client that has `read` scope only
 - **Container time zone** (`TZ`) for all times, shown in the status bar
 - Light and dark theme, usable on desktop, tablet and phone, WCAG 2.2 AA as the target
 
@@ -43,7 +43,7 @@ semantic-knx-gateway REST API (/api/v2)
 
 ## Specification
 
-- [WEB_GUI_SPECIFICATION.md](docs/WEB_GUI_SPECIFICATION.md): functional and technical specification (German, an English translation follows)
+- [WEB_GUI_SPECIFICATION_EN.md](docs/WEB_GUI_SPECIFICATION_EN.md): functional and technical specification (the German original [WEB_GUI_SPECIFICATION.md](docs/WEB_GUI_SPECIFICATION.md) is frozen and no longer updated)
 - [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md): phases, decisions and releases
 
 The viewer requires semantic-knx-gateway [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18) or later, which provides the complete datapoint history ([#83](https://github.com/Noschvie/semantic-knx-gateway/issues/83)) and the health and statistics endpoints ([#98](https://github.com/Noschvie/semantic-knx-gateway/issues/98)).

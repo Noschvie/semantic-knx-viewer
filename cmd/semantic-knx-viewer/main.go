@@ -21,6 +21,7 @@ import (
 	// The distroless image has no time zone database; TZ must work anyway.
 	_ "time/tzdata"
 
+	"github.com/noschvie/semantic-knx-viewer/internal/auth"
 	"github.com/noschvie/semantic-knx-viewer/internal/config"
 	"github.com/noschvie/semantic-knx-viewer/internal/web"
 )
@@ -71,6 +72,7 @@ func serve(ctx context.Context, cfg config.Config) error {
 			Version:  version,
 			BasePath: cfg.BasePath,
 			Location: cfg.Location,
+			Auth:     auth.New(cfg.OIDC),
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -79,7 +81,10 @@ func serve(ctx context.Context, cfg config.Config) error {
 		IdleTimeout: 60 * time.Second,
 	}
 	slog.Info("viewer started", "addr", listener.Addr().String(), "version", version,
-		"base_path", cfg.BasePath, "time_zone", cfg.Location.String())
+		"base_path", cfg.BasePath, "time_zone", cfg.Location.String(), "sign_in", cfg.OIDC.Enabled())
+	if !cfg.OIDC.Enabled() {
+		slog.Warn("sign-in is disabled (OIDC_ISSUER_URL is not set): everyone who reaches the port can read the KNX data")
+	}
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(listener) }()

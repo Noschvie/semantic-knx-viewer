@@ -43,10 +43,11 @@
 - New backend finding A5 on health, error semantics and top datapoints
   of the statistics endpoints (section 4.3); acceptance criteria K12–K15.
 
-**Language:** The GUI is in English. This specification document is written
-in German and subsequently translated into English automatically; until then
-it counts as the German-language working basis. German user texts in this
-document describe their meaning and are not binding GUI strings.
+**Language:** The GUI is in English. This English document is the maintained
+specification; the German original
+([WEB_GUI_SPECIFICATION.md](WEB_GUI_SPECIFICATION.md)) is frozen as of
+2026-12-18 and no longer updated. User texts quoted in this document describe
+their meaning and are not binding GUI strings.
 
 ## 1. Goal and Context
 
@@ -108,7 +109,7 @@ this exclusion.
 | D3 | User login with Keycloak via OIDC Authorization Code + PKCE; the Go service manages the session and checks the GUI access authorization. TLS for browser, Keycloak and gateway. | The gateway sees only the technical client. User-specific authorization in the gateway or a token exchange is not planned for the first version. |
 | D4 | Overview as entry point (D10); datapoint list as its own page, detail view with properties and history; show semantic relations only if reliably available. | The main workflow requires neither a separate navigation hierarchy nor assumptions about complete ETS assignments. |
 | D5 | Default refresh by REST polling every 30 seconds, only while the page is visible; manual refresh at any time. | Simple model without WebSocket dependency; values are snapshots, not a real-time guarantee. The polling interval is operationally configurable. |
-| D6 | English as GUI language; all times in the time zone of the container (environment variable `TZ`, IANA name, default `UTC`), as in `phylax-syslog-viewer`. The status bar names the time zone including the current UTC offset, e.g. "times in Europe/Vienna (UTC+01:00)". | Uniform time basis for all users, for the day boundaries of the overview and for time range inputs; no dependency on browser settings. An unknown `TZ` value prevents startup with an understandable message. Date and number format follow a fixed English format. A language or time zone switch in the GUI is not part of the first version. The specification initially remains German and is translated automatically. |
+| D6 | English as GUI language; all times in the time zone of the container (environment variable `TZ`, IANA name, default `UTC`), as in `phylax-syslog-viewer`. The status bar names the time zone including the current UTC offset, e.g. "times in Europe/Vienna (UTC+01:00)". | Uniform time basis for all users, for the day boundaries of the overview and for time range inputs; no dependency on browser settings. An unknown `TZ` value prevents startup with an understandable message. Date and number format follow a fixed English format. A language or time zone switch in the GUI is not part of the first version. |
 | D7 | The GUI follows the GUI guidelines and established design patterns of `phylax-syslog-viewer` instead of inventing its own design system. | Design, components and interaction patterns are adopted after reviewing the template, as far as they fit the functional scope; deviations must be justified. Accessibility remains a requirement. |
 | D8 | History defaults to the last 24 hours; time ranges up to one calendar month including a free time range via `history-events` (A1, section 4.2). | Prevents an empty or truncated response from being presented as complete history: the endpoint filters within the requested time range and pages completely. |
 | D9 | Docker container `ghcr.io/noschvie/semantic-knx-viewer`; images for `linux/amd64` and `linux/arm64` via GitHub Actions, workflows modeled on `phylax-syslog-service`. | Operating and publishing model are defined (section 5.3). |
@@ -570,9 +571,9 @@ Flow:
    a GUI session. Unknown or missing authorizations deny access.
 3. The Go service checks the valid session and GUI authorization on every
    protected request, including direct detail URLs and
-   data queries. A logout ends at least the local session; renewed
-   access requires a valid sign-in. Whether a Keycloak-wide
-   logout should additionally take place is to be decided in the review.
+   data queries. A logout ends the local session and also signs out at
+   Keycloak (RP-initiated logout, see above); renewed access requires a
+   valid sign-in.
 4. For gateway calls, the Go service requests its own token at `/oauth/access` with
    `client_credentials` and `read`, independently of the
    user sign-in. It may be used for protected content only after successful
