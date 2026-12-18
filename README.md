@@ -43,7 +43,7 @@ semantic-knx-gateway REST API (/api/v2)
 
 ## Specification
 
-- [WEB_GUI_SPECIFICATION.md](docs/WEB_GUI_SPECIFICATION.md): functional and technical specification (German, an English translation follows)
+- [WEB_GUI_SPECIFICATION_EN.md](docs/WEB_GUI_SPECIFICATION_EN.md): functional and technical specification (the German original [WEB_GUI_SPECIFICATION.md](docs/WEB_GUI_SPECIFICATION.md) is frozen and no longer updated)
 - [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md): phases, decisions and releases
 
 The viewer requires semantic-knx-gateway [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18) or later, which provides the complete datapoint history ([#83](https://github.com/Noschvie/semantic-knx-gateway/issues/83)) and the health and statistics endpoints ([#98](https://github.com/Noschvie/semantic-knx-gateway/issues/98)).

@@ -1,5 +1,10 @@
 # Web-GUI-Spezifikation: Übersicht, Datenpunkte und Verlauf
 
+> **Eingefroren (2026-12-18).** Diese deutsche Fassung wird nicht mehr
+> geändert. Maßgeblich ist die englische Fassung
+> [WEB_GUI_SPECIFICATION_EN.md](WEB_GUI_SPECIFICATION_EN.md); alle weiteren
+> Änderungen erfolgen nur dort.
+
 **Status:** Entwurf zur fachlichen und technischen Prüfung  
 **Version:** 0.3  
 **Stand:** 2026-12-18  
@@ -574,9 +579,9 @@ Ablauf:
    eine GUI-Sitzung. Unbekannte oder fehlende Berechtigungen verweigern Zugriff.
 3. Der Go-Dienst prüft die gültige Sitzung und GUI-Berechtigung bei jedem
    geschützten Request, einschließlich direkter Detail-URLs und
-   Datenabfragen. Ein Logout beendet die lokale Sitzung und meldet auch bei
-   Keycloak ab (RP-initiated Logout, siehe oben); erneuter Zugriff erfordert
-   eine gültige Anmeldung.
+   Datenabfragen. Ein Logout beendet mindestens die lokale Sitzung; erneuter
+   Zugriff erfordert eine gültige Anmeldung. Ob zusätzlich ein Keycloak-weites
+   Logout erfolgen soll, ist im Review zu entscheiden.
 4. Für Gateway-Aufrufe fordert der Go-Dienst unabhängig von der
    Benutzeranmeldung ein eigenes Token bei `/oauth/access` mit
    `client_credentials` und `read` an. Es darf nur nach erfolgreicher
