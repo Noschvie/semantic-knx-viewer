@@ -87,23 +87,29 @@ func TestEmptyMembersDecodeToNothing(t *testing.T) {
 
 func TestCollectionAndResourceShapesAreChecked(t *testing.T) {
 	tests := []struct {
-		name string
-		call func(*Client) error
-		body string
+		name  string
+		route string
+		call  func(*Client) error
+		body  string
 	}{
-		{"collection with null data", func(c *Client) error { _, err := c.GetCollection(context.Background(), "/datapoints", nil); return err }, `{"data":null}`},
-		{"collection without data", func(c *Client) error { _, err := c.GetCollection(context.Background(), "/datapoints", nil); return err }, `{"meta":{}}`},
-		{"collection with an object", func(c *Client) error { _, err := c.GetCollection(context.Background(), "/datapoints", nil); return err }, `{"data":{"id":"1"}}`},
-		{"collection with broken meta", func(c *Client) error { _, err := c.GetCollection(context.Background(), "/datapoints", nil); return err }, `{"data":[],"meta":{"collection":"x"}}`},
-		{"resource with an array", func(c *Client) error { _, err := c.GetResource(context.Background(), "/datapoints/x", nil); return err }, `{"data":[]}`},
-		{"resource with null", func(c *Client) error { _, err := c.GetResource(context.Background(), "/datapoints/x", nil); return err }, `{"data":null}`},
-		{"resource without an id", func(c *Client) error { _, err := c.GetResource(context.Background(), "/datapoints/x", nil); return err }, `{"data":{"type":"datapoints"}}`},
+		{"collection with a member without an id", datapoint, func(c *Client) error { _, err := c.GetCollection(context.Background(), "/datapoints", nil); return err }, `{"data":[{"type":"datapoints"}]}`},
+		{"collection with null data", datapoint, func(c *Client) error { _, err := c.GetCollection(context.Background(), "/datapoints", nil); return err }, `{"data":null}`},
+		{"collection without data", datapoint, func(c *Client) error { _, err := c.GetCollection(context.Background(), "/datapoints", nil); return err }, `{"meta":{}}`},
+		{"collection with an object", datapoint, func(c *Client) error { _, err := c.GetCollection(context.Background(), "/datapoints", nil); return err }, `{"data":{"id":"1"}}`},
+		{"collection with broken meta", datapoint, func(c *Client) error { _, err := c.GetCollection(context.Background(), "/datapoints", nil); return err }, `{"data":[],"meta":{"collection":"x"}}`},
+		{"resource with an array", datapoint + "/x", func(c *Client) error { _, err := c.GetResource(context.Background(), "/datapoints/x", nil); return err }, `{"data":[]}`},
+		{"resource with null", datapoint + "/x", func(c *Client) error { _, err := c.GetResource(context.Background(), "/datapoints/x", nil); return err }, `{"data":null}`},
+		{"resource without an id", datapoint + "/x", func(c *Client) error { _, err := c.GetResource(context.Background(), "/datapoints/x", nil); return err }, `{"data":{"type":"datapoints"}}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newHarness(t)
-			h.gw.Always("*", gatewaytest.Raw(200, "application/vnd.api+json", tt.body))
+			// Per route, so the token request is still answered normally.
+			h.gw.Always(tt.route, gatewaytest.Raw(200, "application/vnd.api+json", tt.body))
 			wantKind(t, tt.call(h.client), KindInvalid)
+			if got := h.gw.Count(tt.route); got != 1 {
+				t.Errorf("%s requests = %d, want 1: the shape check never ran", tt.route, got)
+			}
 		})
 	}
 }
@@ -225,6 +231,8 @@ func TestEachPageRejectsInconsistentPages(t *testing.T) {
 	}{
 		{"no meta.collection", `{"data":[{"id":"1","type":"datapoints"}]}`},
 		{"empty page with more to come", `{"data":[],"meta":{"collection":{"number":0,"size":10,"total":50}}}`},
+		{"no page size", `{"data":[{"id":"1","type":"datapoints"}],"meta":{"collection":{"number":0,"total":50}}}`},
+		{"another page than requested", `{"data":[{"id":"1","type":"datapoints"}],"meta":{"collection":{"number":3,"size":10,"total":50}}}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -240,10 +248,8 @@ func TestEachPageRejectsInconsistentPages(t *testing.T) {
 }
 
 func TestEachPageIsBounded(t *testing.T) {
-	h := newHarness(t)
-	// A gateway that claims an endless collection.
-	h.gw.Always(datapoint, gatewaytest.Raw(200, "application/vnd.api+json",
-		`{"data":[{"id":"1","type":"datapoints"}],"meta":{"collection":{"number":0,"size":1,"total":1000000}}}`))
+	// More pages than a scan may read, each one consistent on its own.
+	h := newHarnessFor(t, gatewaytest.New(t, gatewaytest.WithDatapoints(maxPages+5)))
 	err := h.client.EachPage(context.Background(), "/datapoints", nil, 1, func(*Collection) error { return nil })
 	wantKind(t, err, KindInvalid)
 	if got := h.gw.Count(datapoint); got != maxPages {

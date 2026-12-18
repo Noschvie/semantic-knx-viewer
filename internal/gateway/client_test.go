@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -274,6 +275,100 @@ func TestWrongClientCredentials(t *testing.T) {
 	}
 }
 
+func TestCooldownErrorReportsNoAttempts(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.ClientSecret = "wrong" })
+	if gwErr := wantKind(t, h.readHealth(t), KindUnauthorized); gwErr.Attempts != 1 {
+		t.Errorf("attempts = %d, want 1 for the token request", gwErr.Attempts)
+	}
+	if gwErr := wantKind(t, h.readHealth(t), KindUnauthorized); gwErr.Attempts != 0 {
+		t.Errorf("attempts during the cooldown = %d, want 0", gwErr.Attempts)
+	}
+}
+
+func TestScopeNotAllowedIsForbiddenAndLogged(t *testing.T) {
+	h := newHarness(t)
+	h.gw.Script(tokenPOST, gatewaytest.Raw(http.StatusBadRequest, "application/json",
+		`{"error":"invalid_scope","error_description":"Requested scope is not allowed: read"}`))
+
+	wantKind(t, h.readHealth(t), KindForbidden)
+	logs := h.logs.String()
+	if !strings.Contains(logs, "oauth_error=invalid_scope") {
+		t.Errorf("logs do not name the OAuth error:\n%s", logs)
+	}
+	if strings.Contains(logs, "Requested scope") {
+		t.Errorf("logs contain the error_description:\n%s", logs)
+	}
+}
+
+func TestTokenFailureIsLoggedForTheRead(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.ClientSecret = "wrong" })
+	wantKind(t, h.readHealth(t), KindUnauthorized)
+	if !strings.Contains(h.logs.String(), "path=/health") {
+		t.Errorf("the failed read is not logged:\n%s", h.logs.String())
+	}
+}
+
+func TestFailedRenewedReadCountsAllAttempts(t *testing.T) {
+	h := newHarness(t)
+	if err := h.readHealth(t); err != nil {
+		t.Fatal(err)
+	}
+	h.gw.Script(health, gatewaytest.Respond(http.StatusUnauthorized),
+		gatewaytest.Respond(http.StatusInternalServerError),
+		gatewaytest.Respond(http.StatusInternalServerError),
+		gatewaytest.Respond(http.StatusInternalServerError))
+
+	gwErr := wantKind(t, h.readHealth(t), KindServer)
+	if gwErr.Attempts != 4 {
+		t.Errorf("attempts = %d, want 4: the rejected read and three after renewal", gwErr.Attempts)
+	}
+}
+
+func TestCanceledCallerDoesNotWaitForTheTokenRequest(t *testing.T) {
+	h := newHarness(t)
+	h.gw.Script(tokenPOST, gatewaytest.Slow(500*time.Millisecond))
+
+	other := make(chan error, 1)
+	go func() {
+		var out struct{}
+		other <- h.client.GetJSON(context.Background(), "/health", nil, &out)
+	}()
+	time.Sleep(50 * time.Millisecond) // let the first call start the token request
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	began := time.Now()
+	var out struct{}
+	wantKind(t, h.client.GetJSON(ctx, "/health", nil, &out), KindTimeout)
+	if took := time.Since(began); took > 300*time.Millisecond {
+		t.Errorf("canceled caller returned after %s, want right after its deadline", took)
+	}
+
+	if err := <-other; err != nil {
+		t.Errorf("the caller that started the token request got %v, want success", err)
+	}
+	if got := h.gw.Count(tokenPOST); got != 1 {
+		t.Errorf("token requests = %d, want 1", got)
+	}
+}
+
+func TestCanceledStarterDoesNotFailTheTokenRequest(t *testing.T) {
+	h := newHarness(t)
+	h.gw.Script(tokenPOST, gatewaytest.Slow(200*time.Millisecond))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	var out struct{}
+	wantKind(t, h.client.GetJSON(ctx, "/health", nil, &out), KindTimeout)
+
+	if err := h.readHealth(t); err != nil {
+		t.Fatalf("next read = %v, want success with the token requested before", err)
+	}
+	if got := h.gw.Count(tokenPOST); got != 1 {
+		t.Errorf("token requests = %d, want 1", got)
+	}
+}
+
 func TestErrorMapping(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -424,6 +519,9 @@ func TestDroppedConnectionIsRetriedThenReported(t *testing.T) {
 	if err := h.readHealth(t); err != nil {
 		t.Fatalf("read after one dropped connection = %v, want success", err)
 	}
+	if got := h.gw.Count(health); got != 2 {
+		t.Errorf("health requests = %d, want 2: the dropped one and its retry", got)
+	}
 
 	h.gw.Always(health, gatewaytest.Drop())
 	gwErr := wantKind(t, h.readHealth(t), KindNetwork)
@@ -477,15 +575,15 @@ func TestUnexpectedAnswersAreInvalid(t *testing.T) {
 }
 
 func TestRedirectsAreNotFollowed(t *testing.T) {
-	var elsewhere int
-	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { elsewhere++ }))
+	var elsewhere atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { elsewhere.Add(1) }))
 	defer other.Close()
 
 	h := newHarness(t)
 	h.gw.Script(health, gatewaytest.Step{Status: http.StatusFound, Header: map[string]string{"Location": other.URL}})
 	wantKind(t, h.readHealth(t), KindInvalid)
-	if elsewhere != 0 {
-		t.Errorf("a redirect target received %d requests, want none", elsewhere)
+	if got := elsewhere.Load(); got != 0 {
+		t.Errorf("a redirect target received %d requests, want none", got)
 	}
 }
 

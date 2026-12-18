@@ -107,6 +107,11 @@ func (c *Client) GetCollection(ctx context.Context, path string, query url.Value
 	if err := json.Unmarshal(doc.Data, &col.Data); err != nil {
 		return nil, invalid(resp, err.Error())
 	}
+	for i, resource := range col.Data {
+		if resource.ID == "" {
+			return nil, invalid(resp, fmt.Sprintf("collection member %d without an id", i))
+		}
+	}
 	if len(doc.Meta) > 0 {
 		var meta struct {
 			Collection *CollectionMeta `json:"collection"`
@@ -171,8 +176,15 @@ func (c *Client) EachPage(ctx context.Context, path string, query url.Values, pa
 		if err != nil {
 			return err
 		}
-		if page.Page == nil {
+		// Without a page size or for another page than requested, HasNext
+		// cannot be trusted: a scan would stop early and look complete.
+		switch {
+		case page.Page == nil:
 			return &Error{Kind: KindInvalid, cause: fmt.Errorf("page %d without meta.collection", number)}
+		case page.Page.Size <= 0:
+			return &Error{Kind: KindInvalid, cause: fmt.Errorf("page %d without a page size", number)}
+		case page.Page.Number != number:
+			return &Error{Kind: KindInvalid, cause: fmt.Errorf("asked for page %d, got page %d", number, page.Page.Number)}
 		}
 		if err := fn(page); err != nil {
 			return err

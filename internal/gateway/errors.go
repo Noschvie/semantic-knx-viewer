@@ -22,7 +22,9 @@ const (
 	KindForbidden
 	// KindNotFound: the resource does not exist (404).
 	KindNotFound
-	// KindRateLimited: the gateway answered 429 and the retries are used up, or its Retry-After is longer than the client waits.
+	// KindRateLimited: the gateway answered 429 and the retries are used up,
+	// or at once without retries when its Retry-After is longer than
+	// MaxRetryWait.
 	KindRateLimited
 	// KindServer: 5xx after the retries.
 	KindServer
@@ -105,9 +107,11 @@ type Error struct {
 	Kind Kind
 	// Status is the HTTP status of the last answer, 0 without one.
 	Status int
-	// RetryAfter is the wait the gateway asked for in Retry-After, 0 if none.
+	// RetryAfter is the wait the gateway asked for in Retry-After with the
+	// last answer, whatever its status; 0 if none.
 	RetryAfter time.Duration
-	// Attempts is how many requests were sent for this call.
+	// Attempts is how many requests were sent for this call; 0 when it failed
+	// without one, e.g. during the cooldown after rejected credentials.
 	Attempts int
 	cause    error
 }

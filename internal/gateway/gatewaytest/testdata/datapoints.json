@@ -85,7 +85,7 @@
       "valueType": "string",
       "timestamp": "2026-12-17T18:03:55.300Z",
       "datapointType": ["knx:dpa.16.0"],
-      "knx:groupAddress": 6401
+      "knx:groupAddress": 6145
     },
     "meta": {
       "@type": ["knx:dpa.16.0"],
@@ -110,7 +110,7 @@
       "valueType": "object",
       "timestamp": "2026-12-18T05:45:10.900Z",
       "datapointType": ["knx:dpa.18.1"],
-      "knx:groupAddress": 8449
+      "knx:groupAddress": 8193
     },
     "meta": {
       "@type": ["knx:dpa.18.1"],
@@ -135,7 +135,7 @@
       "valueType": "string",
       "timestamp": null,
       "datapointType": ["knx:dpa.1.9"],
-      "knx:groupAddress": 10497
+      "knx:groupAddress": 10241
     },
     "meta": {
       "@type": ["knx:dpa.1.9"],
@@ -160,7 +160,7 @@
       "valueType": "string",
       "timestamp": "2026-12-18T07:30:00.250Z",
       "datapointType": ["knx:dpa.1.1"],
-      "knx:groupAddress": 12545
+      "knx:groupAddress": 12289
     },
     "meta": {
       "@type": ["knx:dpa.1.1"],

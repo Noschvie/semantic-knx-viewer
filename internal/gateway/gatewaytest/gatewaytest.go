@@ -62,6 +62,9 @@ type Step struct {
 	Body   string
 	Delay  time.Duration
 	Drop   bool
+	// Exact sends Body as it is, also when it is empty; otherwise an empty
+	// Body becomes a gateway-style error body.
+	Exact bool
 }
 
 // Respond answers with a gateway-style error body for the status. The body
@@ -81,7 +84,7 @@ func Drop() Step { return Step{Drop: true} }
 
 // Raw answers with exactly this status, content type and body.
 func Raw(status int, contentType, body string) Step {
-	return Step{Status: status, Header: map[string]string{"Content-Type": contentType}, Body: body}
+	return Step{Status: status, Header: map[string]string{"Content-Type": contentType}, Body: body, Exact: true}
 }
 
 // Option configures New.
@@ -291,8 +294,10 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request, rec Request) {
 		return
 	}
 	if scope := rec.Form.Get("scope"); scope != "read" {
-		writeJSON(w, http.StatusBadRequest, "application/json",
-			fmt.Sprintf(`{"error":"invalid_scope","error_description":%q}`, "Requested scope is not allowed: "+scope))
+		body, _ := json.Marshal(map[string]string{
+			"error": "invalid_scope", "error_description": "Requested scope is not allowed: " + scope,
+		})
+		writeJSON(w, http.StatusBadRequest, "application/json", string(body))
 		return
 	}
 
@@ -371,7 +376,7 @@ func writeStep(w http.ResponseWriter, step Step) {
 		}
 	}
 	body := step.Body
-	if body == "" {
+	if body == "" && !step.Exact {
 		// Like the real gateway, which puts error.message into the detail.
 		body = errorBody(step.Status, http.StatusText(step.Status),
 			"SQLITE_ERROR: no such table: knx_events at /srv/gateway/src/db/event-store.js:88")
@@ -418,6 +423,13 @@ func buildDatapoints(n int) []map[string]any {
 		meta["datapointId"] = fmt.Sprintf("GA-%d", i+1)
 		meta["ga"] = fmt.Sprintf("%d/%d/%d", (i+1)/2048, (i+1)%2048/256, (i+1)%256)
 		clone["id"] = id
+		if rels, ok := clone["relationships"].(map[string]any); ok {
+			for name, collection := range map[string]string{"datapointFunctions": "functions", "datapointDevice": "devices"} {
+				if rel, ok := rels[name].(map[string]any); ok {
+					rel["links"] = map[string]any{"related": "/" + collection + "?datapointId=" + id}
+				}
+			}
+		}
 		out = append(out, clone)
 	}
 	return out

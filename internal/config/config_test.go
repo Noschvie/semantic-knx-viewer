@@ -66,14 +66,19 @@ func TestLoadGatewayDefaults(t *testing.T) {
 }
 
 func TestLoadGatewayErrorsDoNotEchoCredentials(t *testing.T) {
-	_, err := Load(lookupFrom(map[string]string{
-		"GATEWAY_URL": "https://viewer:hunter2@gateway.example.com",
-	}))
-	if err == nil || !strings.Contains(err.Error(), "GATEWAY_URL") {
-		t.Fatalf("Load() error = %v, want a GATEWAY_URL error", err)
-	}
-	if strings.Contains(err.Error(), "hunter2") {
-		t.Errorf("error %q contains the password", err)
+	for _, value := range []string{
+		"https://viewer:hunter2@gateway.example.com",
+		"https://viewer@gateway.example.com/?token=hunter2",
+		"https://gateway.example.com/?access_token=hunter2",
+		"https://gateway.example.com/#hunter2",
+	} {
+		_, err := Load(lookupFrom(map[string]string{"GATEWAY_URL": value}))
+		if err == nil || !strings.Contains(err.Error(), "GATEWAY_URL") {
+			t.Fatalf("Load(%q) error = %v, want a GATEWAY_URL error", value, err)
+		}
+		if strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "viewer@") {
+			t.Errorf("error %q echoes a secret", err)
+		}
 	}
 }
 

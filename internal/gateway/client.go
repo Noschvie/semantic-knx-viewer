@@ -59,7 +59,8 @@ type Config struct {
 	MaxAttempts int
 	// MaxRetryWait caps the wait between attempts and the Retry-After the
 	// client is willing to honour, default 5s. A longer Retry-After ends the
-	// call with KindRateLimited so a page can offer a manual retry.
+	// call at once with the kind of its status (KindRateLimited for 429,
+	// KindServer for 503), so a page can offer a manual retry.
 	MaxRetryWait time.Duration
 	// AuthCooldown is how long requests fail fast after the gateway rejected
 	// the credentials or a fresh token, default 10s.
@@ -183,6 +184,7 @@ func (c *Client) get(ctx context.Context, path string, query url.Values) (*respo
 	start := c.now()
 	token, err := c.tokens.get(ctx)
 	if err != nil {
+		c.logFailure("GET", path, err, c.now().Sub(start))
 		return nil, err
 	}
 	resp, err := c.send(ctx, c.apiRequest(target, token))
@@ -202,6 +204,10 @@ func (c *Client) get(ctx context.Context, path string, query url.Values) (*respo
 			return nil, err
 		}
 		if resp, err = c.send(ctx, c.apiRequest(target, fresh)); err != nil {
+			var gwErr *Error
+			if errors.As(err, &gwErr) {
+				gwErr.Attempts += attempts // count the first read as well
+			}
 			c.logFailure("GET", path, err, c.now().Sub(start))
 			return nil, err
 		}
@@ -382,7 +388,7 @@ func statusError(resp *response, tokenRequest bool) *Error {
 	return gwErr
 }
 
-func (c *Client) logFailure(op, path string, err error, took time.Duration) {
+func (c *Client) logFailure(op, path string, err error, took time.Duration, extra ...any) {
 	level := slog.LevelWarn
 	kind := KindOf(err)
 	if kind == KindNotFound || kind == KindCanceled {
@@ -393,6 +399,7 @@ func (c *Client) logFailure(op, path string, err error, took time.Duration) {
 	if errors.As(err, &gwErr) {
 		attrs = append(attrs, "status", gwErr.Status, "attempts", gwErr.Attempts)
 	}
+	attrs = append(attrs, extra...)
 	c.logger.Log(context.Background(), level, "gateway request failed", attrs...)
 }
 

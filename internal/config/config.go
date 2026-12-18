@@ -253,14 +253,19 @@ func loadOIDC(get func(name, fallback string) string, basePath string) (OIDCConf
 	return cfg, nil
 }
 
-// redactURL hides a password in a URL for error messages; a value that does
-// not parse is not echoed at all, as it may still carry credentials.
+// redactURL shows only scheme, host and path of a URL for error messages:
+// user info, query and fragment may carry credentials or tokens. A value that
+// does not parse is not echoed at all.
 func redactURL(value string) string {
 	parsed, err := url.Parse(value)
 	if err != nil {
 		return "(unparsable)"
 	}
-	return parsed.Redacted()
+	safe := url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: parsed.Path}
+	if parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
+		return safe.String() + " (credentials, query or fragment hidden)"
+	}
+	return safe.String()
 }
 
 // NormalizeBasePath checks BASE_PATH and returns it with a leading slash and
