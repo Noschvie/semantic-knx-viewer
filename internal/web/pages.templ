@@ -1,0 +1,32 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+templ OverviewPage(meta PageMeta) {
+	@Layout(meta) {
+		@pageHeading("", "Overview", "Live KNX data from the semantic-knx-gateway.")
+		@placeholderPanel("Overview", "The overview with the number of datapoints, rooms and recent changes arrives in a later phase.")
+	}
+}
+
+templ DatapointsPage(meta PageMeta) {
+	@Layout(meta) {
+		@pageHeading("", "Datapoints", "All datapoints with their current values.")
+		@placeholderPanel("Datapoints", "The datapoint list arrives in a later phase.")
+	}
+}
+
+templ ServicePage(meta PageMeta) {
+	@Layout(meta) {
+		@pageHeading("", "Service", "Status of the gateway and its database.")
+		@placeholderPanel("Service", "The status of the gateway and its database arrives in a later phase.")
+	}
+}
+
+templ placeholderPanel(eyebrow, text string) {
+	<section class="info-panel panel">
+		<div class="panel-heading"><div><div class="eyebrow">{ eyebrow }</div><h2>Coming soon</h2></div></div>
+		<p class="empty-hint">{ text }</p>
+	</section>
+}
