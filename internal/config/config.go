@@ -146,7 +146,7 @@ func loadOIDC(get func(name, fallback string) string, basePath string) (OIDCConf
 	cfg := OIDCConfig{
 		BasePath:     basePath,
 		IssuerURL:    get("OIDC_ISSUER_URL", ""),
-		InternalURL:  strings.TrimRight(get("OIDC_INTERNAL_URL", ""), "/"),
+		InternalURL:  get("OIDC_INTERNAL_URL", ""),
 		ClientID:     get("OIDC_CLIENT_ID", "semantic-knx-viewer"),
 		ClientSecret: get("OIDC_CLIENT_SECRET", ""),
 		CallbackURL:  get("OIDC_CALLBACK_URL", ""),

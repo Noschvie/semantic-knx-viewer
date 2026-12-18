@@ -2,7 +2,7 @@
 
 **Status:** Draft (decisions in section 6 accepted)  
 **Date:** 2026-12-18  
-**Basis:** [Web GUI specification](WEB_GUI_SPECIFICATION_EN.md) (referred to below as "spec"; the German original is frozen and no longer updated)  
+**Basis:** [Web GUI specification v0.3](WEB_GUI_SPECIFICATION_EN.md) (referred to below as "spec"; the German original is frozen and no longer updated)  
 **Gateway:** semantic-knx-gateway [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18) or later
 
 This plan splits the first version of the viewer into phases that can each be reviewed, tested and released on their own. Requirements are defined in the spec; this document only says in which order they are built, what each phase delivers and when it counts as done. Where this plan and the spec disagree, the spec wins.
