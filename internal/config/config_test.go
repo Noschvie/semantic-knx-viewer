@@ -4,6 +4,7 @@
 package config
 
 import (
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -89,6 +90,36 @@ func TestLoadGatewayDefaults(t *testing.T) {
 	}
 	if cfg.GatewayClientID != "semantic-knx-viewer" || cfg.GatewayTimeout != 10*time.Second {
 		t.Errorf("defaults = %q, %s", cfg.GatewayClientID, cfg.GatewayTimeout)
+	}
+}
+
+func TestLoadOIDCErrorsDoNotEchoCredentials(t *testing.T) {
+	valid := map[string]string{
+		"OIDC_ISSUER_URL":    "https://auth.example.com/realms/home",
+		"OIDC_CLIENT_SECRET": "s",
+		"OIDC_CALLBACK_URL":  "https://knx.example.com/auth/callback",
+	}
+	for name, value := range map[string]string{
+		// Credentials alone are rejected, also in an otherwise valid URL.
+		"OIDC_ISSUER_URL":   "https://admin:hunter2@auth.example.com/realms/home",
+		"OIDC_INTERNAL_URL": "http://kc:hunter2@keycloak:8080/realms/home#hunter2",
+		"OIDC_CALLBACK_URL": "https://user:hunter2@knx.example.com/wrong?token=hunter2",
+	} {
+		env := maps.Clone(valid)
+		env[name] = value
+		_, err := Load(lookupFrom(env))
+		if err == nil || !strings.Contains(err.Error(), name) {
+			t.Fatalf("%s=%q: error %v, want one naming %s", name, value, err, name)
+		}
+		if strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "@") {
+			t.Errorf("%s: error %q echoes a secret", name, err)
+		}
+	}
+	// A callback with the wrong path names the redacted URL in the error.
+	env := maps.Clone(valid)
+	env["OIDC_CALLBACK_URL"] = "https://knx.example.com/wrong"
+	if _, err := Load(lookupFrom(env)); err == nil || !strings.Contains(err.Error(), `"https://knx.example.com/wrong"`) {
+		t.Errorf("wrong callback path: %v", err)
 	}
 }
 

@@ -59,13 +59,13 @@ The viewer signs users in with Keycloak (OIDC Authorization Code with PKCE) and 
 
 | Variable | Rules |
 |---|---|
-| `OIDC_ISSUER_URL` | URL of the realm, for example `https://auth.example.com/realms/home`, without query or fragment. It must be the **issuer** that Keycloak writes into its tokens, so use the public address. The realm is configured here only, never in code. |
+| `OIDC_ISSUER_URL` | URL of the realm, for example `https://auth.example.com/realms/home`, without credentials, query or fragment. It must be the **issuer** that Keycloak writes into its tokens, so use the public address. The realm is configured here only, never in code. |
 | `OIDC_CLIENT_ID` | Client ID of the confidential client. The access token must have been issued to this client. |
 | `OIDC_CLIENT_SECRET` | Required with `OIDC_ISSUER_URL`; an error without it. Setting it without `OIDC_ISSUER_URL` is an error as well. |
-| `OIDC_CALLBACK_URL` | Address the **browser** reaches the callback at: `https://knx.example.com/auth/callback`, or with a base path `https://home.example.com/knx/auth/callback`. The path must be exactly `BASE_PATH` + `/auth/callback`. The post-logout address, where Keycloak sends the browser after sign-out, is derived from it: the viewer root (`https://knx.example.com/`). |
+| `OIDC_CALLBACK_URL` | Address the **browser** reaches the callback at: `https://knx.example.com/auth/callback`, or with a base path `https://home.example.com/knx/auth/callback`. The path must be exactly `BASE_PATH` + `/auth/callback`; no credentials, query or fragment. The post-logout address, where Keycloak sends the browser after sign-out, is derived from it: the viewer root (`https://knx.example.com/`). |
 | `OIDC_REQUIRED_ROLE` | Name of a **client role** of `OIDC_CLIENT_ID`. It is read from `resource_access.<client id>.roles` of the access token. A realm role does not count. |
 | `OIDC_COOKIE_SECURE` | `true` (default) sets the `Secure` attribute on the session cookies. Use `false` only for local tests with a plain `http://` callback, because browsers drop `Secure` cookies on `http://`. |
-| `OIDC_INTERNAL_URL` | Optional address of Keycloak inside the container network, for example `http://keycloak:8080/realms/home`. The viewer then fetches the discovery document, keys and tokens from there, while the issuer and the browser redirects stay on the public URL. |
+| `OIDC_INTERNAL_URL` | Optional address of Keycloak inside the container network, for example `http://keycloak:8080/realms/home`, without credentials, query or fragment. The viewer then fetches the discovery document, keys and tokens from there, while the issuer and the browser redirects stay on the public URL. |
 | `SESSION_MAX_AGE`, `SESSION_IDLE_TIMEOUT` | 1 minute to 30 days (`720h`). `SESSION_IDLE_TIMEOUT` must not exceed `SESSION_MAX_AGE`. The idle timeout renews with every request. |
 
 Sessions are kept in the memory of the viewer. A restart of the container signs everyone out, and the viewer cannot be run as several instances behind a load balancer.
@@ -114,4 +114,4 @@ Choose `POLL_INTERVAL` and `METRICS_CACHE_TTL` together: reloading more often th
 
 ## Logs
 
-The viewer writes JSON lines to standard output: start-up, warnings (no sign-in, no gateway) and errors. They contain no secrets, tokens or gateway error details. `docker-compose.yml` rotates them (3 files of 10 MB).
+The viewer writes JSON lines to standard output: start-up, warnings (no sign-in, no gateway) and errors. They contain no secrets, tokens or gateway error details; a URL in an error message about a setting is shown without credentials, query and fragment. `docker-compose.yml` rotates them (3 files of 10 MB).
