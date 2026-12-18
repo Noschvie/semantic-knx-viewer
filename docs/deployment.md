@@ -23,7 +23,7 @@ docker compose logs -f semantic-knx-viewer
 
 The log shows `viewer started` with the version. The container is healthy when `docker compose ps` says `healthy`; the check calls `/healthz` through the binary itself (`semantic-knx-viewer healthcheck`), because the image has no shell or curl.
 
-The container runs as a non-root user, needs no volume and stores nothing. Compose limits it to 0.5 CPU and 256 MB of memory and sets `GOMEMLIMIT=200MiB`, so the Go runtime frees memory before it reaches the limit. Most of the memory is the history cache: two histories of one million events each take about 55 MB, up to 80 MB while they are read. A smaller limit is enough when nobody opens long ranges of busy datapoints, but below about 128 MB the container can be killed for lack of memory; keep `GOMEMLIMIT` about 50 MB below the limit.
+The container runs as a non-root user, needs no volume and stores nothing. Compose limits it to 0.5 CPU and 384 MB of memory and sets `GOMEMLIMIT=300MiB`, so the Go runtime frees memory before it reaches the limit. Most of the memory is the history cache. It holds up to 2,000,000 events; while cached histories are refreshed, their old versions stay until the new ones are read, so in the worst case 4,000,000 events are held: about 110 MB of heap, up to 175 MB at the peak of the reads, and about 260 MB taken from the system. A smaller limit is enough when nobody opens long ranges of busy datapoints, but then the container can be killed for lack of memory; keep `GOMEMLIMIT` about 80 MB below the limit.
 
 > **Keep `.env` private.** It holds the Keycloak and gateway secrets. It is listed in `.gitignore`; never commit it.
 
@@ -132,7 +132,7 @@ Example: `https://home.example.com/knx/`, where `home.example.com` already serve
 | Sign-in works but "Access denied" appears | The user lacks the client role, or the role is a realm role, or `OIDC_REQUIRED_ROLE` differs in name or case, or the role is not in the access token (see Keycloak client, step 7). |
 | The sign-in page says "Keycloak is not reachable" or "Sign-in failed" | The container cannot reach `OIDC_ISSUER_URL`, or `iss` differs from it (internal address, `/auth` prefix, trailing differences). Set `OIDC_INTERNAL_URL` and Keycloak's `KC_HOSTNAME` as described above. |
 | Everyone is signed out suddenly | The container was restarted or updated; sessions are in memory. |
-| The container restarts while long histories are open, `docker inspect` shows `OOMKilled` | The memory limit is too small for the history cache. Keep the 256 MB of `docker-compose.yml`, with `GOMEMLIMIT` about 50 MB below it. |
+| The container restarts while long histories are open, `docker inspect` shows `OOMKilled` | The memory limit is too small for the history cache. Keep the 384 MB of `docker-compose.yml`, with `GOMEMLIMIT` about 80 MB below it. |
 | Everything reads "Not available", the status is "Unknown" | `GATEWAY_URL` is empty, or the gateway is unreachable, or `GATEWAY_CLIENT_ID` / `GATEWAY_CLIENT_SECRET` do not match the gateway's `OAUTH_CLIENTS`. The reason is shown with each figure and in the log (without secrets). |
 | Links or the style sheet fail below a path (404) | `BASE_PATH` and the proxy disagree: the proxy strips the prefix, or `BASE_PATH` is missing. The proxy must keep `/knx`. |
 | Times are one or two hours off | `TZ` is not set; the default is `UTC`. |

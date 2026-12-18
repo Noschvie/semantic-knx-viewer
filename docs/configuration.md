@@ -31,7 +31,7 @@ For setting up Keycloak, the gateway client and a reverse proxy see [deployment.
 | `METRICS_CACHE_TTL_DAILY` | `15m` | no | Cache period of the events per day |
 | `LAST_EVENT_WARN_AFTER` | `60m` | no | Age of the newest event that turns the `last-event` check to a warning |
 
-Only used by `docker-compose.yml`, not by the viewer: `IMAGE_TAG` (default `latest`) and `VIEWER_PORT` (default `8091`, the port published on the host). `docker-compose.yml` also sets `GOMEMLIMIT=200MiB` for the Go runtime (see [deployment.md](deployment.md#install)).
+Only used by `docker-compose.yml`, not by the viewer: `IMAGE_TAG` (default `latest`) and `VIEWER_PORT` (default `8091`, the port published on the host). `docker-compose.yml` also sets `GOMEMLIMIT=300MiB` for the Go runtime (see [deployment.md](deployment.md#install)).
 
 ## General
 
@@ -66,7 +66,7 @@ The viewer signs users in with Keycloak (OIDC Authorization Code with PKCE) and 
 | `OIDC_REQUIRED_ROLE` | Name of a **client role** of `OIDC_CLIENT_ID`. It is read from `resource_access.<client id>.roles` of the access token. A realm role does not count. |
 | `OIDC_COOKIE_SECURE` | `true` (default) sets the `Secure` attribute on the session cookies. Use `false` only for local tests with a plain `http://` callback, because browsers drop `Secure` cookies on `http://`. |
 | `OIDC_INTERNAL_URL` | Optional address of Keycloak inside the container network, for example `http://keycloak:8080/realms/home`, without credentials, query or fragment. The viewer then fetches the discovery document, keys and tokens from there, while the issuer and the browser redirects stay on the public URL. |
-| `SESSION_MAX_AGE`, `SESSION_IDLE_TIMEOUT` | 1 minute to 30 days (`720h`). `SESSION_IDLE_TIMEOUT` must not exceed `SESSION_MAX_AGE`. The idle timeout renews with every request, including the automatic reloads of a visible page: a tab that stays open and visible keeps the session alive until `SESSION_MAX_AGE`. Only hidden tabs and closed browsers run into the idle timeout. |
+| `SESSION_MAX_AGE`, `SESSION_IDLE_TIMEOUT` | 1 minute to 30 days (`720h`). `SESSION_IDLE_TIMEOUT` must not exceed `SESSION_MAX_AGE`. The idle timeout renews with every request, including the automatic reloads of a visible page: while `POLL_INTERVAL` is shorter than `SESSION_IDLE_TIMEOUT` (as with the defaults), a tab that stays open and visible keeps the session alive until `SESSION_MAX_AGE`. Hidden tabs and closed browsers run into the idle timeout, and so does a visible tab when `POLL_INTERVAL` is longer. |
 
 Sessions are kept in the memory of the viewer. A restart of the container signs everyone out, and the viewer cannot be run as several instances behind a load balancer.
 
@@ -109,7 +109,7 @@ Choose `POLL_INTERVAL` and `METRICS_CACHE_TTL` together: reloading more often th
 
 ## Limits that are not configurable
 
-- A history range is at most one calendar month; a read is capped at 1,000,000 events per range. At most 8 histories and 2,000,000 events in total are cached, and at most 2 histories are read at a time.
+- A history range is at most one calendar month; a read is capped at 1,000,000 events per range. At most 8 histories and 2,000,000 events in total are cached, and at most 2 histories are read at a time. While cached histories are refreshed, their old versions are kept until the new ones are read, so up to 4,000,000 events can be in memory (see [deployment.md](deployment.md#install) for the memory limit).
 - The server answers within 30 seconds, waits 5 seconds for request headers and shuts down within 10 seconds after `SIGTERM`.
 
 ## Logs
