@@ -1,0 +1,57 @@
+# Semantic KNX Viewer - operation with the pre-built image from GHCR
+#
+#   docker compose up -d                          # start
+#   docker compose pull && docker compose up -d   # update
+#
+# IMAGE_TAG (in .env) selects the version: latest (newest release, default),
+# development, or a pinned release such as 0.1.0 (recommended for production).
+#
+# For work on the code, build locally: docker build -t semantic-knx-viewer .
+
+services:
+  semantic-knx-viewer:
+    image: ghcr.io/noschvie/semantic-knx-viewer:${IMAGE_TAG:-latest}
+    container_name: semantic-knx-viewer
+    # The viewer listens on 8091 inside the container; change VIEWER_PORT to
+    # publish it on another host port.
+    ports:
+      - "${VIEWER_PORT:-8091}:8091"
+    # The history cache holds up to 2,000,000 events; while cached histories
+    # are refreshed, their old versions stay until the new ones are read, so
+    # up to 4,000,000 events (about 110 MB of heap, up to 175 MB at the peak
+    # of the reads). GOMEMLIMIT makes the Go runtime collect garbage before
+    # it reaches the container limit.
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 384M
+    environment:
+      GOMEMLIMIT: 300MiB
+      TZ: ${TZ:-UTC}
+      BASE_PATH: ${BASE_PATH:-}
+      # Required: without sign-in everyone who reaches the port can read the
+      # KNX data. The no-sign-in mode is for development outside this file.
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:?set OIDC_ISSUER_URL in .env, see .env.example}
+      OIDC_INTERNAL_URL: ${OIDC_INTERNAL_URL:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-semantic-knx-viewer}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_CALLBACK_URL: ${OIDC_CALLBACK_URL:?set OIDC_CALLBACK_URL in .env, see .env.example}
+      OIDC_REQUIRED_ROLE: ${OIDC_REQUIRED_ROLE:-knx-viewer}
+      OIDC_COOKIE_SECURE: ${OIDC_COOKIE_SECURE:-true}
+      SESSION_MAX_AGE: ${SESSION_MAX_AGE:-8h}
+      SESSION_IDLE_TIMEOUT: ${SESSION_IDLE_TIMEOUT:-1h}
+      GATEWAY_URL: ${GATEWAY_URL:-}
+      GATEWAY_CLIENT_ID: ${GATEWAY_CLIENT_ID:-semantic-knx-viewer}
+      GATEWAY_CLIENT_SECRET: ${GATEWAY_CLIENT_SECRET:-}
+      GATEWAY_TIMEOUT: ${GATEWAY_TIMEOUT:-10s}
+      POLL_INTERVAL: ${POLL_INTERVAL:-30s}
+      METRICS_CACHE_TTL: ${METRICS_CACHE_TTL:-60s}
+      METRICS_CACHE_TTL_DAILY: ${METRICS_CACHE_TTL_DAILY:-15m}
+      LAST_EVENT_WARN_AFTER: ${LAST_EVENT_WARN_AFTER:-60m}
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

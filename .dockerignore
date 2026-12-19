@@ -1,0 +1,13 @@
+# Only go.mod, go.sum (if present), cmd/ and internal/ are needed for the image.
+**/*_test.go
+*.md
+Dockerfile
+.dockerignore
+.git
+.github
+.idea
+docs
+e2e
+scripts
+.env*
+docker-compose.yml

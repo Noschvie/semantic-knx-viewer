@@ -1,0 +1,272 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import "strconv"
+
+// Layout is the app shell, ported from the Phylax Syslog Viewer (design v2):
+// a sticky header with the top bar (brand, the pages, user menu), the page in
+// <main> and the status bar. Below 45rem the pages move into a second row of
+// the header that scrolls sideways; with JavaScript the phone header with the
+// navigation drawer replaces it.
+templ Layout(meta PageMeta) {
+	<!DOCTYPE html>
+	<html lang="en" data-theme="light">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+			<meta name="color-scheme" content="light dark"/>
+			<meta name="htmx-config" content='{"includeIndicatorStyles":false,"historyCacheSize":0}'/>
+			<title>{ meta.Title } · Semantic KNX Viewer</title>
+			<link rel="preload" href={ appURL(ctx, "/static/geist-latin.woff2") } as="font" type="font/woff2" crossorigin/>
+			<link rel="preload" href={ appURL(ctx, "/static/geist-mono-latin.woff2") } as="font" type="font/woff2" crossorigin/>
+			<link rel="icon" href={ assetURL(ctx, meta.AssetVersion, "/static/favicon.svg") } type="image/svg+xml"/>
+			<link rel="stylesheet" href={ assetURL(ctx, meta.AssetVersion, "/static/app.css") }/>
+			// blocking on purpose: sets the theme before the first paint
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/theme.js") }></script>
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/htmx.min.js") } defer></script>
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/app.js") } defer></script>
+		</head>
+		<body hx-boost="true">
+			// The first thing a keyboard reaches (WCAG 2.4.1).
+			<a class="skip sr-only" href="#main">Skip to content</a>
+			<div class="app-shell" data-poll={ strconv.Itoa(meta.PollSeconds) }>
+				<header class="top">
+					<div class="tb">
+						<div class="shell-in tb-in">
+							<span class="tb-brand">
+								<a class="brand" href={ appURL(ctx, "/") } aria-label="Semantic KNX Viewer home">
+									<span class="brand-mark" aria-hidden="true">K</span>
+									<span class="brand-name">Semantic KNX</span>
+								</a>
+							</span>
+							if meta.ShowNav() {
+								<nav class="tb-groups" aria-label="Main">
+									for _, item := range navItems {
+										@navLink(item, meta.Nav == item.Key)
+									}
+								</nav>
+							}
+							<span class="tb-fill"></span>
+							@userMenu(meta)
+						</div>
+					</div>
+					if meta.ShowNav() {
+						@phoneHeader(meta)
+					}
+				</header>
+				<main id="main" tabindex="-1" class="main-content">
+					<div class="page-body">
+						if len(meta.Crumbs) > 0 {
+							@crumbs(meta.Crumbs)
+						}
+						{ children... }
+					</div>
+				</main>
+				if meta.Nav != "" {
+					@statusBar(meta)
+				}
+				if meta.ShowNav() {
+					@navDrawer(meta)
+					@accountSheet(meta)
+				}
+			</div>
+		</body>
+	</html>
+}
+
+// navItems are the pages of the top bar, in this order.
+var navItems = []NavItem{
+	{Key: "overview", Path: "/", Label: "Overview"},
+	{Key: "datapoints", Path: "/datapoints", Label: "Datapoints"},
+	{Key: "service", Path: "/service", Label: "Service"},
+}
+
+templ navLink(item NavItem, current bool) {
+	if current {
+		<a class="tb-group" href={ appURL(ctx, item.Path) } aria-current="page">{ item.Label }</a>
+	} else {
+		<a class="tb-group" href={ appURL(ctx, item.Path) }>{ item.Label }</a>
+	}
+}
+
+// userMenu is the menu at the right end of the top bar: a <details> element,
+// so it opens without JavaScript; app.js closes it on Escape and on a click
+// elsewhere. Signed in it shows the user, the role, the theme and Sign out;
+// without Keycloak the "No sign-in" badge and its explanation as text.
+templ userMenu(meta PageMeta) {
+	<details class="usermenu" data-menu>
+		if !meta.AuthEnabled {
+			<summary class="um-btn um-badge">
+				<span class="auth-badge open">No sign-in</span>
+				<span class="um-caret" aria-hidden="true">▼</span>
+			</summary>
+		} else if meta.Username != "" {
+			<summary class="um-btn" aria-label={ "Account: " + meta.Username }>
+				<span class="avatar" aria-hidden="true">{ initial(meta.Username) }</span>
+				<span class="um-first">{ meta.Username }</span>
+				<span class="um-caret" aria-hidden="true">▼</span>
+			</summary>
+		} else {
+			<summary class="um-btn um-plain">
+				<span>Theme</span>
+				<span class="um-caret" aria-hidden="true">▼</span>
+			</summary>
+		}
+		<div class="um-menu">
+			@accountMenu(meta)
+		</div>
+	</details>
+}
+
+// accountMenu is the content of the user menu and of the phone's account
+// sheet: who is signed in (or the No sign-in notice), the theme, Sign out.
+templ accountMenu(meta PageMeta) {
+	if !meta.AuthEnabled {
+		<div class="um-who">
+			<div class="um-name">No sign-in</div>
+			<p class="um-text">No Keycloak is configured (<code>OIDC_ISSUER_URL</code>): everyone who reaches this port can read the KNX data. Use only in a trusted network.</p>
+		</div>
+	} else if meta.Username != "" {
+		<div class="um-who">
+			<div class="um-name">{ meta.Username }</div>
+			<div class="um-role">{ meta.Role }</div>
+		</div>
+	}
+	<div class="um-theme">
+		<span>Theme</span>
+		@themeSwitch()
+	</div>
+	<p class="um-note" data-theme-note>Auto follows your system</p>
+	if meta.AuthEnabled && meta.Username != "" {
+		<div class="um-rule"></div>
+		@signOut(meta, "um-item")
+	}
+}
+
+// themeSwitch is the segmented Light / Dark / Auto control; app.js marks the
+// stored choice.
+templ themeSwitch() {
+	<div class="seg" role="group" aria-label="Theme">
+		<button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+		<button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+		<button type="button" data-theme-choice="auto" aria-pressed="true">Auto</button>
+	</div>
+}
+
+templ signOut(meta PageMeta, class string) {
+	<form method="post" action={ appURL(ctx, "/auth/logout") } hx-boost="false">
+		<input type="hidden" name="csrf_token" value={ meta.CSRFToken }/>
+		<button class={ class } type="submit">Sign out</button>
+	</form>
+}
+
+// phoneHeader is the header below 45rem when JavaScript runs: menu button,
+// the area's name, avatar. The buttons open the navigation drawer and the
+// account sheet (app.js). Without JavaScript the top bar stays, with the
+// pages in a row that scrolls sideways.
+templ phoneHeader(meta PageMeta) {
+	<div class="ph">
+		<button class="ph-btn ph-menu" type="button" data-dialog="nav-drawer" aria-label="Open navigation" aria-haspopup="dialog"><span class="burger" aria-hidden="true"><span></span><span></span><span></span></span></button>
+		<span class="ph-title">{ areaLabel(meta.Nav) }</span>
+		<button class="ph-btn ph-me" type="button" data-dialog="account-sheet" aria-haspopup="dialog" aria-label={ accountLabel(meta) }>
+			if !meta.AuthEnabled {
+				<span class="auth-badge open">No sign-in</span>
+			} else {
+				<span class="avatar" aria-hidden="true">{ initial(meta.Username) }</span>
+			}
+		</button>
+	</div>
+}
+
+// navDrawer is the phone navigation: a modal <dialog> with the brand, the
+// pages, the theme and Sign out.
+templ navDrawer(meta PageMeta) {
+	<dialog id="nav-drawer" class="drawer" aria-label="Navigation">
+		<div class="dr">
+			<div class="dr-brand">
+				<span class="brand-mark" aria-hidden="true">K</span>
+				<span>Semantic KNX</span>
+				<button class="dr-close" type="button" data-close aria-label="Close navigation">×</button>
+			</div>
+			<nav aria-label="Main">
+				for _, item := range navItems {
+					if meta.Nav == item.Key {
+						<a class="dr-item" href={ appURL(ctx, item.Path) } aria-current="page">{ item.Label }</a>
+					} else {
+						<a class="dr-item" href={ appURL(ctx, item.Path) }>{ item.Label }</a>
+					}
+				}
+			</nav>
+			<div class="dr-foot">
+				<div class="dr-theme">
+					<span>Theme</span>
+					@themeSwitch()
+				</div>
+				if meta.AuthEnabled && meta.Username != "" {
+					@signOut(meta, "dr-item")
+				}
+			</div>
+		</div>
+	</dialog>
+}
+
+// accountSheet is the phone's account menu: the user menu's content in a
+// modal under the avatar, without navigation.
+templ accountSheet(meta PageMeta) {
+	<dialog id="account-sheet" class="sheet" aria-label="Account">
+		<div class="as-head">
+			<span>Account</span>
+			<button class="dr-close" type="button" data-close aria-label="Close account menu">×</button>
+		</div>
+		<div class="as-body">
+			@accountMenu(meta)
+		</div>
+	</dialog>
+}
+
+// crumbs is the trail of a page below the second level: links up to the page
+// itself, which is plain text.
+templ crumbs(trail []Crumb) {
+	<nav class="crumbs" aria-label="Breadcrumb">
+		for i, crumb := range trail {
+			if i > 0 {
+				<span class="crumb-separator" aria-hidden="true">/</span>
+			}
+			if crumb.Href != "" {
+				<a href={ appURL(ctx, crumb.Href) }>{ crumb.Label }</a>
+			} else {
+				<span id="crumb-current" aria-current="page">{ crumb.Label }</span>
+			}
+		}
+	</nav>
+}
+
+// pageHeading draws the title of a page with the Read-only marker. The
+// eyebrow above it is optional: the top-level pages pass none, because the
+// brand and the active tab of the top bar already name the app and the page.
+templ pageHeading(eyebrow, title, subtitle string) {
+	<div class="page-heading">
+		<div>
+			if eyebrow != "" {
+				<div class="eyebrow">{ eyebrow }</div>
+			}
+			<h1>{ title }</h1>
+			<p class="subtitle">{ subtitle }</p>
+		</div>
+		<div class="readonly-badge"><span class="lock-icon" aria-hidden="true">▣</span> Read-only</div>
+	</div>
+}
+
+// statusBar is fixed to the bottom of the window. Its segments show the same
+// overall status as the Gateway tile and reload themselves (app.js); the state
+// is always written out, never shown by colour alone.
+templ statusBar(meta PageMeta) {
+	<footer class="status-bar" aria-label="Status">
+		<div class="status-bar-segments" data-refresh-url={ appURL(ctx, "/fragments/status") }>
+			@statusSegments(StatusView{Status: meta.Status, TimeZone: meta.TimeZone})
+		</div>
+		<span class="status-version" title="Semantic KNX Viewer">{ meta.Version }</span>
+	</footer>
+}

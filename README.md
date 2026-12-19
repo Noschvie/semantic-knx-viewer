@@ -1,25 +1,30 @@
 # Semantic KNX Viewer
 
+[![Test](https://github.com/Noschvie/semantic-knx-viewer/actions/workflows/test.yml/badge.svg)](https://github.com/Noschvie/semantic-knx-viewer/actions/workflows/test.yml)
+[![Docker Build](https://github.com/Noschvie/semantic-knx-viewer/actions/workflows/docker-build.yml/badge.svg)](https://github.com/Noschvie/semantic-knx-viewer/actions/workflows/docker-build.yml)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 
 Read-only web GUI for [semantic-knx-gateway](https://github.com/Noschvie/semantic-knx-gateway). It shows the gateway's health, event statistics and datapoints in a browser: a dashboard for the state of the installation, a datapoint browser with current values, and the history of each datapoint.
 
 The viewer talks to the gateway only through its REST API (KNX IoT 3rd Party API plus vendor extensions). It never accesses the database, the KNX bus or gateway internals directly, and it never writes values to the bus.
 
-> **Status:** Specification phase. There is no code yet; the design is being reviewed in the gateway repository (see [Specification](#specification)).
+> **Status:** In development, not released yet. Done: sign-in with Keycloak, the gateway client, Overview, Service, Datapoints, the history with ranges up to one calendar month, and the quality suite (browser tests, contrast, keyboard, load and visual snapshots). Next: the first release (see [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)). Installation and configuration: see [Documentation](#documentation).
 
-## Planned Features
+## Features
+
+Implemented:
 
 - **Overview (dashboard)**, modelled on the Phylax Syslog Viewer:
   - Status tiles for gateway health, events in the last 24 hours, datapoints with state / total, and database size
   - Events per hour (last 24 hours) and events per day (last 31 days) as server-rendered SVG charts, each also available as a table
   - The five most active datapoints of the last 24 hours, linked to their detail page
 - **Service page** with the gateway's individual health checks (API, database, KNX connection, semantic layer, age of the last event)
-- **Datapoints**: list with full-text search across name, group address, DPT and ID, and a detail page with properties, semantic context and history
-- **History** for selectable time ranges up to one calendar month, as a chart suited to the datapoint type and as an accessible table
-- **Sign-in with Keycloak** (OIDC Authorization Code with PKCE); the gateway is accessed with a dedicated client that has `read` scope only
+- **Datapoints**: list with search across name, group address, DPT and ID, and a detail page with the current value and properties
+- **History** on the detail page for 24 hours, 7 days, 1 month or a custom range up to one calendar month (entered in `TZ`; ambiguous or non-existent local times at daylight saving changes are rejected): a step chart where the type allows it (reduced to time slices for very many events, the table stays complete) and an event table, newest first, with imported events and DPT changes marked
+- **Sign-in with Keycloak** (OIDC Authorization Code with PKCE, client role check, session timeouts, Keycloak sign-out); the gateway is accessed with a dedicated client that has `read` scope only
 - **Container time zone** (`TZ`) for all times, shown in the status bar
-- Light and dark theme, usable on desktop, tablet and phone, WCAG 2.2 AA as the target
+- Light and dark theme, usable on desktop, tablet and phone
+- WCAG 2.2 AA as the target: contrast of text, control borders and focus rings, keyboard operation and visible focus are checked by the browser tests
 
 ## Architecture
 
@@ -39,16 +44,35 @@ semantic-knx-gateway REST API (/api/v2)
 - Statistics are cached in the viewer and shared by all sessions, so the gateway is queried at most once per cache period
 - Distributed as a Docker image for `linux/amd64` and `linux/arm64`
 
-## Specification
+## Documentation
 
-The functional and technical specification lives in the gateway repository, because it also defines the API contract the viewer depends on:
+- [configuration.md](docs/configuration.md): all environment variables with defaults and rules
+- [deployment.md](docs/deployment.md): installation with Docker Compose, Keycloak client, gateway client, Nginx Proxy Manager, troubleshooting
+- [development.md](docs/development.md): build, run, tests, conventions and releases
+- [WEB_GUI_SPECIFICATION_EN.md](docs/WEB_GUI_SPECIFICATION_EN.md): functional and technical specification (the German original [WEB_GUI_SPECIFICATION.md](docs/WEB_GUI_SPECIFICATION.md) is frozen and no longer updated)
+- [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md): phases, decisions and releases
 
-- [WEB_GUI_SPECIFICATION.md](https://github.com/Noschvie/semantic-knx-gateway/blob/docs/web-gui-specification/docs/specifications/web-gui/WEB_GUI_SPECIFICATION.md) (branch `docs/web-gui-specification`)
+The viewer requires semantic-knx-gateway [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18) or later, which provides the complete datapoint history ([#83](https://github.com/Noschvie/semantic-knx-gateway/issues/83)) and the health and statistics endpoints ([#98](https://github.com/Noschvie/semantic-knx-gateway/issues/98)).
 
-Gateway changes the viewer depends on:
+### Gateway access
 
-- [semantic-knx-gateway#83](https://github.com/Noschvie/semantic-knx-gateway/issues/83): complete, pageable datapoint history (A1)
-- [semantic-knx-gateway#98](https://github.com/Noschvie/semantic-knx-gateway/issues/98): reliable health and statistics endpoints (A5)
+The viewer signs in to the gateway with its own OAuth client (`client_credentials`, scope `read`). Define it in the gateway's `OAUTH_CLIENTS` and give the same values to the viewer:
+
+```text
+# gateway .env
+OAUTH_CLIENTS={"semantic-knx-viewer":{"secret":"<secret>","allowedGrantTypes":["client_credentials"],"allowedScopes":["read"]}}
+
+# viewer .env
+GATEWAY_URL=https://gateway.example.com
+GATEWAY_CLIENT_ID=semantic-knx-viewer
+GATEWAY_CLIENT_SECRET=<secret>
+```
+
+`GATEWAY_CLIENT_SECRET` is required when `GATEWAY_URL` is set. The token is kept in memory only and renewed automatically, for example after a gateway restart. Each attempt times out after `GATEWAY_TIMEOUT` (default `10s`); temporary failures are retried a few times. Error details from the gateway are never shown in the browser or the logs.
+
+### Overview and Service
+
+Without `GATEWAY_URL` every figure reads "Not available" and the status is "Unknown". With a gateway, the visible pages reload their live parts every `POLL_INTERVAL` (default `30s`); hidden tabs do not poll. The statistics are cached in the viewer and shared by all sessions: `METRICS_CACHE_TTL` (default `60s`) for the tiles, the hourly chart and the top list, `METRICS_CACHE_TTL_DAILY` (default `15m`) for the 31-day chart. The automatic reload repeats a failed retrieval after 10 seconds at the earliest (1 minute for the 31-day chart), so a gateway that is down is not asked on every page view; the Retry button may ask again after 2 seconds. `LAST_EVENT_WARN_AFTER` (default `60m`) sets when the `last-event` check turns to a warning. The day chart shows days before the oldest stored event as "No data" instead of 0, so a gateway that keeps fewer than 31 days of events is visible in the chart.
 
 ## Related Projects
 

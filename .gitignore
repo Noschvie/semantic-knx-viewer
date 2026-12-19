@@ -1,0 +1,39 @@
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs
+logs/
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+
+# Go build output
+/semantic-knx-viewer
+*.exe
+coverage.out
+
+# Core dumps of crashed processes (e.g. browsers in the e2e container)
+core
+core.[0-9]*
+
+# Node.js and Playwright artifacts
+node_modules/
+e2e/test-results/
+e2e/playwright-report/
+e2e/blob-report/

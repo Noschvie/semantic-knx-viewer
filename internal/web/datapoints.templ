@@ -1,0 +1,491 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import (
+	"strconv"
+
+	"github.com/noschvie/semantic-knx-viewer/internal/datapoints"
+	"github.com/noschvie/semantic-knx-viewer/internal/history"
+)
+
+// datapointsContent is what app.js reloads into #datapoints-live. The search
+// form sits outside, so typing is never interrupted by a reload. A list that
+// is not complete never says "no matches": it says what is missing (spec 3.4).
+templ datapointsContent(v DatapointsView) {
+	switch {
+		case v.Failed():
+			<section class="panel" aria-label="Datapoints">
+				@problemBody(v.Problem(), v.Loc)
+			</section>
+		case len(v.Snap.Items) == 0 && v.Waiting():
+			@dpProgress(v)
+		case v.Snap.Complete && v.Snap.Err == nil && len(v.Snap.Items) == 0:
+			<section class="panel">
+				<p class="empty-hint">The gateway has no datapoints.</p>
+			</section>
+		default:
+			if v.Waiting() {
+				@dpProgress(v)
+			}
+			if v.Partial() {
+				<div class="dp-note" role="status">
+					<p class="dp-note-title">{ v.IncompleteTitle() }</p>
+					<p>{ v.IncompleteText() }</p>
+					if v.CanRetry() {
+						<button type="button" class="button secondary" data-refresh-now="datapoints">Retry</button>
+					}
+				</div>
+			} else if v.Outdated() {
+				<div class="dp-note" role="status">
+					<p class="dp-note-title">The list could not be refreshed</p>
+					<p>
+						{ v.ErrorMessage() } Showing the list from
+						<time datetime={ isoTime(v.Snap.Fetched) }>{ clockTime(v.Loc, v.Snap.Fetched) }</time>.
+					</p>
+					if v.CanRetry() {
+						<button type="button" class="button secondary" data-refresh-now="datapoints">Retry</button>
+					}
+				</div>
+			}
+			if v.Page.Matches == 0 {
+				<section class="panel">
+					if v.Snap.Complete && v.State.Query != "" {
+						<p class="empty-hint">No datapoints match “{ v.State.Query }”.</p>
+						<a class="button secondary" href={ appURL(ctx, "/datapoints") }>Clear the search</a>
+					} else if v.State.Query != "" {
+						<p class="empty-hint">No match among the datapoints read so far.</p>
+					} else if v.Snap.Complete {
+						// An older, complete list that was empty; the note above says it is old.
+						<p class="empty-hint">The gateway had no datapoints.</p>
+					} else {
+						<p class="empty-hint">No datapoints could be read.</p>
+					}
+				</section>
+			} else {
+				@datapointsTable(v)
+				@pager(v)
+			}
+			<p class="dp-foot">
+				@retrieved(v.Snap.Fetched, v.Loc)
+				<button type="button" class="button secondary" data-refresh-now="datapoints">Refresh</button>
+			</p>
+	}
+	if v.Waiting() {
+		<span data-pending hidden></span>
+	}
+}
+
+templ dpProgress(v DatapointsView) {
+	<div class="dp-progress" role="status">
+		<p>{ v.Progress() }</p>
+		if v.Snap.Expected > 0 {
+			<progress value={ v.ProgressValue() } max={ v.ProgressMax() }></progress>
+		} else {
+			<progress></progress>
+		}
+	</div>
+}
+
+templ datapointsTable(v DatapointsView) {
+	<p class="dp-count" aria-live="polite">{ v.CountText() }</p>
+	<table class="dp-table">
+		<caption class="sr-only">Datapoints</caption>
+		<thead>
+			<tr>
+				<th scope="col">Name</th>
+				<th scope="col">Current value</th>
+				<th scope="col">Last update</th>
+				<th scope="col">Type</th>
+				<th scope="col">Group address</th>
+			</tr>
+		</thead>
+		<tbody>
+			for _, dp := range v.Page.Items {
+				@datapointRow(v, dp)
+			}
+		</tbody>
+	</table>
+}
+
+templ datapointRow(v DatapointsView, dp datapoints.Datapoint) {
+	{{ value := dp.Display() }}
+	<tr>
+		<th scope="row" data-label="Name"><a href={ v.RowURL(ctx, dp.ID) }>{ dp.Name() }</a></th>
+		<td data-label="Current value">
+			if value.Present {
+				<span class="dp-value">{ shorten(value.Text, 80) }</span>
+				if value.Note != "" {
+					<span class="dp-flag" title={ value.Note }>DPT changed</span>
+				}
+			} else {
+				<span class="dp-none">No current value</span>
+			}
+		</td>
+		<td data-label="Last update">
+			if !value.Present {
+				<span class="dp-none">No current value</span>
+			} else if dp.Timestamp.IsZero() {
+				<span class="dp-none">Not available</span>
+			} else {
+				<time datetime={ isoTime(dp.Timestamp) }>{ dateTimeZone(v.Loc, dp.Timestamp) }</time>
+			}
+		</td>
+		<td data-label="Type" class="mono">{ dp.DPT }</td>
+		<td data-label="Group address" class="mono">{ dp.GA }</td>
+	</tr>
+}
+
+templ pager(v DatapointsView) {
+	if v.Page.Pages > 1 {
+		<nav class="pager" aria-label="Pages">
+			if v.Page.Number > 1 {
+				<a class="button secondary" rel="prev" href={ appURL(ctx, v.ListPath(v.Page.Number-1)) }>Previous</a>
+			} else {
+				<span class="button secondary" aria-disabled="true">Previous</span>
+			}
+			<span class="pager-state">Page { number(v.Page.Number) } of { number(v.Page.Pages) }</span>
+			if v.Page.Number < v.Page.Pages {
+				<a class="button secondary" rel="next" href={ appURL(ctx, v.ListPath(v.Page.Number+1)) }>Next</a>
+			} else {
+				<span class="button secondary" aria-disabled="true">Next</span>
+			}
+		</nav>
+	}
+}
+
+// datapointHeading is the title of the detail page. A reload replaces it
+// (datapointFragment), so a page that opened with a failed read shows the
+// name once the datapoint could be read.
+templ datapointHeading(v DatapointView) {
+	<div id="dp-heading">
+		@pageHeading("Datapoint", v.Heading(), v.Subtitle())
+	</div>
+}
+
+// datapointFragment is the reload of the detail page: the live part and,
+// once the datapoint was read, its heading, breadcrumb and document title,
+// swapped out of band.
+templ datapointFragment(v DatapointView) {
+	@datapointContent(v)
+	if v.Err == nil {
+		<div id="dp-heading" hx-swap-oob="true">
+			@pageHeading("Datapoint", v.Heading(), v.Subtitle())
+		</div>
+		<span id="crumb-current" aria-current="page" hx-swap-oob="true">{ v.Heading() }</span>
+		<title>{ v.Heading() } · Semantic KNX Viewer</title>
+	}
+}
+
+// datapointContent is what app.js reloads into #datapoint-live. A datapoint
+// that is not found has no live part to retry, the page shows the way back.
+templ datapointContent(v DatapointView) {
+	if v.NotFound() {
+		<section class="panel">
+			<p class="empty-hint">The gateway has no datapoint with the ID “{ v.ID }”. It may have been removed.</p>
+			<a class="button secondary" href={ appURL(ctx, v.ListPath()) }>Back to the datapoints</a>
+		</section>
+	} else if v.Err != nil {
+		<section class="panel" aria-label="Datapoint">
+			@problemBody(v.Problem(), v.Loc)
+		</section>
+	} else {
+		<section class="panel" aria-labelledby="dp-value-heading">
+			@panelHeading("Now", "dp-value-heading", "Current value")
+			if v.Value.Present {
+				<p class="dp-big">{ v.Value.Text }</p>
+				if v.Value.Interpreted {
+					<p class="dp-original">Value as sent by the gateway: <span class="mono">{ v.Value.Original }</span></p>
+				}
+				if v.Value.Note != "" {
+					<p class="dp-note-inline">{ v.Value.Note }</p>
+				}
+				if !v.DP.Timestamp.IsZero() {
+					<p class="dp-original">Last update: <time datetime={ isoTime(v.DP.Timestamp) }>{ dateTimeZone(v.Loc, v.DP.Timestamp) }</time></p>
+				}
+			} else {
+				<p class="dp-big dp-none">No current value</p>
+				<p class="dp-original">The gateway has no state for this datapoint yet.</p>
+			}
+			<p class="dp-foot">
+				@retrieved(v.Fetched, v.Loc)
+				<button type="button" class="button secondary" data-refresh-now="datapoint">Refresh</button>
+			</p>
+		</section>
+		<section class="panel" aria-labelledby="dp-props-heading">
+			@panelHeading("Datapoint", "dp-props-heading", "Properties")
+			<dl class="facts">
+				for _, fact := range v.Facts() {
+					<div class="fact"><dt>{ fact.Label }</dt><dd>{ fact.Value }</dd></div>
+				}
+			</dl>
+			<p class="retrieved">“Writable” is a property reported by the gateway. This viewer never writes.</p>
+		</section>
+		<section class="panel" aria-labelledby="dp-context-heading">
+			@panelHeading("Semantic context", "dp-context-heading", "Device, function and location")
+			<p class="dp-none">Assignment not available</p>
+			<p class="retrieved">Nothing is derived from group addresses or names.</p>
+		</section>
+	}
+}
+
+// historyPanel is the history of the datapoint. The controls of the range
+// stay as the page rendered them, so a reload never interrupts typing; the
+// events below them reload into #history-live. It says what is missing
+// instead of looking complete: an empty list is only "no events" after a
+// complete read (spec 3.7).
+templ historyPanel(v HistoryView) {
+	<section class="panel" id="history" aria-labelledby="dp-history-heading">
+		@panelHeading(v.Eyebrow(), "dp-history-heading", "History")
+		@historyRanges(v)
+		if v.RangeErr != nil {
+			<div class="dp-note" role="alert">
+				<p class="dp-note-title">This range cannot be shown</p>
+				<p>{ v.RangeErr.Error() }</p>
+			</div>
+		} else {
+			<div id="history-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+				@historyContent(v)
+			</div>
+		}
+	</section>
+}
+
+// historyRanges are the ready-made ranges and the form of a custom range.
+templ historyRanges(v HistoryView) {
+	<nav class="hist-ranges" aria-label="Range of the history">
+		for _, p := range v.Presets() {
+			<a
+				class={ "button secondary", templ.KV("current", p.Current) }
+				href={ appURL(ctx, p.Href) }
+				if p.Current {
+					aria-current="true"
+				}
+			>{ p.Label }</a>
+		}
+	</nav>
+	<form class="hist-custom" method="get" action={ appURL(ctx, v.FormPath()) } hx-boost="false" aria-label="Custom range">
+		<input type="hidden" name="range" value="custom"/>
+		if v.State.Query != "" {
+			<input type="hidden" name="q" value={ v.State.Query }/>
+		}
+		if v.State.Page > 1 {
+			<input type="hidden" name="page" value={ strconv.Itoa(v.State.Page) }/>
+		}
+		<label class="hist-field" for="hist-from">
+			<span>From</span>
+			<input id="hist-from" class="hist-input" type="datetime-local" name="from" value={ v.State.From } required/>
+		</label>
+		<label class="hist-field" for="hist-to">
+			<span>To</span>
+			<input id="hist-to" class="hist-input" type="datetime-local" name="to" value={ v.State.To } required/>
+		</label>
+		<button type="submit" class="button">Show range</button>
+	</form>
+	<p class="retrieved">{ v.ZoneNote() }</p>
+}
+
+// historyContent is what app.js reloads into #history-live.
+templ historyContent(v HistoryView) {
+	switch {
+		case v.RangeErr != nil:
+			// The page itself shows why; there is nothing to reload.
+		case v.Unreadable():
+			<p class="empty-hint">The history is shown as soon as the datapoint can be read.</p>
+		case v.Snap.Pending:
+			@historyProgress(v)
+		case v.Failed():
+			@problemBody(v.Problem(), v.Loc)
+		default:
+			if v.Waiting() {
+				@historyProgress(v)
+			}
+			if v.Partial() {
+				<div class="dp-note" role="status">
+					<p class="dp-note-title">The history is possibly incomplete</p>
+					<p>{ v.IncompleteText() }</p>
+					if v.CanRetry() {
+						<button type="button" class="button secondary" data-refresh-now="history">Retry</button>
+					}
+				</div>
+			} else if v.Outdated() {
+				<div class="dp-note" role="status">
+					<p class="dp-note-title">The history could not be refreshed</p>
+					<p>
+						{ v.Message() } Showing the history from
+						<time datetime={ isoTime(v.Snap.Fetched) }>{ clockTime(v.Loc, v.Snap.Fetched) }</time>.
+					</p>
+					if v.CanRetry() {
+						<button type="button" class="button secondary" data-refresh-now="history">Retry</button>
+					}
+				</div>
+			}
+			<p class="hist-range">
+				From <time datetime={ isoMillis(v.Snap.Start) }>{ dateTimeZone(v.Loc, v.Snap.Start) }</time>
+				to <time datetime={ isoMillis(v.Snap.End) }>{ dateTimeZone(v.Loc, v.Snap.End) }</time>.
+				Asked of the gateway as <span class="mono">{ isoMillis(v.Snap.Start) }</span> to <span class="mono">{ isoMillis(v.Snap.End) }</span> (UTC).
+				if !v.Snap.AsOf.IsZero() {
+					Events as of <time datetime={ isoMillis(v.Snap.AsOf) }>{ timeMillis(v.Loc, v.Snap.AsOf) }</time>.
+				}
+			</p>
+			if v.Empty() {
+				<p class="empty-hint">No events in this time range.</p>
+			} else {
+				if v.Chart != nil {
+					@historyChart(*v.Chart)
+				} else if v.Snap.NoChart != "" {
+					<p class="chart-note">No chart: { string(v.Snap.NoChart) } The table lists every event.</p>
+				}
+				if notes := v.Notes(); len(notes) > 0 {
+					<div class="hist-notes" role="status">
+						for _, note := range notes {
+							<p class="dp-note-inline">{ note }</p>
+						}
+					</div>
+				}
+				@historyTable(v)
+				@historyPager(v)
+			}
+			<p class="dp-foot">
+				@retrieved(v.Snap.Fetched, v.Loc)
+				<button type="button" class="button secondary" data-refresh-now="history">Refresh</button>
+			</p>
+	}
+	if v.Waiting() {
+		<span data-pending hidden></span>
+	}
+}
+
+templ historyProgress(v HistoryView) {
+	<div class="dp-progress" role="status">
+		<p>{ v.Progress() }</p>
+		<progress></progress>
+	</div>
+}
+
+// historyChart is a step chart without script. The table below it has all
+// events, so nothing depends on the picture.
+templ historyChart(c HistoryChart) {
+	<div class="chart hist-chart">
+		<div class={ "chart-y", templ.KV("flat", c.Flat) } aria-hidden="true">
+			<span>{ c.Top }</span>
+			if !c.Flat {
+				<span>{ c.Bottom }</span>
+			}
+		</div>
+		<div class="chart-plot">
+			<svg class="chart-svg" viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label={ c.Summary }>
+				if c.Flat {
+					<line class="chart-grid" x1="0" y1="50" x2="1000" y2="50"></line>
+				} else {
+					<line class="chart-grid" x1="0" y1="6" x2="1000" y2="6"></line>
+					<line class="chart-grid" x1="0" y1="94" x2="1000" y2="94"></line>
+				}
+				<line class="chart-grid" x1="333.3" y1="0" x2="333.3" y2="100"></line>
+				<line class="chart-grid" x1="666.7" y1="0" x2="666.7" y2="100"></line>
+				<line class="chart-axis" x1="0" y1="100" x2="1000" y2="100"></line>
+				<path class="hist-line" d={ c.Line }></path>
+				if c.Bars != "" {
+					<path class="hist-bars" d={ c.Bars }></path>
+				}
+				<path class="hist-dots" d={ c.Dots }></path>
+			</svg>
+		</div>
+		<div class={ "chart-x chart-x-3", templ.KV("tall", c.Tall) } aria-hidden="true">
+			<span>@tick(c.Ticks[0])</span>
+			<span>@tick(c.Ticks[1])</span>
+			<span class="x-ends"><span>@tick(c.Ticks[2])</span><span>@tick(c.Ticks[3])</span></span>
+		</div>
+	</div>
+	if c.Reduced != "" {
+		<p class="chart-note" data-chart-reduced>{ c.Reduced }</p>
+	} else {
+		<p class="chart-note">Each dot is an event. The line holds a value until the next event and ends at the last one; before the first event the value is not known.</p>
+	}
+	if c.Uncertain != "" {
+		<p class="dp-note-inline" role="note">{ c.Uncertain }</p>
+	}
+}
+
+templ tick(t Tick) {
+	if t.Date != "" {
+		<span class="tick-date">{ t.Date }</span>
+	}
+	{ t.Time }
+}
+
+templ historyTable(v HistoryView) {
+	<p class="dp-count">{ v.CountText() }</p>
+	<table class="dp-table hist-table">
+		<caption class="sr-only">Events of { v.Phrase() }, newest first</caption>
+		<thead>
+			<tr>
+				<th scope="col">Time</th>
+				<th scope="col">Value</th>
+				<th scope="col">DPT at capture</th>
+				<th scope="col">Group address</th>
+			</tr>
+		</thead>
+		<tbody>
+			for _, r := range v.Rows {
+				@historyRow(v, r)
+			}
+		</tbody>
+	</table>
+}
+
+templ historyRow(v HistoryView, r history.Reading) {
+	<tr>
+		<th scope="row" data-label="Time"><time datetime={ isoMillis(r.Time) }>{ timeMillis(v.Loc, r.Time) }</time></th>
+		<td data-label="Value">
+			if r.Value.Present {
+				<span class="dp-value">{ shorten(r.Value.Text, 120) }</span>
+				if r.Value.Interpreted {
+					<span class="hist-sent">as sent: <span class="mono">{ shorten(r.Value.Original, 60) }</span></span>
+				}
+			} else {
+				<span class="dp-none">No value</span>
+			}
+			if r.Imported {
+				<span class="dp-flag" title="Imported from knx-lens. The DPT at capture is not known, so the value is shown as sent.">Imported</span>
+			} else if r.Changed {
+				<span class="dp-flag" title={ r.Value.Note }>DPT changed</span>
+			} else if r.Uncertain {
+				<span class="dp-flag" title="The gateway has no DPT at capture for this event. The value is read with the current DPT.">DPT unknown</span>
+			}
+		</td>
+		<td data-label="DPT at capture" class="mono">
+			if r.DPTAtCapture != "" {
+				{ r.DPTAtCapture }
+			} else {
+				<span class="dp-none">Not available</span>
+			}
+		</td>
+		<td data-label="Group address" class="mono">
+			if r.GA != "" {
+				{ r.GA }
+			} else {
+				<span class="dp-none">Not available</span>
+			}
+		</td>
+	</tr>
+}
+
+templ historyPager(v HistoryView) {
+	if v.Pages > 1 {
+		<nav class="pager" aria-label="Pages of the history">
+			if v.Page > 1 {
+				<a class="button secondary" rel="prev" href={ appURL(ctx, v.PagePath(v.Page-1)) }>Newer</a>
+			} else {
+				<span class="button secondary" aria-disabled="true">Newer</span>
+			}
+			<span class="pager-state">Page { number(v.Page) } of { number(v.Pages) }</span>
+			if v.Page < v.Pages {
+				<a class="button secondary" rel="next" href={ appURL(ctx, v.PagePath(v.Page+1)) }>Older</a>
+			} else {
+				<span class="button secondary" aria-disabled="true">Older</span>
+			}
+		</nav>
+	}
+}

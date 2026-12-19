@@ -1,0 +1,21 @@
+* text=auto
+
+# Stored with LF in the repository (the Go toolchain and CI expect it)
+*.md text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.go text eol=lf
+*.templ text eol=lf
+*.mod text eol=lf
+*.sum text eol=lf
+.env* text eol=lf
+.gitignore text eol=lf
+.dockerignore text eol=lf
+Dockerfile text eol=lf
+
+*.zip binary
+*.png binary
+*.jpg binary

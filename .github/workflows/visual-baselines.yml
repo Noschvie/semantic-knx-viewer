@@ -1,0 +1,70 @@
+name: Visual baselines
+
+# Creates the reference images of e2e/visual.spec.js in the same container as
+# the browser tests and commits them to the branch. Run it by pushing a branch
+# named test/visual-baselines* or with "Run workflow" on a branch, and review
+# the images in the pull request: they define what the pages must look like.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['test/visual-baselines*']
+
+permissions:
+  contents: write
+
+jobs:
+  baselines:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+      options: --ipc=host
+    env:
+      E2E_VISUAL_CONTAINER: '1'
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Use Node.js 26.x
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+          cache: 'npm'
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Use Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+
+      - name: Install Playwright
+        working-directory: e2e
+        run: npm ci --no-audit --no-fund
+
+      - name: Create the images
+        working-directory: e2e
+        run: >
+          npx playwright test visual.spec.js --update-snapshots
+          --project=visual-desktop --project=visual-laptop
+          --project=visual-ipad-landscape --project=visual-ipad-portrait
+          --project=visual-phone --project=visual-ipad-landscape-webkit
+          --project=visual-ipad-portrait-webkit
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: visual-baselines
+          path: e2e/visual.spec.js-snapshots
+          if-no-files-found: error
+
+      - name: Commit the images
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add e2e/visual.spec.js-snapshots
+          if git diff --cached --quiet; then
+            echo "The images are unchanged"
+          else
+            git commit -m "test: update visual baselines"
+            git push
+          fi

@@ -1,0 +1,278 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Local test double only: a small semantic-knx-gateway with the endpoints of
+// phases 4 and 5 (token, health, stats, events per hour, most active
+// datapoints, the datapoint list and single datapoints).
+// Events are dated relative to now: one burst in the first hour after local
+// midnight of Europe/Vienna, so a day that is cut at UTC instead of local time
+// shows on the wrong date. /test/scenario switches endpoints to errors or
+// slow answers, /test/requests lists the requests per path.
+const http = require('node:http');
+
+const port = 4188;
+const clientId = 'semantic-knx-viewer';
+const clientSecret = 'e2e-gateway-secret';
+const zone = 'Europe/Vienna';
+const burst = 7;
+
+let tokens = new Set();
+let issued = 0;
+let requests = {};
+let scenario = { fail: [], slowMs: 0 };
+
+const hourInZone = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' });
+const localHour = (date) => Number(hourInZone.format(date));
+
+function json(res, status, value, type = 'application/json') {
+  res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' });
+  res.end(JSON.stringify(value));
+}
+
+function eventStats(hours) {
+  const now = new Date();
+  const since = new Date(now.getTime() - hours * 3600_000);
+  const hourly = [];
+  let total = 0;
+  const current = new Date(Math.floor(now.getTime() / 3600_000) * 3600_000);
+  for (let hour = current; hour.getTime() + 3600_000 > since.getTime(); hour = new Date(hour.getTime() - 3600_000)) {
+    if (localHour(hour) !== 0) continue;
+    total += burst;
+    hourly.push({ hourISO: hour.toISOString(), count: burst });
+  }
+  return {
+    period: { hours, sinceISO: since.toISOString() },
+    summary: { total_events: total },
+    hourly,
+  };
+}
+
+const top = [
+  { id: 'dp-1', ga: '1/1/1', datapointId: 'DPST-1-1', eventCount: 900, datapointName: 'Living room light', currentValue: 'on' },
+  { id: 'dp-2', ga: '1/1/2', datapointId: 'DPST-9-1', eventCount: 700, datapointName: '<b>Hostile</b> name', currentValue: '21.5' },
+  { id: null, ga: '1/1/3', datapointId: 'DPST-5-1', eventCount: 500, datapointName: 'No id', currentValue: 'N/A' },
+  { id: 'dp-4', ga: '1/1/4', datapointId: 'DPST-1-1', eventCount: 300, datapointName: 'Hall', currentValue: 'off' },
+  { id: 'dp-5', ga: '1/1/5', datapointId: 'DPST-1-1', eventCount: 1, datapointName: 'Cellar',
+    // A long value without spaces: the narrow layouts must wrap it.
+    currentValue: 'Ventilation-stage-three-boost-mode-active-until-manual-reset' },
+];
+
+// Datapoints: 130 of them (three pages in the viewer), so a search has to find
+// matches beyond the first page. dp-3 has no state, dp-6 was captured under
+// another DPT than it is mapped to now.
+const named = {
+  1: { title: 'Living room light', ga: '1/1/1', dpt: '1.001', value: '1' },
+  2: { title: '<b>Hostile</b> name', ga: '1/1/2', dpt: '9.001', value: '21.5' },
+  3: { title: 'No state', ga: '1/1/3', dpt: '5.001', value: null },
+  4: { title: 'Hall', ga: '1/1/4', dpt: '1.001', value: '0' },
+  5: { title: 'Cellar', ga: '1/1/5', dpt: '16.000', value: 'Ventilation-stage-three-boost-mode-active-until-manual-reset' },
+  6: { title: 'Hallway motion', ga: '1/1/6', dpt: '1.001', value: '1', capture: '1.018' },
+  120: { title: 'Kitchen temperature', ga: '2/0/1', dpt: '9.001', value: '21.4' },
+};
+
+// The gateway writes the subtype as a number: "9.001" becomes knx:dpa.9.1
+// (resolveDatapointTypes).
+function dpaType(dpt) {
+  const [main, sub = '0'] = dpt.split('.');
+  return `knx:dpa.${Number(main)}.${Number(sub)}`;
+}
+
+const datapointList = Array.from({ length: 130 }, (_, index) => {
+  const n = index + 1;
+  const dp = named[n] ?? { title: `Datapoint ${n}`, ga: `3/${Math.floor(n / 256)}/${n % 256}`, dpt: '9.001', value: String(n % 40) };
+  const attributes = { title: dp.title, readable: true, writable: n % 2 === 0, valueType: 'string', datapointType: [dpaType(dp.dpt)] };
+  if (dp.value !== null) {
+    attributes.value = dp.value;
+    attributes.timestamp = new Date(Date.parse('2026-12-18T07:12:44Z') + n * 60_000).toISOString();
+  }
+  const meta = { datapointId: `GA-${n}`, ga: dp.ga, dpt: dp.dpt, hasCurrentState: dp.value !== null };
+  if (dp.capture) meta['knx:dptAtCapture'] = dp.capture;
+  return { id: `dp-${n}`, type: 'datapoint', attributes, meta };
+});
+
+const apiType = 'application/vnd.api+json';
+
+// An integer query parameter within bounds; anything else is the default, as
+// on the gateway.
+function intParam(url, name, fallback, lo, hi) {
+  const n = Number.parseInt(url.searchParams.get(name) ?? '', 10);
+  return Number.isNaN(n) ? fallback : Math.min(Math.max(n, lo), hi);
+}
+
+function datapoints(url, res) {
+  const size = intParam(url, 'page[size]', 100, 1, 1000);
+  const number = intParam(url, 'page[number]', 0, 0, 1_000_000);
+  const data = datapointList.slice(number * size, (number + 1) * size);
+  return json(res, 200, { meta: { collection: { number, size, total: datapointList.length } }, data }, apiType);
+}
+
+// History events, relative to the start of the mock, so the last 24 hours of
+// the viewer hold them for the whole run. dp-4 has none; dp-129 and dp-130
+// have 1150, which takes two requests of 1000 (dp-130 pages, dp-129 fails on
+// the second request); dp-127 has 2600; dp-128 fails as a whole; dp-6 was
+// captured under another DPT. dp-120 also has events of 3, 12 and 45 days ago.
+const bootedAt = Date.now();
+const minute = 60_000;
+const dayMs = 24 * 60 * minute;
+const historyOf = {
+  // past: older events in days before the start of the mock, oldest first;
+  // they show in 7 days (3), in a month (12) and in neither (45).
+  'dp-120': { dpt: '9.001', values: [19.5, 20.1, 21.4, 22.8, 21.9, 20.7, 20.2, 21.0, 22.3, 23.1, 22.0, 21.4], every: 90 * minute, past: [[45, 15.5], [12, 17.5], [3, 18.5]] },
+  'dp-1': { dpt: '1.001', values: [true, false, true, true, false, true], every: 120 * minute },
+  'dp-5': { dpt: '16.000', values: ['Stage one', 'Stage two', 'Ventilation-stage-three-boost-mode-active-until-manual-reset'], every: 200 * minute },
+  'dp-6': { dpt: '1.018', values: [true, false, true], every: 150 * minute },
+  'dp-2': { dpt: '9.001', values: [20, 21.5], every: 100 * minute },
+  'dp-130': { dpt: '9.001', values: Array.from({ length: 1150 }, (_, i) => 18 + ((i * 7) % 90) / 10), every: minute },
+  'dp-129': { dpt: '9.001', values: Array.from({ length: 1150 }, (_, i) => 18 + ((i * 7) % 90) / 10), every: minute },
+  'dp-128': { dpt: '9.001', values: [20, 22, 21], every: 60 * minute },
+  // 2600 events every 3 minutes: 480 within 24 hours, all of them within 7 days.
+  'dp-127': { dpt: '9.001', values: Array.from({ length: 2600 }, (_, i) => 18 + ((i * 7) % 90) / 10), every: 3 * minute },
+};
+
+function historyOfDatapoint(spec) {
+  const past = (spec.past ?? []).map(([days, value]) => ({ at: bootedAt - days * dayMs, value }));
+  const recent = spec.values.map((value, i, list) => ({ at: bootedAt - (list.length - i) * spec.every, value }));
+  return [...past, ...recent].map((e, i) => ({ ...e, i }));
+}
+
+function historyEvents(key, url, res) {
+  const found = datapointList.find((dp) => dp.id === key || dp.meta.datapointId === key || dp.meta.ga === key);
+  if (!found) return json(res, 404, { errors: [{ status: '404', title: 'Not Found' }] }, apiType);
+  const start = Date.parse(url.searchParams.get('start') ?? '');
+  const end = Date.parse(url.searchParams.get('end') ?? '');
+  const limit = Number(url.searchParams.get('limit') ?? 500);
+  if (!Number.isInteger(limit)) {
+    return json(res, 400, { errors: [{ status: '400', title: 'Bad Request' }] }, apiType);
+  }
+  if (Number.isNaN(start) || Number.isNaN(end) || start >= end || !(limit >= 1 && limit <= 1000)) {
+    return json(res, 400, { errors: [{ status: '400', title: 'Bad Request' }] }, apiType);
+  }
+  if (scenario.failCursor && url.searchParams.get('cursor')) {
+    return json(res, 503, { errors: [{ status: '503', title: 'Service Unavailable' }] }, apiType);
+  }
+  if (scenario.badCursorOnce && url.searchParams.get('cursor')) {
+    scenario.badCursorOnce = false;
+    return json(res, 400, { errors: [{ status: '400', title: 'Bad Request', detail: 'invalid cursor' }] }, apiType);
+  }
+  // Like the gateway, the cursor is bound to datapoint, range and limit; a
+  // cursor that does not decode or belongs to another query is a 400.
+  const bound = [found.id, start, end, limit].join('|');
+  let offset = 0;
+  let asOf = Math.min(end, Date.now());
+  const cursor = url.searchParams.get('cursor');
+  if (cursor) {
+    let decoded;
+    try {
+      decoded = JSON.parse(Buffer.from(cursor, 'base64url').toString());
+    } catch {
+      decoded = null;
+    }
+    if (!decoded || decoded.bound !== bound || !Number.isInteger(decoded.offset) || decoded.offset < 0 || !Number.isFinite(decoded.asOf)) {
+      return json(res, 400, { errors: [{ status: '400', title: 'Bad Request', detail: 'invalid cursor' }] }, apiType);
+    }
+    offset = decoded.offset;
+    asOf = decoded.asOf;
+  }
+
+  const spec = historyOf[found.id];
+  const all = (spec ? historyOfDatapoint(spec) : []).filter((e) => e.at >= start && e.at < asOf);
+  const page = all.slice(offset, offset + limit);
+  const next = offset + limit < all.length ? Buffer.from(JSON.stringify({ bound, offset: offset + limit, asOf })).toString('base64url') : null;
+  const data = page.map((e) => ({
+    id: `ev-${found.id}-${e.i}`,
+    type: 'history-event',
+    attributes: {
+      timestamp: new Date(e.at).toISOString(),
+      value: e.value,
+      valueType: typeof e.value === 'boolean' ? 'boolean' : typeof e.value === 'number' ? 'number' : 'string',
+      dptAtCapture: spec.dpt,
+    },
+    meta: { ga: found.meta.ga, imported: false },
+  }));
+  return json(res, 200, {
+    meta: {
+      query: { datapointId: found.id, start: new Date(start).toISOString(), end: new Date(end).toISOString(), asOf: new Date(asOf).toISOString() },
+      page: { limit, returned: data.length, nextCursor: next },
+    },
+    data,
+  });
+}
+
+async function route(req, res) {
+  const url = new URL(req.url, `http://127.0.0.1:${port}`);
+  const path = url.pathname;
+
+  if (path === '/test/health') return json(res, 200, { ok: true });
+  if (path === '/test/requests') return json(res, 200, requests);
+  if (path === '/test/reset') {
+    scenario = { fail: [], slowMs: 0 };
+    requests = {};
+    return json(res, 200, scenario);
+  }
+  if (path === '/test/scenario' && req.method === 'POST') {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    scenario = { fail: [], slowMs: 0, ...JSON.parse(Buffer.concat(chunks).toString() || '{}') };
+    return json(res, 200, scenario);
+  }
+
+  requests[path] = (requests[path] ?? 0) + 1;
+
+  if (path === '/oauth/access' && req.method === 'POST') {
+    const basic = 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+    if (req.headers.authorization !== basic) return json(res, 401, { error: 'invalid_client' });
+    const token = `at-${++issued}`;
+    tokens.add(token);
+    return json(res, 200, { access_token: token, token_type: 'Bearer', expires_in: 1440, scope: 'read' });
+  }
+
+  const bearer = (req.headers.authorization ?? '').replace(/^Bearer /, '');
+  if (!tokens.has(bearer)) return json(res, 401, { errors: [{ status: '401', title: 'Unauthorized' }] }, 'application/vnd.api+json');
+  if (scenario.fail.includes(path)) return json(res, 503, { errors: [{ status: '503', title: 'Service Unavailable' }] }, 'application/vnd.api+json');
+  if (scenario.slowMs) await new Promise((resolve) => setTimeout(resolve, scenario.slowMs));
+
+  const now = Date.now();
+  switch (path) {
+    case '/api/v2/health':
+      return json(res, 200, {
+        status: 'degraded',
+        timestamp: new Date(now).toISOString(),
+        version: '2026.12.18',
+        checks: [
+          { name: 'database', status: 'ok', detail: 'connected' },
+          { name: 'knx', status: 'error', detail: 'tunnel disconnected' },
+          { name: 'semantic', status: 'ok', detail: 'loaded' },
+        ],
+      });
+    case '/api/v2/stats':
+      return json(res, 200, {
+        timestampISO: new Date(now).toISOString(),
+        counts: { events: 48210, states: 437, datapointMappings: 438, semanticResources: 876 },
+        eventRange: {
+          firstEventISO: new Date(now - 40 * 86_400_000).toISOString(),
+          lastEventISO: new Date(now - 5 * 60_000).toISOString(),
+        },
+        database: { size: '128 MB' },
+      });
+    case '/api/v2/stats/events':
+      return json(res, 200, eventStats(Number(url.searchParams.get('hours') ?? 24)));
+    case '/api/v2/stats/top-active':
+      return json(res, 200, { datapoints: top.slice(0, Number(url.searchParams.get('limit') ?? 20)) });
+    default: {
+      if (path === '/api/v2/datapoints') return datapoints(url, res);
+      const events = path.match(/^\/api\/v2\/datapoints\/([^/]+)\/history-events$/);
+      if (events) return historyEvents(decodeURIComponent(events[1]), url, res);
+      // Like the gateway, also by datapointId or group address.
+      const key = path.startsWith('/api/v2/datapoints/') && decodeURIComponent(path.slice(19));
+      const found = key && datapointList.find((dp) => dp.id === key || dp.meta.datapointId === key || dp.meta.ga === key);
+      if (found) return json(res, 200, { data: found }, apiType);
+      return json(res, 404, { errors: [{ status: '404', title: 'Not Found' }] }, apiType);
+    }
+  }
+}
+
+http
+  .createServer((req, res) => {
+    route(req, res).catch((error) => json(res, 500, { error: String(error) }));
+  })
+  .listen(port, '127.0.0.1');

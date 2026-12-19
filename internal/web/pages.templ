@@ -1,0 +1,63 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+templ OverviewPage(meta PageMeta, v OverviewView) {
+	@Layout(meta) {
+		@pageHeading("", "Overview", "Live KNX data from the semantic-knx-gateway.")
+		<div id="overview-live" data-refresh-url={ appURL(ctx, "/fragments/overview") }>
+			@overviewContent(v)
+		</div>
+	}
+}
+
+templ DatapointsPage(meta PageMeta, v DatapointsView) {
+	@Layout(meta) {
+		@pageHeading("", "Datapoints", "All datapoints with their current values.")
+		<form class="dp-search" method="get" role="search" action={ appURL(ctx, "/datapoints") }>
+			<label class="sr-only" for="dp-q">Search datapoints</label>
+			<input id="dp-q" class="dp-search-input" type="search" name="q" value={ v.State.Query } maxlength="100" placeholder="Search name, group address, DPT or ID" autocomplete="off"/>
+			<button type="submit" class="button">Search</button>
+			if v.State.Query != "" {
+				<a class="button secondary" href={ appURL(ctx, "/datapoints") }>Clear</a>
+			}
+		</form>
+		<div id="datapoints-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+			@datapointsContent(v)
+		</div>
+	}
+}
+
+templ DatapointPage(meta PageMeta, v DatapointView) {
+	@Layout(meta) {
+		@datapointHeading(v)
+		if v.NotFound() {
+			// Nothing to reload: asking again cannot bring the datapoint back.
+			<div id="datapoint-live">
+				@datapointContent(v)
+			</div>
+		} else {
+			<div id="datapoint-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+				@datapointContent(v)
+			</div>
+			@historyPanel(v.History)
+		}
+	}
+}
+
+templ ServicePage(meta PageMeta, v ServiceView) {
+	@Layout(meta) {
+		@pageHeading("", "Service", "Status of the gateway and its database.")
+		<div id="service-live" data-refresh-url={ appURL(ctx, "/fragments/service") }>
+			@serviceContent(v)
+		</div>
+	}
+}
+
+templ placeholderPanel(eyebrow, text string) {
+	<section class="info-panel panel">
+		<div class="panel-heading"><div><div class="eyebrow">{ eyebrow }</div><h2>Coming soon</h2></div></div>
+		<p class="empty-hint">{ text }</p>
+	</section>
+}
