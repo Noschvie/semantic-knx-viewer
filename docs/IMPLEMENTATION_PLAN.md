@@ -172,7 +172,7 @@ Issue: [#9](https://github.com/Noschvie/semantic-knx-viewer/issues/9)
 - [x] Playwright projects for desktop, laptop, iPad portrait/landscape (Chromium and WebKit) and phone, as in the template
 - [x] Flows: sign-in, overview, service, search, detail, history, errors and recovery, base path
 - [x] WCAG 2.2 AA contrast checks on the design tokens; keyboard operation and visible focus (K7)
-- [ ] Visual snapshots of all pages in both themes (the tests exist; the `*-linux.png` baselines are still to be committed by the `Visual baselines` workflow, then `test.yml` must fail without them)
+- [x] Visual snapshots of all pages in both themes (reference images `*-linux.png` from the `Visual baselines` workflow; `test.yml` fails without them)
 - [x] Load test with five parallel sessions against the fake gateway: number of gateway requests per cache period (K15) and response times
 - [x] Documentation: `docs/configuration.md`, `docs/deployment.md` (including Nginx Proxy Manager and Keycloak client), `docs/development.md`
 - [ ] Release `v0.1.0` with images for both architectures

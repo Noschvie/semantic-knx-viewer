@@ -126,7 +126,7 @@ npx playwright test                 # all projects
 npx playwright test --project=gateway history.spec.js
 ```
 
-`playwright.config.js` starts the viewers and mocks it needs and stops them afterwards; see [e2e/README.md](../e2e/README.md) for the projects (`chromium`, `base-path`, `auth`, `gateway`, `contrast`, `load`, `webkit-ipad-*`, `visual-*`), ports and the mock gateway's test endpoints. A spec file must match the `testMatch` of a project, otherwise Playwright finds no tests. The browser time zone is UTC while the viewers use `Europe/Vienna`, so a test notices a time that is cut at the wrong zone.
+`playwright.config.js` starts the viewers and mocks it needs and stops them afterwards; see [e2e/README.md](../e2e/README.md) for the projects (`chromium`, `base-path`, `auth`, `auth-idle`, `gateway`, `contrast`, `load`, `webkit-ipad-*`, `visual-*`), ports and the mock gateway's test endpoints. A spec file must match the `testMatch` of a project, otherwise Playwright finds no tests. The browser time zone is UTC while the viewers use `Europe/Vienna`, so a test notices a time that is cut at the wrong zone.
 
 WebKit needs `npx playwright install webkit`. The visual snapshots (`visual-*`) are skipped unless `E2E_VISUAL_CONTAINER=1`, because images differ between operating systems; the workflow `Visual baselines` creates them in the CI container, see the e2e README.
 
