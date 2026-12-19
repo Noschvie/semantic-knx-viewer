@@ -56,7 +56,7 @@ in the same pull request.
 Do it after a **deliberate** change of the look (templates, `app.css`, a new page
 or screenshot in `visual.spec.js`) and after a new Playwright version (then write
 all images again, and keep the container tag in the workflows, in `Dockerfile` and
-`package.json` in step). Changes of what `visual.css` hides need no new images.
+`package.json` in step). Changes to `visual.css` that affect the rendered output also require new images.
 
 **With the workflow (no Docker needed).** On GitHub: *Actions*, `Visual baselines`,
 *Run workflow*, branch of the change (or push a branch `test/visual-baselines*`).
