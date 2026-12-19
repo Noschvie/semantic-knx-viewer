@@ -44,12 +44,71 @@ above (the fixed status bar then sits below the content). Times, the version and
 charts, whose content depends on the time of day, are hidden by `visual.css`.
 
 Images differ between operating systems, so they are only taken and compared in
-the CI container with `E2E_VISUAL_CONTAINER=1`; without it the tests are skipped.
-The images are in `visual.spec.js-snapshots/` (`*-linux.png`). To create or update
-them, run the workflow `Visual baselines` (a push to a branch `test/visual-baselines*`
-or "Run workflow"); it commits the images, review them in the pull request.
-`test.yml` compares them and fails when they are missing. A change to the look
-of a page needs new images from the workflow in the same pull request.
+the Playwright container of CI (`E2E_VISUAL_CONTAINER=1`); without it the tests
+are skipped. The images are in `visual.spec.js-snapshots/` and committed; the
+names are `<name>-<project>-linux.png`, e.g.
+`overview-light-visual-ipad-portrait-webkit-linux.png`. `test.yml` compares them
+and fails when they are missing. A change to the look of a page needs new images
+in the same pull request.
+
+### Create or update the baselines
+
+Do it after a **deliberate** change of the look (templates, `app.css`, a new page
+or screenshot in `visual.spec.js`) and after a new Playwright version (then write
+all images again, and keep the container tag in the workflows, in `Dockerfile` and
+`package.json` in step). Changes of what `visual.css` hides need no new images.
+
+**With the workflow (no Docker needed).** On GitHub: *Actions*, `Visual baselines`,
+*Run workflow*, branch of the change (or push a branch `test/visual-baselines*`).
+It writes the images in the same container as `test.yml`, uploads them as the
+artifact `visual-baselines` and commits them to that branch. Pull the branch,
+then review the images (below).
+
+**With Docker on your machine.** Requirements: Docker and a checkout of the branch
+whose look the images should show.
+
+```bash
+# once, and after changes to Dockerfile or package-lock.json (repository root)
+docker build -t knx-viewer-e2e -f e2e/Dockerfile e2e
+
+# write the images: missing ones are created, differing ones rewritten (only some
+# pages: append e.g. -g "overview")
+docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work knx-viewer-e2e --update-snapshots
+
+# check that they are stable: this comparison must pass when run again
+docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work knx-viewer-e2e
+```
+
+On Windows run the same in Git Bash or WSL (the `-v "$PWD":/work` form); in
+PowerShell use `-v "${PWD}:/work"` and leave out `--user`.
+
+`--user` makes the files the container writes (`e2e/node_modules/`,
+`e2e/visual.spec.js-snapshots/`, `e2e/test-results/`) belong to you instead of
+`root`; if they belong to `root` anyway, take them back with
+`sudo chown -R "$(id -u):$(id -g)" e2e`.
+
+**Review every new or changed image** before committing: both themes, nothing
+cut off, the status bar below the content, no "Not available" notices (except in
+the `overview-failed` images), no placeholder in the status bar. Then commit only
+the images and open a pull request:
+
+```bash
+git add e2e/visual.spec.js-snapshots
+git commit -m "test: update visual baselines"
+```
+
+### Compare
+
+On a difference the test fails and writes, per screenshot, the expected and the
+actual image and a diff image (`*-expected.png`, `*-actual.png`, `*-diff.png`) and a
+trace to `e2e/test-results/` (the artifact `viewer-playwright-report` in CI). If
+the change is intended, write new images as above, otherwise fix the layout.
+`test-results/` is not committed.
+
+Without `E2E_VISUAL_CONTAINER=1` (on your machine without the container) the
+visual projects skip their tests.
+
+The other projects:
 
 ```bash
 cd e2e
