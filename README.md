@@ -8,7 +8,7 @@ Read-only web GUI for [semantic-knx-gateway](https://github.com/Noschvie/semanti
 
 The viewer talks to the gateway only through its REST API (KNX IoT 3rd Party API plus vendor extensions). It never accesses the database, the KNX bus or gateway internals directly, and it never writes values to the bus.
 
-> **Status:** In development, not released yet. Done: sign-in with Keycloak, the gateway client, Overview, Service, Datapoints and the history with ranges up to one calendar month. Next: quality and release (see [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)). Installation and configuration: see [Documentation](#documentation).
+> **Status:** In development, not released yet. Done: sign-in with Keycloak, the gateway client, Overview, Service, Datapoints, the history with ranges up to one calendar month, and the quality suite (browser tests, contrast, keyboard, load and visual snapshots). Next: the first release (see [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)). Installation and configuration: see [Documentation](#documentation).
 
 ## Features
 
@@ -24,10 +24,7 @@ Implemented:
 - **Sign-in with Keycloak** (OIDC Authorization Code with PKCE, client role check, session timeouts, Keycloak sign-out); the gateway is accessed with a dedicated client that has `read` scope only
 - **Container time zone** (`TZ`) for all times, shown in the status bar
 - Light and dark theme, usable on desktop, tablet and phone
-
-Planned:
-
-- WCAG 2.2 AA as the target, checked in phase 7
+- WCAG 2.2 AA as the target: contrast of text, control borders and focus rings, keyboard operation and visible focus are checked by the browser tests
 
 ## Architecture
 

@@ -48,7 +48,8 @@ the CI container with `E2E_VISUAL_CONTAINER=1`; without it the tests are skipped
 The images are in `visual.spec.js-snapshots/` (`*-linux.png`). To create or update
 them, run the workflow `Visual baselines` (a push to a branch `test/visual-baselines*`
 or "Run workflow"); it commits the images, review them in the pull request.
-`test.yml` compares them as soon as images exist.
+`test.yml` compares them and fails when they are missing. A change to the look
+of a page needs new images from the workflow in the same pull request.
 
 ```bash
 cd e2e

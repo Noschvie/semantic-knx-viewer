@@ -78,16 +78,16 @@ jobs:
         working-directory: e2e
         run: npm ci --no-audit --no-fund
 
-      # The visual snapshots only compare in this container; without images
-      # (see visual-baselines.yml) the visual projects skip their tests. Once the
-      # baselines are committed, this step must fail when they are missing.
+      # The visual snapshots only compare in this container. The reference
+      # images come from visual-baselines.yml; without them the run fails
+      # instead of skipping the visual tests.
       - name: Enable visual snapshots
         run: |
-          if ls e2e/visual.spec.js-snapshots/*-linux.png > /dev/null 2>&1; then
-            echo "E2E_VISUAL_CONTAINER=1" >> "$GITHUB_ENV"
-          else
-            echo "No visual baselines yet, the visual tests are skipped"
+          if ! ls e2e/visual.spec.js-snapshots/*-linux.png > /dev/null 2>&1; then
+            echo "::error::No visual baselines in e2e/visual.spec.js-snapshots; run the workflow Visual baselines"
+            exit 1
           fi
+          echo "E2E_VISUAL_CONTAINER=1" >> "$GITHUB_ENV"
 
       - name: Browser tests
         working-directory: e2e
