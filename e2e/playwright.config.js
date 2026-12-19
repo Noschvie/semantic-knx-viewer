@@ -20,6 +20,12 @@ const oidcPort = 4184;
 const authPort = 4187;
 const gatewayPort = 4188;
 const livePort = 4189;
+
+// Optional: a locally installed Chrome instead of Playwright's Chromium (not for WebKit).
+const chromiumLaunchOptions = process.env.E2E_CHROMIUM_PATH
+  ? { executablePath: process.env.E2E_CHROMIUM_PATH }
+  : {};
+
 const authIdlePort = 4190;
 
 module.exports = defineConfig({
@@ -37,10 +43,7 @@ module.exports = defineConfig({
     locale: 'en-US',
     timezoneId: 'UTC',
     trace: 'retain-on-failure',
-    // Optional: a locally installed Chrome instead of Playwright's Chromium.
-    launchOptions: process.env.E2E_CHROMIUM_PATH
-      ? { executablePath: process.env.E2E_CHROMIUM_PATH }
-      : {},
+    launchOptions: chromiumLaunchOptions,
   },
   projects: [
     { name: 'chromium', testMatch: ['**/smoke.spec.js', '**/shell.spec.js'] },
@@ -49,9 +52,50 @@ module.exports = defineConfig({
     // The viewer with Keycloak sign-in (mock-oidc.js).
     { name: 'auth', testMatch: '**/auth.spec.js', use: { baseURL: `http://127.0.0.1:${authPort}` } },
     // The viewer with a gateway (mock-gateway.js): Overview, Service and Datapoints.
-    { name: 'gateway', testMatch: ['**/overview.spec.js', '**/datapoints.spec.js', '**/history.spec.js'], use: { baseURL: `http://127.0.0.1:${livePort}` } },
+    { name: 'gateway', testMatch: ['**/overview.spec.js', '**/datapoints.spec.js', '**/history.spec.js', '**/keyboard.spec.js'], use: { baseURL: `http://127.0.0.1:${livePort}` } },
     // Sign-in with a short idle timeout in front of the mock gateway (about 100 s).
     { name: 'auth-idle', testMatch: '**/idle.spec.js', use: { baseURL: `http://127.0.0.1:${authIdlePort}` } },
+    // WCAG contrast and focus rings of every page (also uses the sign-in viewer on 4187).
+    { name: 'contrast', testMatch: '**/contrast.spec.js', use: { baseURL: `http://127.0.0.1:${livePort}` } },
+    // Five parallel sessions against the gateway viewer: gateway requests per cache period (K15).
+    { name: 'load', testMatch: '**/load.spec.js', use: { baseURL: `http://127.0.0.1:${livePort}` } },
+    // The flows again in WebKit at the iPad sizes (touch, no mobile emulation).
+    // Without keyboard.spec.js: WebKit's Tab skips links by default (a Safari setting).
+    ...['portrait', 'landscape'].map((orientation) => ({
+      name: `webkit-ipad-${orientation}`,
+      testMatch: ['**/overview.spec.js', '**/datapoints.spec.js', '**/history.spec.js'],
+      use: {
+        baseURL: `http://127.0.0.1:${livePort}`,
+        browserName: 'webkit',
+        launchOptions: {}, // E2E_CHROMIUM_PATH is for Chromium only
+        viewport: orientation === 'portrait' ? { width: 820, height: 1180 } : { width: 1180, height: 820 },
+        hasTouch: true,
+        isMobile: false,
+      },
+    })),
+    // Visual snapshots (visual.spec.js) at the reference sizes; WebKit at the iPad sizes.
+    ...[
+      ['desktop', 1920, 1080],
+      ['laptop', 1366, 768],
+      ['ipad-landscape', 1180, 820],
+      ['ipad-portrait', 820, 1180],
+      ['phone', 375, 812],
+      ['ipad-landscape-webkit', 1180, 820],
+      ['ipad-portrait-webkit', 820, 1180],
+    ].map(([name, width, height]) => ({
+      name: `visual-${name}`,
+      testMatch: '**/visual.spec.js',
+      use: {
+        baseURL: `http://127.0.0.1:${livePort}`,
+        browserName: name.endsWith('-webkit') ? 'webkit' : 'chromium',
+        launchOptions: name.endsWith('-webkit') ? {} : chromiumLaunchOptions,
+        viewport: { width, height },
+        hasTouch: name.endsWith('-webkit'),
+        isMobile: false,
+        deviceScaleFactor: 1,
+        reducedMotion: 'reduce',
+      },
+    })),
   ],
   webServer: [
     {
@@ -63,7 +107,14 @@ module.exports = defineConfig({
     },
     {
       command: 'go run ../cmd/semantic-knx-viewer',
-      env: { HTTP_ADDR: `127.0.0.1:${basePathPort}`, BASE_PATH: '/knx' },
+      env: {
+        HTTP_ADDR: `127.0.0.1:${basePathPort}`,
+        BASE_PATH: '/knx',
+        GATEWAY_URL: `http://127.0.0.1:${gatewayPort}`,
+        GATEWAY_CLIENT_SECRET: 'e2e-gateway-secret',
+        POLL_INTERVAL: '5s',
+        METRICS_CACHE_TTL: '5s',
+      },
       url: `http://127.0.0.1:${basePathPort}/healthz`,
       reuseExistingServer: false,
       timeout: 180_000,

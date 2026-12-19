@@ -89,7 +89,7 @@
 	--surface-3: #242a31;
 	--line: #262c33;
 	--line-strong: #3a424b;
-	--control-border: #68737f;
+	--control-border: #6c7783;
 	--ink: #e4e7ea;
 	--muted: #a9b2bb;
 	--subtle: #939da7;
@@ -208,7 +208,7 @@ summary.um-btn {
 	align-items: center;
 	gap: 8px;
 	padding: 0 8px 0 4px;
-	border: 1px solid var(--line);
+	border: 1px solid var(--control-border);
 	border-radius: 8px;
 	background: var(--surface);
 	color: var(--ink);
@@ -282,7 +282,7 @@ summary.um-badge, summary.um-plain { padding-left: 8px; }
 	cursor: pointer;
 }
 .seg button + button { border-left: 1px solid var(--control-border); }
-.seg button[aria-pressed="true"] { background: var(--surface-3); }
+.seg button[aria-pressed="true"] { background: var(--surface-3); box-shadow: inset 0 -3px 0 var(--accent); }
 .um-item:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (hover: hover) {
 	.tb-group:hover { color: var(--ink); }

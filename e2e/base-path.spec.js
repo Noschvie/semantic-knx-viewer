@@ -52,6 +52,40 @@ test('pages, navigation and assets stay below /knx', async ({ page }) => {
   expect(outside).toEqual([]);
 });
 
+test('with data: overview, list, search, detail and history stay below /knx', async ({ page, request }) => {
+  await request.post('http://127.0.0.1:4188/test/reset');
+  const problems = watchConsole(page);
+  const outside = watchOutside(page);
+  await page.goto(`${app}/`);
+  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(page.locator('.tile-problem')).toHaveCount(0);
+
+  await nav(page, 'Datapoints').click();
+  await expect(page.locator('.dp-table tbody tr')).toHaveCount(50);
+  await page.getByRole('searchbox', { name: 'Search datapoints' }).fill('kitchen');
+  await Promise.all([
+    page.waitForURL((url) => url.searchParams.get('q') === 'kitchen'),
+    page.getByRole('button', { name: 'Search' }).click(),
+  ]);
+  await expect(page).toHaveURL(`${app}/datapoints?q=kitchen`);
+  await page.getByRole('link', { name: 'Kitchen temperature' }).click();
+  await expect(page).toHaveURL(`${app}/datapoints/dp-120?q=kitchen`);
+  await expect(page.locator('.hist-table tbody tr').first()).toBeVisible();
+
+  // the ranges, the custom range form and the live reload below the prefix
+  await page.getByRole('navigation', { name: 'Range of the history' }).getByRole('link', { name: '7 days' }).click();
+  await expect(page).toHaveURL(`${app}/datapoints/dp-120?q=kitchen&range=7d#history`);
+  await expect(page.locator('.hist-table tbody tr').first()).toBeVisible();
+  const form = page.getByRole('form', { name: 'Custom range' });
+  await expect(form).toHaveAttribute('action', '/knx/datapoints/dp-120#history');
+  await page.waitForResponse((r) => new URL(r.url()).pathname === '/knx/fragments/datapoints/dp-120/history', { timeout: 15_000 });
+
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Datapoints' }).click();
+  await expect(page).toHaveURL(`${app}/datapoints?q=kitchen`);
+  expect(problems).toEqual([]);
+  expect(outside).toEqual([]);
+});
+
 test('the base path without a trailing slash redirects, other paths are not served', async ({ page, request }) => {
   await page.goto(`${host}/knx`);
   await expect(page).toHaveURL(`${app}/`);

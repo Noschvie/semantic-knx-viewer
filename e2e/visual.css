@@ -1,0 +1,23 @@
+/* SPDX-FileCopyrightText: 2026 Noschvie */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/*
+ * Injected by visual.spec.js: hides everything that changes from run to run
+ * (times, the charts of events dated relative to now, the version). Times get
+ * a fixed width, so the proportional digits of a time cannot move the columns
+ * and the buttons next to it.
+ */
+time {
+	display: inline-block !important;
+	width: 12em !important;
+	overflow: hidden !important;
+	white-space: nowrap !important;
+}
+time,
+.retrieved:has(time),
+.hist-range .mono,
+.status-version,
+.chart-svg,
+.chart-x {
+	visibility: hidden !important;
+}
