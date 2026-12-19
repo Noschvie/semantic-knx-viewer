@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+0.2.0 (2026-12-19)
+------------------
+
 ### Added
 - **Quality** (#22): Playwright projects for desktop, laptop, iPad portrait and landscape (Chromium and WebKit) and phone; WCAG 2.2 AA contrast checks of text, control borders and focus rings (including the user menu, drawer and account sheet) in both themes; keyboard operation with visible focus for navigation, search, list, history ranges and Retry; the base path with data; a load test with five parallel sessions that checks gateway requests per cache period, reloads per session and response times (K15); visual snapshots of all pages in both themes, created by the workflow `Visual baselines` in the CI container or locally with `e2e/Dockerfile` (guide in `e2e/README.md`); `test.yml` compares them and fails when they are missing.
 - **Faster Overview** (#29): figures are refreshed in the background from 80 % of their cache period, so pages keep showing the cached value instead of waiting for the gateway; an early refresh that fails keeps the still valid value until its cache period ends. After a start the viewer reads all figures once in the background. The request of the 31-day chart gets at least 30 seconds for its first attempt (`GATEWAY_TIMEOUT` if longer, the token request keeps `GATEWAY_TIMEOUT`), and its retrieval as a whole 45 seconds more, so a slow first count after a gateway start no longer ends as "Not available". The event statistics are requested with `fields=hourly` (semantic-knx-gateway `v2026.12.18.1`), which spares the gateway its most expensive queries; older gateways ignore the parameter.
