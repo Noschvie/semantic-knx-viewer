@@ -445,9 +445,22 @@ usable. After such a failure, a location without a known parent is not
 necessarily a root. The viewer then asks `GET /locations/{id}/parentlocation`
 for each of these locations: `data: null` makes it a root, a parent places it
 below that parent. If this request fails as well, the location is listed under
-"Position unknown" below the tree, never as a root. The tree carries the
-incompleteness note as long as a read failed. A location that appears twice or in a cycle is shown once, at its
-first position, and the tree stays finite.
+"Position unknown" below the tree, never as a root; so is a location that is
+left over by a cycle. When the parent is known, the location is placed below it
+even if that parent's own children could not be read, so the parent shows
+"Children not available" together with the children found this way. The tree
+carries the incompleteness note, with Retry, as long as a read failed. A
+location that appears twice or in a cycle is shown once, at its first position,
+and the tree stays finite.
+
+The tree opens with the top level expanded. The URL carries the state worth
+sharing: `q` (the search) and `node` (a location the tree opens at: its
+ancestors are expanded and it is marked and scrolled into view). The detail
+link of a node carries only `q`, and the breadcrumb "Locations" of the detail
+page returns to the tree with `q` and `node`. The state of the toggles survives
+the reload of the live part. The toggle is a button before the link (not a
+`<details>` summary), named "Expand <name>" or "Collapse <name>" and carrying
+`aria-expanded`.
 
 **Detail** by resource ID (direct URL; the tree opens with the node
 visible; "Not found" with a way back): path as breadcrumb, properties

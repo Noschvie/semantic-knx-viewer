@@ -101,6 +101,58 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 	for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
 });
 
+// Location tree: the toggle buttons (data-tree-toggle) show and hide the list
+// of their node (aria-controls); Expand all and Collapse all (data-tree-all)
+// do it for every node. A live reload replaces the tree, so the state of the
+// toggles is taken before and put back after it. A tree opened at a node
+// (aria-current="true") scrolls to it.
+(() => {
+	const setOpen = (button, open) => {
+		button.setAttribute("aria-expanded", String(open));
+		button.setAttribute("aria-label", `${open ? "Collapse" : "Expand"} ${button.dataset.name ?? ""}`.trim());
+		const list = document.getElementById(button.getAttribute("aria-controls") ?? "");
+		if (list) list.hidden = !open;
+	};
+	const toggles = (root) => root.querySelectorAll("[data-tree-toggle]");
+
+	document.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const toggle = target.closest("[data-tree-toggle]");
+		if (toggle) {
+			setOpen(toggle, toggle.getAttribute("aria-expanded") !== "true");
+			return;
+		}
+		const all = target.closest("[data-tree-all]");
+		if (all) for (const button of toggles(document)) setOpen(button, all.dataset.treeAll === "expand");
+	});
+
+	const saved = new WeakMap();
+	document.addEventListener("htmx:beforeSwap", (event) => {
+		const target = event.detail?.target;
+		if (!(target instanceof Element) || target === document.body) return;
+		const state = new Map();
+		for (const button of toggles(target)) state.set(button.getAttribute("aria-controls"), button.getAttribute("aria-expanded") === "true");
+		if (state.size > 0) saved.set(target, state);
+	});
+	document.addEventListener("htmx:afterSwap", (event) => {
+		const target = event.target;
+		const state = target instanceof Element ? saved.get(target) : undefined;
+		if (!state) return;
+		saved.delete(target);
+		for (const button of toggles(target)) {
+			const open = state.get(button.getAttribute("aria-controls"));
+			if (open !== undefined) setOpen(button, open);
+		}
+	});
+
+	const showFocus = () => document.querySelector('.tree-name[aria-current="true"]')?.scrollIntoView({ block: "center" });
+	document.addEventListener("DOMContentLoaded", showFocus);
+	document.addEventListener("htmx:afterSettle", (event) => {
+		if (event.target === document.body) showFocus();
+	});
+})();
+
 // Live parts: every [data-refresh-url] element (the overview, the service page,
 // the status bar) reloads itself every data-poll seconds of .app-shell, only
 // while the tab is visible. A [data-pending] child means the gateway data was
@@ -132,6 +184,9 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 		const details = active.tagName === "SUMMARY" ? active.parentElement : null;
 		if (details?.id) return `#${CSS.escape(details.id)} > summary`;
 		if (active.id) return `#${CSS.escape(active.id)}`;
+		if (active.hasAttribute("data-tree-toggle")) {
+			return `[aria-controls="${CSS.escape(active.getAttribute("aria-controls"))}"]`;
+		}
 		if (active.hasAttribute("data-refresh-now")) {
 			return `[data-refresh-now="${CSS.escape(active.getAttribute("data-refresh-now"))}"]`;
 		}

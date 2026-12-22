@@ -67,6 +67,9 @@ for (const scheme of ['light', 'dark']) {
           ['/datapoints/dp-2', () => page.getByRole('heading', { level: 1 })],
           ['/devices', () => page.locator('.dp-count')],
           ['/locations', () => page.locator('.dp-count')],
+          ['/locations?q=pantry', () => page.locator('.tree-hit').first()],
+          ['/locations/10c00000-0002-4000-8000-000000000002', () => page.locator('.loc-list li').first()],
+          ['/locations/10c00000-0005-4000-8000-000000000005', () => page.getByText('No child locations.')],
           ['/functions', () => page.locator('.dp-count')],
           ['/functions?q=function+001', () => page.locator('.dp-table tbody tr').first()],
           ['/functions/f0000000-0001-4000-8000-000000000001', () => page.locator('.dp-table tbody tr').first()],
@@ -105,6 +108,17 @@ for (const scheme of ['light', 'dark']) {
         await expect(page.getByRole('button', { name: /Retry/ }).first()).toBeVisible();
         problems.push(...(await measure(page, 'history, failed')));
         await request.post(`${gateway}/test/reset`);
+
+        // the tree with every node open
+        await page.goto('/locations');
+        await page.getByRole('button', { name: 'Expand all' }).click();
+        await expect(page.locator('.tree-toggle[aria-expanded="false"]')).toHaveCount(0);
+        problems.push(...(await measure(page, '/locations (expanded)')));
+
+        // a location that does not exist
+        await page.goto('/locations/does-not-exist');
+        await expect(page.getByRole('heading', { level: 1, name: 'Location not found' })).toBeVisible();
+        problems.push(...(await measure(page, 'location not found')));
 
         // a function that does not exist
         await page.goto('/functions/does-not-exist');
@@ -158,7 +172,7 @@ for (const scheme of ['light', 'dark']) {
       test('focus ring of every Tab stop', async ({ page }) => {
         test.setTimeout(90_000);
         const problems = [];
-        for (const path of ['/', '/service', '/datapoints', '/datapoints/dp-120', '/devices', '/locations', '/functions', '/functions/f0000000-0001-4000-8000-000000000001']) {
+        for (const path of ['/', '/service', '/datapoints', '/datapoints/dp-120', '/devices', '/locations', '/locations?q=pantry', '/locations/10c00000-0002-4000-8000-000000000002', '/functions', '/functions/f0000000-0001-4000-8000-000000000001']) {
           await page.goto(path);
           await settled(page);
           const rings = weakRings(await focusRings(page));

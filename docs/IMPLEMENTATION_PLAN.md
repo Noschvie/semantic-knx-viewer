@@ -201,10 +201,10 @@ Spec 3.8 to 3.10 and 4.5 (A6), decisions D12 to D14. Only routes of the KNX IoT 
 
 **8c — Locations tree.**
 
-- [ ] Tree from `GET /locations` and `childlocations` per node; any depth; roots are nodes that are nobody's child; cycle and duplicate guard; a node with failed children is marked, and nodes without a known parent are then resolved with `parentlocation` instead of becoming roots (spec 3.9)
-- [ ] Kind from `meta.@type`; rooms with equal names distinguished by their path
-- [ ] Expand, collapse, expand all, collapse all by mouse and keyboard; state conveyed as text; search keeps ancestors visible
-- [ ] Detail: breadcrumb path, properties, child locations; the device and function sections show "Assignment not available" until 8e
+- [x] Tree from `GET /locations` and `childlocations` per node; any depth; roots are nodes that are nobody's child; cycle and duplicate guard; a node with failed children is marked, and nodes without a known parent are then resolved with `parentlocation` instead of becoming roots (spec 3.9)
+- [x] Kind from `meta.@type`; rooms with equal names distinguished by their path
+- [x] Expand, collapse, expand all, collapse all by mouse and keyboard; state conveyed as text; search keeps ancestors visible
+- [x] Detail: breadcrumb path, properties, child locations; the device and function sections show "Assignment not available" until 8e
 
 **8d — Devices.**
 

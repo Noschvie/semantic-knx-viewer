@@ -3,8 +3,8 @@
 
 // Devices, Locations and Functions against the mock gateway (mock-gateway.js):
 // the reference installation with 49 devices, 29 locations and 128 functions.
-// Devices and Locations show only what was read from the gateway (interim pages
-// of phase 8a); the lists of functions are tested in functions.spec.js.
+// Devices shows only what was read from the gateway (interim page of phase
+// 8a); the functions and the locations have their own specs.
 const { test, expect } = require('@playwright/test');
 const { watchConsole, nav } = require('./helpers');
 
@@ -12,7 +12,7 @@ const gateway = 'http://127.0.0.1:4188';
 
 const areas = [
   { name: 'Devices', path: '/devices', collection: '/api/v2/devices', count: '49 devices read from the gateway.' },
-  { name: 'Locations', path: '/locations', collection: '/api/v2/locations', count: '29 locations read from the gateway.' },
+  { name: 'Locations', path: '/locations', collection: '/api/v2/locations', count: '29 locations' },
   { name: 'Functions', path: '/functions', collection: '/api/v2/functions', count: 'Showing 1–50 of 128 functions' },
 ];
 
@@ -38,8 +38,12 @@ test('only the standard collection routes are read', async ({ page, request }) =
   for (const area of areas) await page.goto(area.path);
   const counts = await (await request.get(`${gateway}/test/requests`)).json();
   // The viewer's cache may answer from an earlier read, so a route can be missing, never an extra one.
+  // The locations tree also reads the standard relations childlocations and parentlocation.
   const structural = Object.keys(counts).filter((path) => /^\/api\/v2\/(devices|locations|functions)/.test(path));
-  for (const path of structural) expect(areas.map((area) => area.collection)).toContain(path);
+  const relation = /^\/api\/v2\/locations\/[^/]+\/(childlocations|parentlocation)$/;
+  for (const path of structural) {
+    if (!relation.test(path)) expect(areas.map((area) => area.collection)).toContain(path);
+  }
 });
 
 test('a failed read says so and Retry reads again; the areas are independent', async ({ page, request }) => {

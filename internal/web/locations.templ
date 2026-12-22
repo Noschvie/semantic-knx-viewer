@@ -1,0 +1,307 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import "github.com/noschvie/semantic-knx-viewer/internal/structure"
+
+templ LocationsPage(meta PageMeta, v LocationsView) {
+	@Layout(meta) {
+		@pageHeading("", v.Area.Label, v.Area.Subtitle)
+		<form class="dp-search" method="get" role="search" action={ appURL(ctx, "/locations") }>
+			<label class="sr-only" for="loc-q">Search locations</label>
+			<input id="loc-q" class="dp-search-input" type="search" name="q" value={ v.State.Query } maxlength="100" placeholder="Search name or ID" autocomplete="off"/>
+			<button type="submit" class="button">Search</button>
+			if v.State.Query != "" {
+				<a class="button secondary" href={ appURL(ctx, "/locations") }>Clear</a>
+			}
+		</form>
+		<div id="locations-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+			@locationsContent(v)
+		</div>
+	}
+}
+
+// locationsContent is what app.js reloads into #locations-live. The search
+// form sits outside, so typing is never interrupted by a reload. A tree that
+// is not complete never says "no matches": it says what is missing.
+templ locationsContent(v LocationsView) {
+	switch {
+		case v.Failed():
+			<section class="panel" aria-label="Locations">
+				@problemBody(v.Problem(), v.Loc)
+			</section>
+		case len(v.Snap.Items) == 0 && v.Waiting():
+			@locationsProgress(v)
+		case v.Snap.Complete && v.Snap.Err == nil && len(v.Snap.Items) == 0:
+			<section class="panel">
+				<p class="empty-hint">The gateway has no locations.</p>
+			</section>
+			<p class="dp-foot">
+				@retrieved(v.Snap.Fetched, v.Loc)
+				<button type="button" class="button secondary" data-refresh-now="locations">Refresh</button>
+			</p>
+		default:
+			if v.Partial() {
+				<div class="dp-note" role="status">
+					<p class="dp-note-title">The locations are possibly incomplete</p>
+					<p>{ v.ErrorMessage() } Only the locations read so far are shown.</p>
+					if v.CanRetry() {
+						<button type="button" class="button secondary" data-refresh-now="locations">Retry</button>
+					}
+				</div>
+			} else if v.Outdated() {
+				<div class="dp-note" role="status">
+					<p class="dp-note-title">The locations could not be refreshed</p>
+					<p>
+						{ v.ErrorMessage() } Showing the locations from
+						<time datetime={ isoTime(v.Snap.Fetched) }>{ clockTime(v.Loc, v.Snap.Fetched) }</time>.
+					</p>
+					if v.CanRetry() {
+						<button type="button" class="button secondary" data-refresh-now="locations">Retry</button>
+					}
+				</div>
+			}
+			if !v.Ready() {
+				@locationsProgress(v)
+			} else {
+				if title, text := v.TreeNote(); title != "" {
+					<div class="dp-note" role="status">
+						<p class="dp-note-title">{ title }</p>
+						<p>{ text }</p>
+						if v.TreeCanRetry() {
+							<button type="button" class="button secondary" data-refresh-now="locations">Retry</button>
+						}
+					</div>
+				}
+				@locationsTree(v)
+			}
+			<p class="dp-foot">
+				@retrieved(v.Snap.Fetched, v.Loc)
+				<button type="button" class="button secondary" data-refresh-now="locations">Refresh</button>
+			</p>
+	}
+	if v.Waiting() {
+		<span data-pending hidden></span>
+	}
+}
+
+templ locationsProgress(v LocationsView) {
+	<div class="dp-progress" role="status">
+		<p>{ v.Progress() }</p>
+		if v.ProgressBar() {
+			<progress aria-label="Reading the locations" value={ v.ProgressValue() } max={ v.ProgressMax() }></progress>
+		} else {
+			<progress aria-label="Reading the locations"></progress>
+		}
+	</div>
+}
+
+templ locationsTree(v LocationsView) {
+	if v.NoMatch() {
+		<section class="panel">
+			if v.Snap.Complete {
+				<p class="empty-hint">No locations match “{ v.State.Query }”.</p>
+				<a class="button secondary" href={ appURL(ctx, "/locations") }>Clear the search</a>
+			} else {
+				<p class="empty-hint">No match among the locations read so far.</p>
+			}
+		</section>
+	} else {
+		<section class="panel" aria-label="Location tree">
+			<p class="dp-count" aria-live="polite">{ v.CountText() }</p>
+			if v.Expandable() {
+				<div class="tree-tools">
+					<button type="button" id="tree-expand-all" class="button secondary" data-tree-all="expand">Expand all</button>
+					<button type="button" id="tree-collapse-all" class="button secondary" data-tree-all="collapse">Collapse all</button>
+				</div>
+			}
+			@treeList(v, v.Roots(v.Tree.Roots), v.Searching())
+		</section>
+		if unknown := v.UnknownShown(); len(unknown) > 0 {
+			<section class="panel" aria-labelledby="loc-unknown-heading">
+				@panelHeading("Locations", "loc-unknown-heading", "Position unknown")
+				<p class="retrieved">The gateway could not tell where these locations belong, so they are not placed in the tree.</p>
+				@treeList(v, unknown, v.Searching())
+			</section>
+		}
+	}
+}
+
+// treeList is a list of sibling nodes. filtered says that a search limits
+// what is shown below.
+templ treeList(v LocationsView, nodes []*structure.Node, filtered bool) {
+	<ul class="tree-list">
+		for _, n := range nodes {
+			@treeNode(v, n, filtered)
+		}
+	</ul>
+}
+
+// treeNode is one location. The toggle is a button before the link, because
+// a link inside a disclosure summary is bad for assistive technology; the
+// state is aria-expanded, and the button's name says what it does.
+templ treeNode(v LocationsView, n *structure.Node, filtered bool) {
+	{{ kids, kidsFiltered := v.Children(n, filtered) }}
+	{{ open := v.Open(n, filtered) }}
+	<li class="tree-node">
+		<div class={ "tree-row", templ.KV("is-focus", v.Focused(n)) }>
+			if len(kids) > 0 {
+				<button type="button" class="tree-toggle" data-tree-toggle data-name={ n.Name() } aria-expanded={ v.Expanded(open) } aria-controls={ v.ChildrenID(n) } aria-label={ v.ToggleLabel(n, open) }></button>
+			} else {
+				<span class="tree-toggle-space" aria-hidden="true"></span>
+			}
+			<span class="tree-main">
+				<a class="tree-name" href={ v.NodeURL(ctx, n.ID) } if v.Focused(n) {
+	aria-current="true"
+}>
+					if v.Hit(n) {
+						<mark class="tree-hit">{ n.Name() }</mark>
+					} else {
+						{ n.Name() }
+					}
+				</a>
+				if kind := v.KindLabel(n); kind != "" {
+					<span class="tree-kind">{ kind }</span>
+				}
+				<span class="tree-count">{ v.ChildrenText(n) }</span>
+				if n.SameName {
+					if where := v.Where(n); where != "" {
+						<span class="tree-where">{ where }</span>
+					}
+				}
+			</span>
+		</div>
+		if len(kids) > 0 {
+			<div id={ v.ChildrenID(n) } class="tree-children" hidden?={ !open }>
+				@treeList(v, kids, kidsFiltered)
+			</div>
+		}
+	</li>
+}
+
+templ LocationPage(meta PageMeta, v LocationView) {
+	@Layout(meta) {
+		@locationHeading(v)
+		if v.NotFound() {
+			// Nothing to reload: asking again cannot bring the location back.
+			<div id="location-live">
+				@locationContent(v)
+			</div>
+		} else {
+			<div id="location-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+				@locationContent(v)
+			</div>
+		}
+	}
+}
+
+// locationHeading is the title of the detail page. A reload replaces it
+// (locationFragment), so a page that opened with a failed read shows the
+// name once the location could be read.
+templ locationHeading(v LocationView) {
+	<div id="loc-heading">
+		@pageHeading("Location", v.Heading(), v.Subtitle())
+	</div>
+}
+
+// locationFragment is the reload of the detail page: the live part and, once
+// the location was read, its heading, breadcrumb and document title, swapped
+// out of band.
+templ locationFragment(v LocationView) {
+	@locationContent(v)
+	if v.Err == nil {
+		<div id="loc-heading" hx-swap-oob="true">
+			@pageHeading("Location", v.Heading(), v.Subtitle())
+		</div>
+		<span id="crumb-current" aria-current="page" hx-swap-oob="true">{ v.Heading() }</span>
+		<title>{ v.Heading() } · Semantic KNX Viewer</title>
+	}
+}
+
+// locationContent is what app.js reloads into #location-live. A location
+// that is not found has no live part to retry, the page shows the way back.
+templ locationContent(v LocationView) {
+	if v.NotFound() {
+		<section class="panel">
+			<p class="empty-hint">The gateway has no location with the ID “{ v.ID }”. It may have been removed.</p>
+			<a class="button secondary" href={ appURL(ctx, v.ListPath()) }>Back to the locations</a>
+		</section>
+	} else if v.Err != nil {
+		<section class="panel" aria-label="Location">
+			@problemBody(v.Problem(), v.Tz)
+		</section>
+	} else {
+		<section class="panel" aria-labelledby="loc-props-heading">
+			@panelHeading("Location", "loc-props-heading", "Properties")
+			<dl class="facts">
+				for _, fact := range v.Facts() {
+					<div class="fact"><dt>{ fact.Label }</dt><dd>{ fact.Value }</dd></div>
+				}
+				<div class="fact">
+					<dt>Path</dt>
+					<dd>
+						switch {
+							case len(v.Path) > 0:
+								<span class="loc-path">
+									for i, n := range v.Path {
+										if i > 0 {
+											<span class="crumb-separator" aria-hidden="true">/</span>
+										}
+										if n.ID == v.ID {
+											<span>{ n.Name() }</span>
+										} else {
+											<a href={ v.ChildURL(ctx, n.ID) }>{ n.Name() }</a>
+										}
+									}
+								</span>
+							case v.Unplaced:
+								<span class="dp-none">Position unknown</span>
+							case v.TreeWaiting:
+								<span class="dp-none">Being read</span>
+							default:
+								<span class="dp-none">Not available</span>
+						}
+					</dd>
+				</div>
+			</dl>
+		</section>
+		<section class="panel" aria-labelledby="loc-children-heading">
+			@panelHeading("Locations", "loc-children-heading", "Child locations")
+			if v.ChildrenErr != nil {
+				@problemBody(v.ChildrenProblem(), v.Tz)
+			} else if len(v.Children) == 0 {
+				<p class="empty-hint">No child locations.</p>
+			} else {
+				<p class="dp-count" aria-live="polite">{ v.ChildrenText() }</p>
+				<ul class="loc-list">
+					for _, c := range v.Children {
+						<li>
+							<a href={ v.ChildURL(ctx, c.ID) }>{ c.Name() }</a>
+							if kind := v.KindLabel(c); kind != "" {
+								<span class="tree-kind">{ kind }</span>
+							}
+						</li>
+					}
+				</ul>
+			}
+		</section>
+		<section class="panel" aria-labelledby="loc-devices-heading">
+			@panelHeading("Devices", "loc-devices-heading", "Devices in the location")
+			<p class="dp-none">Assignment not available</p>
+			<p class="retrieved">Nothing is derived from group addresses or names.</p>
+		</section>
+		<section class="panel" aria-labelledby="loc-functions-heading">
+			@panelHeading("Functions", "loc-functions-heading", "Functions in the location")
+			<p class="dp-none">Assignment not available</p>
+			<p class="retrieved">Nothing is derived from group addresses or names.</p>
+		</section>
+		<p class="dp-foot">
+			@retrieved(v.Fetched, v.Tz)
+			<button type="button" class="button secondary" data-refresh-now="location">Refresh</button>
+		</p>
+	}
+	if v.Err == nil && v.TreeWaiting {
+		<span data-pending hidden></span>
+	}
+}

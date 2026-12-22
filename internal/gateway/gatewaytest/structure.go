@@ -47,7 +47,7 @@ func buildDevices() []map[string]any {
 }
 
 // buildLocations has one building with two floors and six rooms; two rooms
-// are named "Bad", one on each floor.
+// are named "Bad", one on each floor (locationParents has the hierarchy).
 func buildLocations() []map[string]any {
 	type loc struct{ title, subtype string }
 	locs := []loc{
@@ -108,11 +108,12 @@ func (s *Server) structureRoute(w http.ResponseWriter, r *http.Request) bool {
 		}
 		writeJSON(w, http.StatusNotFound, "application/vnd.api+json", errorBody(404, "Not Found", "Resource "+parts[1]+" not found"))
 	default:
-		// Only /locations/{id}/devices of a known location exists, and it is
-		// empty (gateway #119); /functions/{id}/datapoints lists the group
-		// addresses by their datapointId and /functions/{id}/location is
-		// null (gateway #122). Every other relation route answers 404
-		// (gateway #120).
+		// Only some relation routes exist: /locations/{id}/devices of a
+		// known location is empty (gateway #119); childlocations and
+		// parentlocation give the hierarchy (a building has a null parent);
+		// /functions/{id}/datapoints lists the group addresses by their
+		// datapointId and /functions/{id}/location is null (gateway #122).
+		// Every other relation route answers 404 (gateway #120).
 		for _, item := range items {
 			if item["id"] != parts[1] {
 				continue
@@ -120,6 +121,17 @@ func (s *Server) structureRoute(w http.ResponseWriter, r *http.Request) bool {
 			switch {
 			case len(parts) == 3 && parts[0] == "locations" && parts[2] == "devices":
 				writePage(w, r, nil)
+				return true
+			case len(parts) == 3 && parts[0] == "locations" && parts[2] == "childlocations":
+				writePage(w, r, s.childLocations(parts[1]))
+				return true
+			case len(parts) == 3 && parts[0] == "locations" && parts[2] == "parentlocation":
+				parent := "null"
+				if p := s.parentLocation(parts[1]); p != nil {
+					body, _ := json.Marshal(p)
+					parent = string(body)
+				}
+				writeJSON(w, http.StatusOK, "application/vnd.api+json", `{"data":`+parent+`}`)
 				return true
 			case len(parts) == 3 && parts[0] == "functions" && parts[2] == "datapoints":
 				writePage(w, r, s.functionDatapoints(parts[1]))
@@ -132,6 +144,36 @@ func (s *Server) structureRoute(w http.ResponseWriter, r *http.Request) bool {
 		writeJSON(w, http.StatusNotFound, "application/vnd.api+json", errorBody(404, "Not Found", "no such route "+r.URL.Path))
 	}
 	return true
+}
+
+// locationParents gives the index of the parent of every location of
+// buildLocations; -1 is the building, which has none.
+var locationParents = []int{-1, 0, 0, 1, 1, 1, 2, 2, 2}
+
+// childLocations lists the locations below a location the way the gateway
+// does: as location resources.
+func (s *Server) childLocations(id string) []map[string]any {
+	var out []map[string]any
+	for i, l := range s.locations {
+		if l["id"] == id {
+			for k, parent := range locationParents {
+				if parent == i {
+					out = append(out, s.locations[k])
+				}
+			}
+		}
+	}
+	return out
+}
+
+// parentLocation is the location above a location, nil for the building.
+func (s *Server) parentLocation(id string) map[string]any {
+	for i, l := range s.locations {
+		if l["id"] == id && locationParents[i] >= 0 {
+			return s.locations[locationParents[i]]
+		}
+	}
+	return nil
 }
 
 // UnresolvedDatapointID is the ID of a datapoint that the first function lists
