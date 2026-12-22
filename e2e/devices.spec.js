@@ -8,7 +8,7 @@
 // individualAddress and the vendor attributes core:state and core:mediaType.
 // The relations of a device answer 404 at the gateway, so none is read.
 const { test, expect } = require('@playwright/test');
-const { watchConsole, nav } = require('./helpers');
+const { watchConsole, nav, failing } = require('./helpers');
 
 const gateway = 'http://127.0.0.1:4188';
 
@@ -98,7 +98,7 @@ test('the detail page shows the properties; location and datapoints are not avai
   await expect(fact(page, 'Status')).toHaveText('Tested');
   await expect(fact(page, 'Internal ID')).toHaveText('DI-3');
   await expect(fact(page, 'Resource ID')).toHaveText(deviceId(3));
-  await expect(fact(page, 'Last modified')).toContainText('2026-03-04');
+  await expect(fact(page, 'Last modified')).toHaveText('4 Mar 2026, 11:20');
   await expect(fact(page, 'Last downloaded')).toHaveText('Not available');
   await expect(page.getByText('Assignment not available')).toHaveCount(2);
 
@@ -155,18 +155,12 @@ test('a device that could not be read is retried', async ({ page, request }) => 
 });
 
 test('a failed list says so and Retry reads it again', async ({ page, request }) => {
-  const set = (fail) => request.post(`${gateway}/test/scenario`, { data: { fail } });
-  await set(['/api/v2/devices']);
-  await expect
-    .poll(async () => {
-      const html = await (await request.get('/fragments/devices?force=1')).text();
-      return /could not be refreshed|Not available/.test(html);
-    }, { timeout: 20_000, intervals: [1000] })
-    .toBe(true);
+  // "Not available" is no sign of a failure here, rows of a good list have it too.
+  await failing(request, ['/api/v2/devices'], ['/fragments/devices']);
   await page.goto('/devices');
-  await expect(page.getByText(/could not be refreshed|Not available/).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
 
-  await set([]);
+  await request.post(`${gateway}/test/reset`);
   await page.waitForTimeout(2500); // a failed read may be repeated after 2 s
   // the page may have reloaded the list by itself in the meantime
   await page.getByRole('button', { name: 'Retry' }).click({ timeout: 3000 }).catch(() => {});

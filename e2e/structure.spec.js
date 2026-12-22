@@ -6,7 +6,7 @@
 // The lists and details have their own specs; this one checks what the three
 // areas share: the top bar, the standard routes and independent failures.
 const { test, expect } = require('@playwright/test');
-const { watchConsole, nav } = require('./helpers');
+const { watchConsole, nav, failing } = require('./helpers');
 
 const gateway = 'http://127.0.0.1:4188';
 
@@ -47,26 +47,17 @@ test('only the standard collection routes are read', async ({ page, request }) =
 });
 
 test('a failed read says so and Retry reads again; the areas are independent', async ({ page, request }) => {
-  const set = (fail) => request.post(`${gateway}/test/scenario`, { data: { fail } });
-  await set(['/api/v2/devices']);
-  // The viewer may hold a good set from the tests before: force new reads
-  // until the failure has arrived.
-  await expect
-    .poll(async () => {
-      const html = await (await request.get('/fragments/devices?force=1')).text();
-      return /could not be refreshed|Not available/.test(html);
-    }, { timeout: 20_000, intervals: [1000] })
-    .toBe(true);
+  // The viewer may hold a good set from the tests before: failing() forces new
+  // reads until the failure has arrived.
+  await failing(request, ['/api/v2/devices'], ['/fragments/devices']);
 
   await page.goto('/devices');
-  const retry = page.getByRole('button', { name: 'Retry' });
-  await expect(retry).toBeVisible();
-  await expect(page.getByText(/could not be refreshed|Not available/).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
 
   await page.goto('/functions');
   await expect(page.locator('.dp-count')).toHaveText(areas[2].count);
 
-  await set([]);
+  await request.post(`${gateway}/test/reset`);
   await page.goto('/devices');
   await page.waitForTimeout(2500); // a failed read may be repeated after 2 s
   await page.getByRole('button', { name: 'Retry' }).click();

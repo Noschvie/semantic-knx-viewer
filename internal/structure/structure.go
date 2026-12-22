@@ -23,8 +23,9 @@ const (
 	maxNoteRunes = 1000
 )
 
-// Entry is what every collection has in common: the title and the gateway's
-// internal ID. The pages of the later steps replace it with specific types.
+// Entry is a device, a location or a function: what every collection has in
+// common (the title and the gateway's internal ID) and the members that only
+// one of them delivers, which stay empty for the others.
 type Entry struct {
 	// ID is the public resource ID.
 	ID string
@@ -39,7 +40,7 @@ type Entry struct {
 	// Kind is what a location is (building, floor or room), from
 	// meta.@type without its namespace; empty for any other type.
 	Kind string
-	// Description and Comment are the optional texts of a location.
+	// Description and Comment are the optional texts of a location or a device.
 	Description, Comment string
 	// Device holds the properties of a device; empty for any other resource.
 	Device DeviceFields

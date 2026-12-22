@@ -759,6 +759,7 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 .dp-table td { font-variant-numeric: tabular-nums; }
 .dp-table .mono { font-size: var(--fs-meta); }
 .dp-none { color: var(--subtle); }
+.dp-table .mono .dp-none { font-family: var(--font-sans), sans-serif; font-size: var(--fs-body); }
 .dp-flag { display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px solid var(--warn); border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-size: var(--fs-badge); font-weight: 600; white-space: nowrap; cursor: help; }
 
 .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-bottom: 14px; }

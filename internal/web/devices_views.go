@@ -168,7 +168,7 @@ func (v DeviceView) Facts() []Fact {
 // shown as delivered.
 func (v DeviceView) when(s string) string {
 	if t, err := time.Parse(time.RFC3339, s); err == nil {
-		return t.In(v.Loc).Format("2006-01-02 15:04")
+		return dateTime(v.Loc, t)
 	}
 	return s
 }
