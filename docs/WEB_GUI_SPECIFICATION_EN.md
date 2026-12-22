@@ -403,7 +403,7 @@ device numerically), devices without an address last, then by name.
 | Medium | `attributes.mediaType` or `attributes.core:mediaType`, a vendor attribute, shown as delivered |
 
 **Search:** substring, case-insensitive, over name, individual address,
-manufacturer, order number, serial number and resource ID, across all
+manufacturer, order number, serial number, internal ID and resource ID, across all
 devices; paging of 50 after the search, as in section 3.4. "No matches" only
 after a complete read; otherwise "Search results possibly incomplete".
 
@@ -416,11 +416,14 @@ after a complete read; otherwise "Search results possibly incomplete".
    item, not a value.
 2. **Location:** from `GET /devices/{id}/location`, with the path of the
    hierarchy and a link to the location (section 3.9). `data: null` and
-   `404` of the relation route both show "Assignment not available".
+   `404` of the relation route both show "Assignment not available". Until
+   the gateway delivers the relation (phase 8e), the page does not read the
+   route and shows "Assignment not available".
 3. **Datapoints:** from `GET /devices/{id}/datapoints`, all pages: name, group
    address, DPT and current value as in section 3.4, each row linking to the
    datapoint detail. The section is limited to this area: if the route is
-   missing or fails, the rest of the page stays usable.
+   missing or fails, the rest of the page stays usable. Until phase 8e it
+   shows "Assignment not available" without reading the route.
 
 ### 3.9 Locations
 

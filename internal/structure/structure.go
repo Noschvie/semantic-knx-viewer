@@ -41,8 +41,15 @@ type Entry struct {
 	Kind string
 	// Description and Comment are the optional texts of a location.
 	Description, Comment string
+	// Device holds the properties of a device; empty for any other resource.
+	Device DeviceFields
 
 	nameLower, internalLower, idLower string
+	// extraLower are further lower-cased texts the search looks into (the
+	// properties of a device); addr is the individual address of a device.
+	extraLower []string
+	addr       address
+	hasAddr    bool
 }
 
 // Name is what the pages call the entry: the title, else the internal ID,
@@ -170,7 +177,8 @@ func New(src Source, cfg Config) *Service {
 	set := func(name string) *Set[Entry] {
 		return newSet(src, cfg, setSpec[Entry]{name: name, path: name, decode: decodeEntry, less: lessEntry})
 	}
-	s := &Service{src: src, devices: set("devices"), locations: set("locations"), functions: set("functions")}
+	s := &Service{src: src, locations: set("locations"), functions: set("functions")}
+	s.devices = newSet(src, cfg, setSpec[Entry]{name: "devices", path: "devices", decode: decodeDevice, less: lessDevice})
 	s.tree = newTreeCache(src, s.locations)
 	return s
 }

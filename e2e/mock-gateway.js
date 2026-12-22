@@ -132,12 +132,27 @@ locationList[9].attributes.title = 'Pantry';
 // 1 + (i - 4) % 3, and the last room is a child of the one before it (depth 4).
 // The relation routes childlocations and parentlocation deliver it.
 const locationParent = (i) => (i === 0 ? -1 : i <= 3 ? 0 : i === 28 ? 27 : 1 + ((i - 4) % 3));
+// Devices as the real gateway delivers them (physAddr, empty serialNumber), with
+// some variety: Device 01 has 1.1.60, so the list by address differs from the
+// list by name; Device 03 has an order and a serial number and a time; Device
+// 05 has a hostile name and no manufacturer; Device 07 has no address and no
+// status (it comes last); Device 08 has the standard individualAddress and the
+// vendor attributes core:state and core:mediaType.
 const deviceList = Array.from({ length: 49 }, (_, i) => ({
   id: structureId('d00', i + 1),
   type: 'device',
   attributes: { title: `Device ${String(i + 1).padStart(2, '0')}`, manufacturer: 'MDT', serialNumber: '', physAddr: `1.1.${i + 1}`, mediaType: 'Twisted Pair', state: 'Tested' },
   meta: { '@type': ['knx:device'], internalId: `DI-${i + 1}`, uri: `DI-${i + 1}` },
 }));
+deviceList[0].attributes.physAddr = '1.1.60';
+Object.assign(deviceList[2].attributes, { serialNumber: '0004AB12', orderNumber: 'AKD-0424.02', lastModified: '2026-03-04T10:20:30Z' });
+Object.assign(deviceList[4].attributes, { title: '<b>Hostile</b> device', manufacturer: '' });
+delete deviceList[6].attributes.physAddr;
+deviceList[6].attributes.state = '';
+delete deviceList[7].attributes.physAddr;
+delete deviceList[7].attributes.state;
+delete deviceList[7].attributes.mediaType;
+Object.assign(deviceList[7].attributes, { individualAddress: '2.3.4', 'core:state': 'Loaded', 'core:mediaType': 'IP' });
 const functionList = Array.from({ length: 128 }, (_, i) => ({
   id: structureId('f00', i + 1),
   type: 'function',

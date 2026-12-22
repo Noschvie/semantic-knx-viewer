@@ -208,8 +208,8 @@ Spec 3.8 to 3.10 and 4.5 (A6), decisions D12 to D14. Only routes of the KNX IoT 
 
 **8d — Devices.**
 
-- [ ] List: name, individual address (fallback `physAddr`), manufacturer, status, medium; sorted by address; search and paging of 50 (spec 3.8)
-- [ ] Detail: properties with empty strings treated as missing; location and datapoints sections show "Assignment not available" until 8e
+- [x] List: name, individual address (fallback `physAddr`), manufacturer, status, medium; sorted by address; search and paging of 50 (spec 3.8)
+- [x] Detail: properties with empty strings treated as missing; location and datapoints sections show "Assignment not available" until 8e
 
 **8e — Relations.** Depends on the gateway issues (section 5).
 
