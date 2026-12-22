@@ -1,0 +1,285 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import "github.com/noschvie/semantic-knx-viewer/internal/structure"
+
+templ FunctionsPage(meta PageMeta, v FunctionsView) {
+	@Layout(meta) {
+		@pageHeading("", v.Area.Label, v.Area.Subtitle)
+		<form class="dp-search" method="get" role="search" action={ appURL(ctx, "/functions") }>
+			<label class="sr-only" for="fn-q">Search functions</label>
+			<input id="fn-q" class="dp-search-input" type="search" name="q" value={ v.State.Query } maxlength="100" placeholder="Search name or ID" autocomplete="off"/>
+			<button type="submit" class="button">Search</button>
+			if v.State.Query != "" {
+				<a class="button secondary" href={ appURL(ctx, "/functions") }>Clear</a>
+			}
+		</form>
+		<div id="functions-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+			@functionsContent(v)
+		</div>
+	}
+}
+
+// functionsContent is what app.js reloads into #functions-live. The search
+// form sits outside, so typing is never interrupted by a reload. A list that
+// is not complete never says "no matches": it says what is missing.
+templ functionsContent(v FunctionsView) {
+	switch {
+		case v.Failed():
+			<section class="panel" aria-label="Functions">
+				@problemBody(v.Problem(), v.Loc)
+			</section>
+		case len(v.Snap.Items) == 0 && v.Waiting():
+			@structureProgress(v.StructureView)
+		case v.Snap.Complete && v.Snap.Err == nil && len(v.Snap.Items) == 0:
+			<section class="panel">
+				<p class="empty-hint">The gateway has no functions.</p>
+			</section>
+			<p class="dp-foot">
+				@retrieved(v.Snap.Fetched, v.Loc)
+				<button type="button" class="button secondary" data-refresh-now="functions">Refresh</button>
+			</p>
+		default:
+			if v.Waiting() {
+				@structureProgress(v.StructureView)
+			}
+			if v.Partial() {
+				<div class="dp-note" role="status">
+					<p class="dp-note-title">{ v.IncompleteTitle() }</p>
+					<p>{ v.IncompleteText() }</p>
+					if v.CanRetry() {
+						<button type="button" class="button secondary" data-refresh-now="functions">Retry</button>
+					}
+				</div>
+			} else if v.Outdated() {
+				<div class="dp-note" role="status">
+					<p class="dp-note-title">The list could not be refreshed</p>
+					<p>
+						{ v.ErrorMessage() } Showing the list from
+						<time datetime={ isoTime(v.Snap.Fetched) }>{ clockTime(v.Loc, v.Snap.Fetched) }</time>.
+					</p>
+					if v.CanRetry() {
+						<button type="button" class="button secondary" data-refresh-now="functions">Retry</button>
+					}
+				</div>
+			}
+			if v.Page.Matches == 0 {
+				<section class="panel">
+					if v.Snap.Complete && v.State.Query != "" {
+						<p class="empty-hint">No functions match “{ v.State.Query }”.</p>
+						<a class="button secondary" href={ appURL(ctx, "/functions") }>Clear the search</a>
+					} else if v.State.Query != "" {
+						<p class="empty-hint">No match among the functions read so far.</p>
+					} else if v.Snap.Complete {
+						// An older, complete list that was empty; the note above says it is old.
+						<p class="empty-hint">The gateway had no functions.</p>
+					} else {
+						<p class="empty-hint">No functions could be read.</p>
+					}
+				</section>
+			} else {
+				@functionsTable(v)
+				@functionsPager(v)
+			}
+			<p class="dp-foot">
+				@retrieved(v.Snap.Fetched, v.Loc)
+				<button type="button" class="button secondary" data-refresh-now="functions">Refresh</button>
+			</p>
+	}
+	if v.Waiting() {
+		<span data-pending hidden></span>
+	}
+}
+
+templ functionsTable(v FunctionsView) {
+	<p class="dp-count" aria-live="polite">{ v.CountText() }</p>
+	<table class="dp-table">
+		<caption class="sr-only">Functions</caption>
+		<thead>
+			<tr>
+				<th scope="col">Name</th>
+				<th scope="col">Datapoints</th>
+				<th scope="col">Internal ID</th>
+			</tr>
+		</thead>
+		<tbody>
+			for _, fn := range v.Page.Items {
+				@functionRow(v, fn)
+			}
+		</tbody>
+	</table>
+}
+
+templ functionRow(v FunctionsView, fn structure.Entry) {
+	<tr>
+		<th scope="row" data-label="Name"><a href={ v.RowURL(ctx, fn.ID) }>{ fn.Name() }</a></th>
+		<td data-label="Datapoints">
+			if fn.HasCount {
+				{ v.CountCell(fn) }
+			} else {
+				<span class="dp-none">Not available</span>
+			}
+		</td>
+		<td data-label="Internal ID" class="mono">{ fn.InternalID }</td>
+	</tr>
+}
+
+templ functionsPager(v FunctionsView) {
+	if v.Page.Pages > 1 {
+		<nav class="pager" aria-label="Pages">
+			if v.Page.Number > 1 {
+				<a class="button secondary" rel="prev" href={ appURL(ctx, v.ListPath(v.Page.Number-1)) }>Previous</a>
+			} else {
+				<span class="button secondary" aria-disabled="true">Previous</span>
+			}
+			<span class="pager-state">Page { number(v.Page.Number) } of { number(v.Page.Pages) }</span>
+			if v.Page.Number < v.Page.Pages {
+				<a class="button secondary" rel="next" href={ appURL(ctx, v.ListPath(v.Page.Number+1)) }>Next</a>
+			} else {
+				<span class="button secondary" aria-disabled="true">Next</span>
+			}
+		</nav>
+	}
+}
+
+templ FunctionPage(meta PageMeta, v FunctionView) {
+	@Layout(meta) {
+		@functionHeading(v)
+		if v.NotFound() {
+			// Nothing to reload: asking again cannot bring the function back.
+			<div id="function-live">
+				@functionContent(v)
+			</div>
+		} else {
+			<div id="function-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+				@functionContent(v)
+			</div>
+		}
+	}
+}
+
+// functionHeading is the title of the detail page. A reload replaces it
+// (functionFragment), so a page that opened with a failed read shows the
+// name once the function could be read.
+templ functionHeading(v FunctionView) {
+	<div id="fn-heading">
+		@pageHeading("Function", v.Heading(), v.Subtitle())
+	</div>
+}
+
+// functionFragment is the reload of the detail page: the live part and, once
+// the function was read, its heading, breadcrumb and document title, swapped
+// out of band.
+templ functionFragment(v FunctionView) {
+	@functionContent(v)
+	if v.Err == nil {
+		<div id="fn-heading" hx-swap-oob="true">
+			@pageHeading("Function", v.Heading(), v.Subtitle())
+		</div>
+		<span id="crumb-current" aria-current="page" hx-swap-oob="true">{ v.Heading() }</span>
+		<title>{ v.Heading() } · Semantic KNX Viewer</title>
+	}
+}
+
+// functionContent is what app.js reloads into #function-live. A function that
+// is not found has no live part to retry, the page shows the way back.
+templ functionContent(v FunctionView) {
+	if v.NotFound() {
+		<section class="panel">
+			<p class="empty-hint">The gateway has no function with the ID “{ v.ID }”. It may have been removed.</p>
+			<a class="button secondary" href={ appURL(ctx, v.ListPath()) }>Back to the functions</a>
+		</section>
+	} else if v.Err != nil {
+		<section class="panel" aria-label="Function">
+			@problemBody(v.Problem(), v.Loc)
+		</section>
+	} else {
+		<section class="panel" aria-labelledby="fn-props-heading">
+			@panelHeading("Function", "fn-props-heading", "Properties")
+			<dl class="facts">
+				for _, fact := range v.Facts() {
+					<div class="fact"><dt>{ fact.Label }</dt><dd>{ fact.Value }</dd></div>
+				}
+			</dl>
+		</section>
+		<section class="panel" aria-labelledby="fn-dps-heading">
+			@panelHeading("Datapoints", "fn-dps-heading", "Datapoints of the function")
+			if v.MembersErr != nil {
+				@problemBody(v.MembersProblem(), v.Loc)
+			} else if len(v.Members) == 0 {
+				<p class="empty-hint">The gateway lists no datapoints for this function.</p>
+			} else {
+				<p class="dp-count" aria-live="polite">{ v.MembersText() }</p>
+				<table class="dp-table">
+					<caption class="sr-only">Datapoints of the function</caption>
+					<thead>
+						<tr>
+							<th scope="col">Name</th>
+							<th scope="col">Group address</th>
+							<th scope="col">Type</th>
+							<th scope="col">Current value</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, m := range v.Members {
+							@memberRow(v, m)
+						}
+					</tbody>
+				</table>
+				<p class="retrieved">{ v.CatalogNote() }</p>
+			}
+		</section>
+		<section class="panel" aria-labelledby="fn-loc-heading">
+			@panelHeading("Location", "fn-loc-heading", "Location of the function")
+			if v.LocationErr != nil {
+				<p class="dp-none">The location could not be read.</p>
+				<p class="retrieved">{ failureMessage(v.LocationErr) }</p>
+			} else if v.Location != nil {
+				<p>{ v.Location.Name() }</p>
+			} else {
+				<p class="dp-none">Assignment not available</p>
+				<p class="retrieved">Nothing is derived from group addresses or names.</p>
+			}
+		</section>
+		<p class="dp-foot">
+			@retrieved(v.Fetched, v.Loc)
+			<button type="button" class="button secondary" data-refresh-now="function">Refresh</button>
+		</p>
+	}
+	if v.Err == nil && v.CatalogWaiting() {
+		<span data-pending hidden></span>
+	}
+}
+
+templ memberRow(v FunctionView, m FunctionMember) {
+	<tr>
+		if m.Resolved {
+			<th scope="row" data-label="Name"><a href={ datapointURL(ctx, m.ID) }>{ m.DP.Name() }</a></th>
+			<td data-label="Group address" class="mono">{ m.DP.GA }</td>
+			<td data-label="Type" class="mono">{ m.DP.DPT }</td>
+			<td data-label="Current value">
+				if text, ok := m.ValueCell(); ok {
+					<span class="dp-value">{ text }</span>
+					if m.Value.Note != "" {
+						<span class="dp-flag" title={ m.Value.Note }>DPT changed</span>
+					}
+				} else {
+					<span class="dp-none">No current value</span>
+				}
+			</td>
+		} else {
+			<th scope="row" data-label="Name">
+				if v.CatalogReady() {
+					<span class="dp-none">Not in the datapoint list</span>
+				} else {
+					<span class="dp-none">Name not available yet</span>
+				}
+			</th>
+			<td data-label="Group address" class="mono">{ m.GA }</td>
+			<td data-label="Type"><span class="dp-none">Not available</span></td>
+			<td data-label="Current value"><span class="dp-none">Not available</span></td>
+		}
+	</tr>
+}

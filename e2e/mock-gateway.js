@@ -110,8 +110,8 @@ function datapoints(url, res) {
 // Structure as the real gateway delivers it (probe of 2026-12-22, spec 4.5):
 // the reference installation has 29 locations, 49 devices and 128 functions.
 // The relation routes the gateway does not have yet answer 404 and
-// /locations/{id}/devices is empty. The relations of a function (its location,
-// null at the gateway, and its datapoints) are added with phase 8b.
+// /locations/{id}/devices is empty. The relations of a function exist: its
+// location is null, as at the gateway, and its datapoints are listed.
 const structureId = (prefix, n) => `${prefix}00000-${String(n).padStart(4, '0')}-4000-8000-${String(n).padStart(12, '0')}`;
 const locationList = [
   { title: 'House', subtype: 'building' },
@@ -136,9 +136,22 @@ const functionList = Array.from({ length: 128 }, (_, i) => ({
   id: structureId('f00', i + 1),
   type: 'function',
   attributes: { title: `Function ${String(i + 1).padStart(3, '0')}` },
-  meta: { '@type': ['knx:function'], internalId: `F-${100 + i}`, uri: `F-${100 + i}`, groupAddressCount: 2 + (i % 4) },
+  meta: { '@type': ['knx:function'], internalId: `F-${100 + i}`, uri: `F-${100 + i}`, groupAddressCount: functionMembers(i).length },
 }));
 const structureLists = { devices: deviceList, locations: locationList, functions: functionList };
+
+// The datapoints of a function, as the gateway lists them: the resource ID and
+// the datapointId as plain-string attributes. Function 001 has dp-1, dp-2 (a
+// hostile name) and dp-999, which the datapoint collection does not have;
+// Function 006 has none.
+function functionMembers(i) {
+  if (i === 0) return [{ id: 'dp-1', attributes: 'GA-1' }, { id: 'dp-2', attributes: 'GA-2' }, { id: 'dp-999', attributes: 'GA-999' }];
+  if (i === 5) return [];
+  return Array.from({ length: 2 + (i % 4) }, (_, k) => {
+    const n = ((i * 3 + k) % datapointList.length) + 1;
+    return { id: `dp-${n}`, attributes: `GA-${n}` };
+  });
+}
 
 function structure(collection, rest, url, res) {
   const items = structureLists[collection];
@@ -152,6 +165,16 @@ function structure(collection, rest, url, res) {
   if (rest.length === 1 && found) return json(res, 200, { data: found }, apiType);
   if (collection === 'locations' && rest.length === 2 && rest[1] === 'devices' && found) {
     return json(res, 200, { meta: { collection: { number: 0, size: 100, total: 0 } }, data: [] }, apiType);
+  }
+  if (collection === 'functions' && rest.length === 2 && found && rest[1] === 'datapoints') {
+    const members = functionMembers(items.indexOf(found)).map(({ id, attributes }) => ({ id, type: 'datapoint', attributes }));
+    const size = intParam(url, 'page[size]', 100, 1, 1000);
+    const number = intParam(url, 'page[number]', 0, 0, 1_000_000);
+    const data = members.slice(number * size, (number + 1) * size);
+    return json(res, 200, { meta: { collection: { number, size, total: members.length } }, data }, apiType);
+  }
+  if (collection === 'functions' && rest.length === 2 && found && rest[1] === 'location') {
+    return json(res, 200, { data: null }, apiType);
   }
   return json(res, 404, { errors: [{ status: '404', title: 'Not Found' }] }, apiType);
 }

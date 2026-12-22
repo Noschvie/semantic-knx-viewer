@@ -214,6 +214,14 @@ func (f fixedSource) EachPage(_ context.Context, _ string, _ url.Values, _ int, 
 	return fn(col)
 }
 
+func (f fixedSource) GetResource(context.Context, string, url.Values) (*gateway.Document, error) {
+	return nil, errors.New("not used")
+}
+
+func (f fixedSource) GetJSON(context.Context, string, url.Values, any) error {
+	return errors.New("not used")
+}
+
 func TestChangedSetIsIncomplete(t *testing.T) {
 	for name, src := range map[string]fixedSource{
 		"duplicates":      {ids: []string{"a", "b", "a"}, total: 3},

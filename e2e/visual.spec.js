@@ -104,6 +104,18 @@ for (const scheme of ['light', 'dark']) {
       await shot(page, `datapoints-${scheme}`);
     });
 
+    test('functions', async ({ page }) => {
+      await page.goto('/functions?page=2');
+      await expect(page.locator('.dp-table tbody tr').first()).toBeVisible();
+      await shot(page, `functions-${scheme}`);
+    });
+
+    test('function with datapoints', async ({ page }) => {
+      await page.goto('/functions/f0000000-0001-4000-8000-000000000001');
+      await expect(page.locator('.dp-table tbody tr').first()).toBeVisible();
+      await shot(page, `function-${scheme}`);
+    });
+
     test('datapoint with history', async ({ page }) => {
       await page.goto('/datapoints/dp-120');
       await expect(page.locator('.hist-table tbody tr').first()).toBeVisible();

@@ -487,7 +487,7 @@ available"; this is accepted.
 
 The "Functions" page lists the application functions: name
 (`attributes.title`), the number of datapoints (`meta.groupAddressCount`, a
-vendor member; without it the number of the detail section) and the
+vendor member; without it the cell says "Not available") and the
 internal ID. Sorting by name, search over name, internal ID and resource ID,
 paging of 50 after the search, as in section 3.8.
 

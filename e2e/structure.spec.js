@@ -3,7 +3,8 @@
 
 // Devices, Locations and Functions against the mock gateway (mock-gateway.js):
 // the reference installation with 49 devices, 29 locations and 128 functions.
-// Only the interim pages of phase 8a: what was read from the gateway.
+// Devices and Locations show only what was read from the gateway (interim pages
+// of phase 8a); the lists of functions are tested in functions.spec.js.
 const { test, expect } = require('@playwright/test');
 const { watchConsole, nav } = require('./helpers');
 
@@ -12,7 +13,7 @@ const gateway = 'http://127.0.0.1:4188';
 const areas = [
   { name: 'Devices', path: '/devices', collection: '/api/v2/devices', count: '49 devices read from the gateway.' },
   { name: 'Locations', path: '/locations', collection: '/api/v2/locations', count: '29 locations read from the gateway.' },
-  { name: 'Functions', path: '/functions', collection: '/api/v2/functions', count: '128 functions read from the gateway.' },
+  { name: 'Functions', path: '/functions', collection: '/api/v2/functions', count: 'Showing 1–50 of 128 functions' },
 ];
 
 test.beforeEach(async ({ request }) => {
