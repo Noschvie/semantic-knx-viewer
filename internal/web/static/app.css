@@ -414,10 +414,11 @@ dialog.sheet {
 }
 
 /* Small tablet: six pages and the user menu leave no room for the name next to
-   the mark; the link keeps its accessible name. */
+   the mark; the link keeps its accessible name. Pages without the navigation
+   (sign-in, access denied) keep it. */
 @media (min-width: 45rem) and (max-width: 61.99rem) {
-	.brand-name { display: none; }
-	.tb-in { gap: 12px; }
+	.tb-in:has(.tb-groups) { gap: 12px; }
+	.tb-in:has(.tb-groups) .brand-name { display: none; }
 	.tb-group { padding: 0 8px; }
 	.um-first { max-width: 10ch; }
 }
