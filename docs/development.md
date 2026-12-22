@@ -159,6 +159,15 @@ Keep the Playwright container tag and the `@playwright/test` version in `e2e/pac
 - **Dependencies:** keep them few; `go mod tidy` must leave no diff.
 - **Tests with every change:** a Go test for new logic and, where a page changes, a Playwright test. A bug fix gets a test that fails without it.
 
+## Dependency updates
+
+Dependabot (`.github/dependabot.yml`) opens weekly pull requests for the Go modules (minor and patch updates grouped), the base images of `Dockerfile` and `e2e/Dockerfile`, and GitHub Actions. They run through the same CI as any other pull request.
+
+Two dependencies are left out, because several places have to change together:
+
+- **Playwright:** `@playwright/test` in `e2e/package.json` and the lock file, the container image in `test.yml` and `visual-baselines.yml`, `e2e/Dockerfile`, and the versions named in the documentation. Then run the workflow `Visual baselines`.
+- **templ:** `go.mod` and the version in the `go:generate` line of `internal/web/web.go`. Then run `go generate ./...` and commit the generated files.
+
 ## Build the image
 
 ```bash
