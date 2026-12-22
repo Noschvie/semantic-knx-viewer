@@ -428,7 +428,8 @@ The "Locations" page shows the spatial structure as a **tree**: building,
 floor, room. The tree is built from `GET /locations` and
 `GET /locations/{id}/childlocations`, because the gateway delivers the parent
 only through the relation routes (section 4.5). The roots are the locations
-that are no one's child.
+that are no one's child, provided the children of every node could be read
+(see below for a failed read).
 
 | Element | Display |
 |---|---|
@@ -440,7 +441,12 @@ that are no one's child.
 The viewer builds the tree from the data the gateway delivers; it does not
 derive a parent from names or IDs. If the children of a node cannot be read,
 only that node shows "Children not available"; the rest of the tree stays
-usable. A location that appears twice or in a cycle is shown once, at its
+usable. After such a failure, a location without a known parent is not
+necessarily a root. The viewer then asks `GET /locations/{id}/parentlocation`
+for each of these locations: `data: null` makes it a root, a parent places it
+below that parent. If this request fails as well, the location is listed under
+"Position unknown" below the tree, never as a root. The tree carries the
+incompleteness note as long as a read failed. A location that appears twice or in a cycle is shown once, at its
 first position, and the tree stays finite.
 
 **Detail** by resource ID (direct URL; the tree opens with the node
@@ -455,10 +461,27 @@ locations, then:
 
 A `404` of a relation route shows "Assignment not available" for that
 section. An empty list is "No devices" or "No functions" only when the
-gateway answered `200` with a correct assignment. While
-`/locations/{id}/devices` is empty for every room (section 4.5), the
-Devices section shows "Assignment not available" without calling the route,
-because "No devices" would be a statement that is not true.
+gateway answered `200` with a correct assignment.
+
+For `/locations/{id}/devices` the answer alone does not show this: gateways
+without the correction of #119 answer `200` with an empty list for every
+location (section 4.5). The viewer therefore decides by the data, once per
+structure cache period and for all sessions:
+
+- It reads the devices of the locations in tree order until one location
+  returns a device. From then on the relation counts as usable, and an empty
+  list is "No devices".
+- If all locations were read and none returned a device, although
+  `GET /devices` lists devices, the relation is not usable: every Devices
+  section shows "Assignment not available".
+- If a read failed before a device was found, the relation is undecided and
+  an empty list also shows "Assignment not available".
+
+A corrected gateway is recognized with the next cache period, without a
+setting. The gateway version is not used for this, because images built from a
+branch report a name such as `development-3292af2` that cannot be compared.
+A project that assigns no device to any location also shows "Assignment not
+available"; this is accepted.
 
 ### 3.10 Functions
 
@@ -478,8 +501,8 @@ paging of 50 after the search, as in section 3.8.
    in the datapoint set is shown with the delivered title and marked as not
    resolved.
 3. **Location:** from `GET /functions/{id}/location`; `data: null` and `404`
-   show "Assignment not available", because the gateway does not yet resolve
-   the location of a function (section 4.5).
+   show "Assignment not available". Gateways without the correction of #122
+   answer `null` for every function (section 4.5).
 
 ## 4. API Contract and Project Findings
 
@@ -664,7 +687,7 @@ API is `/api/v2`.
 | `GET /devices`, `/devices/{id}` | works; attributes `title`, `manufacturer`, `serialNumber` (empty string if unknown), `physAddr`, `mediaType`, `state`; no `individualAddress`, `orderNumber`, `description`, `lastModified` or `lastDownloaded` | Devices list and detail (3.8). The address is read from `individualAddress`, falling back to `physAddr`. |
 | `GET /locations`, `/locations/{id}` | works; `attributes.title`, `attributes.subtype` (vendor), `meta.@type` as `knx:building`, `knx:floor`, `knx:room`; no parent in the resource | Locations tree (3.9). The kind is read from `meta.@type`. |
 | `GET /locations/{id}/childlocations`, `/parentlocation` | works | The tree and the path (3.9). |
-| `GET /locations/{id}/devices` | answers `200`, but is empty for every room (0 of 25). The code compares the room name with the location ID. | Not used until corrected (3.9). |
+| `GET /locations/{id}/devices` | answers `200`, but is empty for every room (0 of 25). The code compares the room name with the location ID. | Detail of a location (3.9); whether the relation is usable is decided by the data, not by the version. |
 | `GET /locations/{id}/functions` | `404` | Detail of a location (3.9), after the gateway adds it. |
 | `GET /devices/{id}/location`, `/devices/{id}/datapoints` | `404` | Detail of a device (3.8), after the gateway adds them. |
 | `GET /datapoints/{id}/device`, `/datapoints/{id}/functions` | `404` | Semantic context of a datapoint (3.5), after the gateway adds them. |
@@ -680,16 +703,18 @@ as issues; the viewer does not wait for them to deliver the first part of the
 structure pages (plan, phase 8). No vendor extension replaces a missing route
 (D12).
 
-Gateway issues (status of 2026-12-22):
+Gateway issues (status of 2026-12-22). The corrections of #119, #122 and #125 are
+merged into `development` of the gateway and not part of a release yet; the table
+above describes the released state:
 
 | Issue | Subject | Consequence for the viewer |
 |---|---|---|
-| [#119](https://github.com/Noschvie/semantic-knx-gateway/issues/119) | `/locations/{id}/devices` is empty. A fix is in review ([#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124)); the analysis adds stale relationships after a re-import, rooms with the same name on the same floor sharing one ID, and devices assigned directly to a floor or building | The viewer shows the delivered devices and never merges nodes by name. Rooms that share an ID appear once (3.9). |
+| [#119](https://github.com/Noschvie/semantic-knx-gateway/issues/119) | `/locations/{id}/devices` is empty; rooms with the same name on the same floor share one ID. Corrected with [#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124), including devices assigned directly to a floor or building | The viewer recognizes the correction by the data (3.9) and never merges nodes by name. With an older gateway, rooms that share an ID appear once. The resource IDs of practically all locations change once with the first import after the update; an old direct URL then shows "Not found". |
 | [#120](https://github.com/Noschvie/semantic-knx-gateway/issues/120) | the five missing relation routes. Open: which device `/datapoints/{id}/device` returns when a group address has several | The viewer shows what the route returns and does not claim it is the only device. |
 | [#121](https://github.com/Noschvie/semantic-knx-gateway/issues/121) | relationship names, `/api/v1` links, OpenAPI base path | The viewer builds URLs itself and ignores `links`. |
-| [#122](https://github.com/Noschvie/semantic-knx-gateway/issues/122) | `/functions/{id}/location`: the ETS export links functions to spaces (`loc:hasApplicationFunction`), so the assignment can be resolved; the same data feeds `/locations/{id}/functions` | "Assignment not available" until delivered, then the location. |
+| [#122](https://github.com/Noschvie/semantic-knx-gateway/issues/122) | `/functions/{id}/location`: the ETS export links functions to spaces (`loc:hasApplicationFunction`), so the assignment can be resolved. Corrected with [#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124); the same data can feed `/locations/{id}/functions` (#120) | "Assignment not available" for `null`, otherwise the location. |
 | [#123](https://github.com/Noschvie/semantic-knx-gateway/issues/123) | `individualAddress` and further device attributes; `physAddr` stays for one release; `mediaType` and `state` may move to `core:mediaType` and `core:state`; empty members are omitted | The viewer reads `individualAddress`, then `physAddr`; `mediaType` and `state` with or without the `core:` prefix. |
-| [#125](https://github.com/Noschvie/semantic-knx-gateway/issues/125) | nested spaces (a space in a room, rooms directly below a building with floors) are not read; devices and functions deleted in ETS remain | Such locations are missing in the tree and the devices have no location. The viewer cannot detect this. |
+| [#125](https://github.com/Noschvie/semantic-knx-gateway/issues/125) | nested spaces (a space in a room, rooms directly below a building with floors) are not read; devices and functions deleted in ETS remain. Corrected with [#127](https://github.com/Noschvie/semantic-knx-gateway/pull/127) | With an older gateway such locations are missing in the tree and their devices have no location; the viewer cannot detect this. With the correction, a room can contain rooms; the tree is not limited to three levels. |
 
 ## 5. Architecture, Security and Operation
 
@@ -826,7 +851,7 @@ not yet a statement about the implementation status.
 | K14 | With `TZ=Europe/Vienna`, the day bars begin at 00:00 local time, even across a daylight saving time change; the status bar shows the time zone and current UTC offset. An unknown `TZ` value prevents startup with an understandable message. |
 | K15 | With five concurrently signed-in users with the overview open, the Go service queries each metric at the gateway at most once per cache duration. |
 | K16 | Devices, Locations and Functions show all entries of the gateway (in the reference installation 49 devices, 29 locations, 128 functions); a search finds a match on every page; a failed or partial read produces the incompleteness note, not "no matches". A relation that the gateway does not deliver shows "Assignment not available", never a guessed assignment, and leaves the rest of the page usable. |
-| K17 | The location tree shows building, floor and room as delivered by `childlocations`; two rooms with the same name on different floors are distinguishable; expanding, collapsing and the detail links work by keyboard with visible focus; the state of a node is not conveyed by an icon or color alone. A node whose children could not be read is marked; a location that appears twice or in a cycle does not make the tree infinite. |
+| K17 | The location tree shows building, floor and room as delivered by `childlocations`; two rooms with the same name on different floors are distinguishable; expanding, collapsing and the detail links work by keyboard with visible focus; the state of a node is not conveyed by an icon or color alone. A node whose children could not be read is marked, and none of its children appears as a root; a location that appears twice or in a cycle does not make the tree infinite. |
 | K18 | A function's datapoints, a device's datapoints and a datapoint's device and functions open the same resource ID on both sides; a function datapoint that is not in the datapoint set is marked as not resolved. With five concurrent sessions, the Go service reads each of the three sets at most once per cache duration. |
 
 Performance targets for typical and large ETS projects, event rates and
