@@ -230,10 +230,7 @@ func (v FunctionView) MembersText() string {
 
 // CatalogNote says where names and values come from.
 func (v FunctionView) CatalogNote() string {
-	switch {
-	case v.CatalogReady() && !v.Catalog.Fetched.IsZero():
-		return "Names, types and values come from the datapoint list as of " + clockTime(v.Loc, v.Catalog.Fetched) + "."
-	case v.CatalogWaiting():
+	if v.CatalogWaiting() {
 		return "The datapoint list is being read; names and values follow."
 	}
 	return "The datapoint list is not available, so names and values cannot be shown."

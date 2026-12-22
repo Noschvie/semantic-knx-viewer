@@ -228,7 +228,14 @@ templ functionContent(v FunctionView) {
 						}
 					</tbody>
 				</table>
-				<p class="retrieved">{ v.CatalogNote() }</p>
+				if v.CatalogReady() && !v.Catalog.Fetched.IsZero() {
+					<p class="retrieved">
+						Names, types and values come from the datapoint list as of
+						<time datetime={ isoTime(v.Catalog.Fetched) }>{ clockTime(v.Loc, v.Catalog.Fetched) }</time>.
+					</p>
+				} else {
+					<p class="retrieved">{ v.CatalogNote() }</p>
+				}
 			}
 		</section>
 		<section class="panel" aria-labelledby="fn-loc-heading">
