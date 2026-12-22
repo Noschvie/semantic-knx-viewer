@@ -182,7 +182,9 @@ Issue: [#9](https://github.com/Noschvie/semantic-knx-viewer/issues/9)
 
 ### Phase 8 — Devices, Locations and Functions
 
-Spec 3.8 to 3.10 and 4.5 (A6), decisions D12 to D14. Only routes of the KNX IoT 3rd Party API are used; no `/semantic/*` and no vendor filters. Every sub-phase adds its unit tests, fake-gateway cases, Playwright tests and visual snapshots (section 1). Tracking issues are created per sub-phase and linked here.
+Spec 3.8 to 3.10 and 4.5 (A6), decisions D12 to D14. Only routes of the KNX IoT 3rd Party API are used; no `/semantic/*` and no vendor filters. Every sub-phase adds its unit tests, fake-gateway cases, Playwright tests and visual snapshots (section 1).
+
+- [ ] Create one tracking issue per sub-phase (8a to 8e, milestone `v0.3.0`) and link it at the sub-phase
 
 **8a — Foundation.**
 
@@ -198,7 +200,7 @@ Spec 3.8 to 3.10 and 4.5 (A6), decisions D12 to D14. Only routes of the KNX IoT 
 
 **8c — Locations tree.**
 
-- [ ] Tree from `GET /locations` and `childlocations` per node; roots are nodes that are nobody's child; cycle and duplicate guard; a node with failed children is marked (spec 3.9)
+- [ ] Tree from `GET /locations` and `childlocations` per node; any depth; roots are nodes that are nobody's child; cycle and duplicate guard; a node with failed children is marked, and nodes without a known parent are then resolved with `parentlocation` instead of becoming roots (spec 3.9)
 - [ ] Kind from `meta.@type`; rooms with equal names distinguished by their path
 - [ ] Expand, collapse, expand all, collapse all by mouse and keyboard; state conveyed as text; search keeps ancestors visible
 - [ ] Detail: breadcrumb path, properties, child locations; the device and function sections show "Assignment not available" until 8e
@@ -214,6 +216,7 @@ Spec 3.8 to 3.10 and 4.5 (A6), decisions D12 to D14. Only routes of the KNX IoT 
 - [ ] Device detail: location and datapoints
 - [ ] Datapoint detail: device and functions in the semantic context (spec 3.5)
 - [ ] Each relation is switched on when the gateway answers it; a `404` keeps "Assignment not available" so the viewer also works with the current gateway
+- [ ] Devices of a location: usable as soon as one location returns a device, otherwise "Assignment not available"; no version check and no setting (spec 3.9)
 
 **Done when:** K16 and K17 are met after 8d, K18 after 8e.
 
@@ -229,14 +232,19 @@ All gateway changes needed for phases 0 to 7 are released with [`v2026.12.18`](h
 | [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.3 top-active with resource ID | Phase 4: links in the top 5 | ✅ released in `v2026.12.18` |
 | [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.4 daily buckets (optional) | exact days for non-whole-hour time zones | not implemented; "approximate" marker |
 | [gateway #101](https://github.com/Noschvie/semantic-knx-gateway/issues/101) OAuth and health without semantic layer | better diagnosis of a gateway without TTL file | open; until then such a gateway shows as "Down" |
-| [gateway #119](https://github.com/Noschvie/semantic-knx-gateway/issues/119) `/locations/{id}/devices` returns devices (today always empty) | Phase 8e: devices of a location | open; fix in review ([#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124)); until then "Assignment not available" |
+| [gateway #119](https://github.com/Noschvie/semantic-knx-gateway/issues/119) `/locations/{id}/devices` returns devices (always empty in the released version) | Phase 8e: devices of a location | merged ([#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124)), not released yet; with older gateways "Assignment not available" |
 | [gateway #120](https://github.com/Noschvie/semantic-knx-gateway/issues/120) missing relation routes `/devices/{id}/location`, `/devices/{id}/datapoints`, `/locations/{id}/functions`, `/datapoints/{id}/device`, `/datapoints/{id}/functions` | Phase 8e: device, location and datapoint context | open; until then "Assignment not available" |
-| [gateway #122](https://github.com/Noschvie/semantic-knx-gateway/issues/122) `/functions/{id}/location` resolves the location (today always `null`; the ETS export has the data) | Phase 8b/8e: location of a function, functions of a location | open |
+| [gateway #122](https://github.com/Noschvie/semantic-knx-gateway/issues/122) `/functions/{id}/location` resolves the location (always `null` in the released version) | Phase 8b: location of a function; also the data source for the functions of a location (#120) | merged ([#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124)), not released yet; with older gateways "Assignment not available" |
 | [gateway #121](https://github.com/Noschvie/semantic-knx-gateway/issues/121) standard relationship names, `/api/v2` links, OpenAPI base path | none (the viewer builds URLs itself) | open |
 | [gateway #123](https://github.com/Noschvie/semantic-knx-gateway/issues/123) `individualAddress` and further device attributes | Phase 8d | open; the viewer falls back to `physAddr` |
-| [gateway #125](https://github.com/Noschvie/semantic-knx-gateway/issues/125) nested spaces, deleted devices and functions | Phase 8c/8d: completeness of the tree and the lists | open; not detectable by the viewer |
+| [gateway #125](https://github.com/Noschvie/semantic-knx-gateway/issues/125) nested spaces, deleted devices and functions | Phase 8b to 8d: completeness of the tree and the lists | merged ([#127](https://github.com/Noschvie/semantic-knx-gateway/pull/127)), not released yet; not detectable by the viewer with older gateways |
 
-None of these block 8a to 8d; they only limit 8e.
+None of these block 8a to 8d, but some limit what a phase can show with a gateway that lacks the correction. The limits are noted when the phase is closed:
+
+- **8b:** the location of a function (#122); functions deleted in ETS can still be listed (#125)
+- **8c:** nested spaces and rooms directly below a building with floors are missing in the tree (#125)
+- **8d:** the address comes from `physAddr`, further attributes are missing (#123); devices deleted in ETS can still be listed (#125)
+- **8e:** the relations themselves (#119, #120)
 
 ## 6. Decisions
 
