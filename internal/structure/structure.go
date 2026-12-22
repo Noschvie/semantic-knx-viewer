@@ -17,7 +17,11 @@ import (
 	"github.com/noschvie/semantic-knx-viewer/internal/gateway"
 )
 
-const maxTextRunes = 200
+const (
+	maxTextRunes = 200
+	// maxNoteRunes bounds a description or a comment.
+	maxNoteRunes = 1000
+)
 
 // Entry is what every collection has in common: the title and the gateway's
 // internal ID. The pages of the later steps replace it with specific types.
@@ -32,6 +36,11 @@ type Entry struct {
 	// member; HasCount is false when it was not delivered.
 	GroupAddressCount int
 	HasCount          bool
+	// Kind is what a location is (building, floor or room), from
+	// meta.@type without its namespace; empty for any other type.
+	Kind string
+	// Description and Comment are the optional texts of a location.
+	Description, Comment string
 
 	nameLower, internalLower, idLower string
 }
@@ -54,16 +63,46 @@ func decodeEntry(r gateway.Resource) Entry {
 	var attrs, meta map[string]json.RawMessage
 	_ = json.Unmarshal(r.Attributes, &attrs)
 	_ = json.Unmarshal(r.Meta, &meta)
+	title := str(attrs["title"])
+	if title == "" {
+		// a related resource may carry its title as the attributes
+		title = str(r.Attributes)
+	}
 	e := Entry{
-		ID:         r.ID,
-		Title:      clean(str(attrs["title"]), maxTextRunes),
-		InternalID: clean(str(meta["internalId"]), maxTextRunes),
+		ID:          r.ID,
+		Title:       clean(title, maxTextRunes),
+		InternalID:  clean(str(meta["internalId"]), maxTextRunes),
+		Kind:        kindOf(meta["@type"]),
+		Description: clean(str(attrs["description"]), maxNoteRunes),
+		Comment:     clean(str(attrs["comment"]), maxNoteRunes),
 	}
 	e.GroupAddressCount, e.HasCount = count(meta["groupAddressCount"])
 	e.nameLower = strings.ToLower(e.Name())
 	e.internalLower = strings.ToLower(e.InternalID)
 	e.idLower = strings.ToLower(e.ID)
 	return e
+}
+
+// kindOf reads the kind of a location from meta.@type, an array of types such
+// as ["knx:room"] (or one string). Only a building, a floor and a room are
+// known; the first of these wins.
+func kindOf(raw json.RawMessage) string {
+	var types []string
+	if json.Unmarshal(raw, &types) != nil {
+		if one := str(raw); one != "" {
+			types = []string{one}
+		}
+	}
+	for _, t := range types {
+		if i := strings.LastIndex(t, ":"); i >= 0 {
+			t = t[i+1:]
+		}
+		switch t = strings.ToLower(strings.TrimSpace(t)); t {
+		case "building", "floor", "room":
+			return t
+		}
+	}
+	return ""
 }
 
 // count reads a non-negative number that the gateway may deliver as a number
@@ -123,6 +162,7 @@ func clean(s string, limit int) string {
 type Service struct {
 	src                           Source
 	devices, locations, functions *Set[Entry]
+	tree                          *treeCache
 }
 
 // New creates a Service.
@@ -130,7 +170,9 @@ func New(src Source, cfg Config) *Service {
 	set := func(name string) *Set[Entry] {
 		return newSet(src, cfg, setSpec[Entry]{name: name, path: name, decode: decodeEntry, less: lessEntry})
 	}
-	return &Service{src: src, devices: set("devices"), locations: set("locations"), functions: set("functions")}
+	s := &Service{src: src, devices: set("devices"), locations: set("locations"), functions: set("functions")}
+	s.tree = newTreeCache(src, s.locations)
+	return s
 }
 
 // Devices returns the devices; see Set.Snapshot for force.

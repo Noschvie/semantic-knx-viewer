@@ -116,6 +116,19 @@ for (const scheme of ['light', 'dark']) {
       await shot(page, `function-${scheme}`);
     });
 
+    test('locations tree', async ({ page }) => {
+      await page.goto('/locations');
+      await expect(page.locator('.tree-name').first()).toBeVisible();
+      await page.getByRole('button', { name: 'Expand all' }).click();
+      await shot(page, `locations-${scheme}`);
+    });
+
+    test('location', async ({ page }) => {
+      await page.goto('/locations/10c00000-0002-4000-8000-000000000002');
+      await expect(page.locator('.loc-list li').first()).toBeVisible();
+      await shot(page, `location-${scheme}`);
+    });
+
     test('datapoint with history', async ({ page }) => {
       await page.goto('/datapoints/dp-120');
       await expect(page.locator('.hist-table tbody tr').first()).toBeVisible();

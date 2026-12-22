@@ -18,7 +18,6 @@ func TestStructurePagesShowWhatWasRead(t *testing.T) {
 		path, title, count, fragment string
 	}{
 		{"/devices", "Devices", "6 devices read from the gateway.", "/fragments/devices"},
-		{"/locations", "Locations", "9 locations read from the gateway.", "/fragments/locations"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
@@ -38,19 +37,19 @@ func TestStructurePagesShowWhatWasRead(t *testing.T) {
 
 func TestStructurePageFailureAndRetry(t *testing.T) {
 	gw := gatewaytest.New(t)
-	gw.Script("GET /api/v2/locations", gatewaytest.Respond(503))
+	gw.Script("GET /api/v2/devices", gatewaytest.Respond(503))
 	h := dpHandler(t, gw, "")
 
-	_, body := get(t, h, "/locations")
-	assertContains(t, body, `Not available`, `data-refresh-now="locations"`)
+	_, body := get(t, h, "/devices")
+	assertContains(t, body, `Not available`, `data-refresh-now="devices"`)
 	// the other areas are independent
-	_, other := get(t, h, "/devices")
-	assertContains(t, other, "6 devices read from the gateway.")
+	_, other := get(t, h, "/locations")
+	assertContains(t, other, "9 locations")
 
 	// Retry is the forced fragment; a failed read may be repeated after 2 s
 	time.Sleep(2100 * time.Millisecond)
-	_, again := get(t, h, "/fragments/locations?force=1")
-	assertContains(t, again, "9 locations read from the gateway.")
+	_, again := get(t, h, "/fragments/devices?force=1")
+	assertContains(t, again, "6 devices read from the gateway.")
 	if strings.Contains(again, "Not available") {
 		t.Error("the retry still fails")
 	}

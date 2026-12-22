@@ -23,6 +23,9 @@ type Structure interface {
 	Function(ctx context.Context, id string) (structure.Entry, error)
 	FunctionDatapoints(ctx context.Context, id string) ([]structure.FunctionDatapoint, error)
 	FunctionLocation(ctx context.Context, id string) (*structure.Entry, error)
+	LocationTree(ctx context.Context, force bool) structure.TreeSnapshot
+	Location(ctx context.Context, id string) (structure.Entry, error)
+	ChildLocations(ctx context.Context, id string) ([]structure.Entry, error)
 }
 
 // area is one of the structure pages.

@@ -15,8 +15,6 @@ func (h *handler) read(ctx context.Context, a area, force bool) structure.Snapsh
 	switch a.Key {
 	case devicesArea.Key:
 		return h.Structure.Devices(ctx, force)
-	case locationsArea.Key:
-		return h.Structure.Locations(ctx, force)
 	default:
 		return h.Structure.Functions(ctx, force)
 	}

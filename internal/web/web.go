@@ -109,10 +109,12 @@ func NewHandler(deps Dependencies) http.Handler {
 	pages.HandleFunc("GET /datapoints", h.datapoints)
 	pages.HandleFunc("GET /datapoints/{id}", h.datapoint)
 	pages.HandleFunc("GET /service", h.service)
-	for _, a := range []area{devicesArea, locationsArea} {
-		pages.HandleFunc("GET "+a.Path, h.structurePage(a))
-		pages.HandleFunc("GET /fragments/"+a.Key, h.structureFragment(a))
-	}
+	pages.HandleFunc("GET "+devicesArea.Path, h.structurePage(devicesArea))
+	pages.HandleFunc("GET /fragments/"+devicesArea.Key, h.structureFragment(devicesArea))
+	pages.HandleFunc("GET /locations", h.locations)
+	pages.HandleFunc("GET /locations/{id}", h.location)
+	pages.HandleFunc("GET /fragments/locations", h.locationsFragment)
+	pages.HandleFunc("GET /fragments/locations/{id}", h.locationFragment)
 	pages.HandleFunc("GET /functions", h.functions)
 	pages.HandleFunc("GET /functions/{id}", h.function)
 	pages.HandleFunc("GET /fragments/functions", h.functionsFragment)

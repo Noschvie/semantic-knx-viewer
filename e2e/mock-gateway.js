@@ -110,7 +110,9 @@ function datapoints(url, res) {
 // Structure as the real gateway delivers it (probe of 2026-12-22, spec 4.5):
 // the reference installation has 29 locations, 49 devices and 128 functions.
 // The relation routes the gateway does not have yet answer 404 and
-// /locations/{id}/devices is empty. The relations of a function exist: its
+// /locations/{id}/devices is empty. The hierarchy of the locations is
+// delivered by childlocations and parentlocation (null for the building).
+// The relations of a function exist: its
 // location is null, as at the gateway, and its datapoints are listed.
 const structureId = (prefix, n) => `${prefix}00000-${String(n).padStart(4, '0')}-4000-8000-${String(n).padStart(12, '0')}`;
 const locationList = [
@@ -124,8 +126,12 @@ const locationList = [
   meta: { '@type': [`knx:${subtype}`], internalId: `house_${i + 1}`, uri: null },
 }));
 // two rooms of the same name on different floors
-locationList[4].attributes.title = 'Bathroom';
-locationList[9].attributes.title = 'Bathroom';
+locationList[4].attributes.title = 'Pantry';
+locationList[9].attributes.title = 'Pantry';
+// The hierarchy: the house holds the three floors, room i (4 to 27) is on floor
+// 1 + (i - 4) % 3, and the last room is a child of the one before it (depth 4).
+// The relation routes childlocations and parentlocation deliver it.
+const locationParent = (i) => (i === 0 ? -1 : i <= 3 ? 0 : i === 28 ? 27 : 1 + ((i - 4) % 3));
 const deviceList = Array.from({ length: 49 }, (_, i) => ({
   id: structureId('d00', i + 1),
   type: 'device',
@@ -163,6 +169,18 @@ function structure(collection, rest, url, res) {
   }
   const found = items.find((item) => item.id === rest[0]);
   if (rest.length === 1 && found) return json(res, 200, { data: found }, apiType);
+  if (collection === 'locations' && rest.length === 2 && rest[1] === 'childlocations' && found) {
+    const at = items.indexOf(found);
+    const children = items.filter((_, i) => locationParent(i) === at);
+    const size = intParam(url, 'page[size]', 100, 1, 1000);
+    const number = intParam(url, 'page[number]', 0, 0, 1_000_000);
+    const data = children.slice(number * size, (number + 1) * size);
+    return json(res, 200, { meta: { collection: { number, size, total: children.length } }, data }, apiType);
+  }
+  if (collection === 'locations' && rest.length === 2 && rest[1] === 'parentlocation' && found) {
+    const parent = locationParent(items.indexOf(found));
+    return json(res, 200, { data: parent < 0 ? null : items[parent] }, apiType);
+  }
   if (collection === 'locations' && rest.length === 2 && rest[1] === 'devices' && found) {
     return json(res, 200, { meta: { collection: { number: 0, size: 100, total: 0 } }, data: [] }, apiType);
   }
