@@ -44,6 +44,16 @@ above (the fixed status bar then sits below the content). Times, the version and
 charts, whose content depends on the time of day, are hidden by `visual.css`;
 texts with a date or age that are no `<time>` element are masked in `shot()`.
 
+The comparison of a page allows 100 different pixels (`pageDiffPixels`), an absolute
+number, so it does not grow with the height of the page. The shell that every page
+shares is compared separately with a limit of 30 pixels (`shellDiffPixels`): the
+top bar (`shell-topbar-*`), on the phone the header and the open drawer
+(`shell-header-*`, `shell-drawer-*`), and the status bar (`shell-status-*`), one page
+per theme and size. A removed or changed link is several hundred pixels there. The
+time zone of the status bar is masked, because its UTC offset changes with daylight
+saving time. If a run on an unchanged commit is not stable, raise the limit with a
+reason instead of masking more.
+
 Images differ between operating systems, so they are only taken and compared in
 the Playwright container of CI (`E2E_VISUAL_CONTAINER=1`); without it the tests
 are skipped. The images are in `visual.spec.js-snapshots/` and committed; the
