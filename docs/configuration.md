@@ -107,6 +107,8 @@ The token stays in memory and is renewed automatically, for example after a gate
 
 The caches are shared by all sessions, so the load on the gateway does not grow with the number of users. From 80 % of its cache period on, a figure is refreshed in the background: pages keep showing the cached value without waiting, and the new one is usually there before the old one expires. If that early refresh fails, the cached value stays until its cache period ends. After a start the viewer reads all figures once in the background, so the first Overview usually finds them; a figure still being read is waited for briefly and otherwise shown as loading. A failed retrieval is repeated after 10 seconds at the earliest (1 minute for the 31-day chart), so a gateway that is down is not asked on every page view. The Retry button may ask again after 2 seconds.
 
+The devices, locations and functions (`STRUCTURE_CACHE_TTL`) are not read in the background: each is read when its page is first opened and again by the first page view after its cache period. A failed read is repeated after 10 seconds at the earliest, the Refresh and Retry buttons after 2 seconds.
+
 Choose `POLL_INTERVAL` and `METRICS_CACHE_TTL` together: reloading more often than the cache expires shows no newer data. A long cache period saves gateway requests and shows older values.
 
 ## Limits that are not configurable

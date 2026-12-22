@@ -5,6 +5,7 @@ package web
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,7 +39,7 @@ func TestStructurePagesShowWhatWasRead(t *testing.T) {
 
 func TestStructurePageFailureAndRetry(t *testing.T) {
 	gw := gatewaytest.New(t)
-	gw.Always("GET /api/v2/locations", gatewaytest.Respond(503))
+	gw.Script("GET /api/v2/locations", gatewaytest.Respond(503))
 	h := dpHandler(t, gw, "")
 
 	_, body := get(t, h, "/locations")
@@ -46,6 +47,14 @@ func TestStructurePageFailureAndRetry(t *testing.T) {
 	// the other areas are independent
 	_, other := get(t, h, "/functions")
 	assertContains(t, other, "4 functions read from the gateway.")
+
+	// Retry is the forced fragment; a failed read may be repeated after 2 s
+	time.Sleep(2100 * time.Millisecond)
+	_, again := get(t, h, "/fragments/locations?force=1")
+	assertContains(t, again, "9 locations read from the gateway.")
+	if strings.Contains(again, "Not available") {
+		t.Error("the retry still fails")
+	}
 }
 
 func TestStructurePagesWithoutGateway(t *testing.T) {

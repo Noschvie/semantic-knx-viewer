@@ -142,7 +142,7 @@ func newSet[T any](src Source, cfg Config, spec setSpec[T]) *Set[T] {
 	if s.logger == nil {
 		s.logger = slog.New(slog.DiscardHandler)
 	}
-	s.errTTL = min(errTTL, s.ttl)
+	s.errTTL = errTTL
 	s.minForce = min(minForceAge, s.ttl)
 	s.minForceErr = min(minForceErrAge, s.ttl)
 	return s

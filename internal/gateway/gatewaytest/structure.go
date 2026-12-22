@@ -106,11 +106,16 @@ func (s *Server) structureRoute(w http.ResponseWriter, r *http.Request) bool {
 		}
 		writeJSON(w, http.StatusNotFound, "application/vnd.api+json", errorBody(404, "Not Found", "Resource "+parts[1]+" not found"))
 	default:
-		// Only /locations/{id}/devices exists, and it is empty (gateway #119);
-		// every other relation route answers 404 (gateway #120, #122).
-		if parts[0] == "locations" && parts[2] == "devices" {
-			writePage(w, r, nil)
-			return true
+		// Only /locations/{id}/devices of a known location exists, and it is
+		// empty (gateway #119); every other relation route answers 404
+		// (gateway #120, #122).
+		if len(parts) == 3 && parts[0] == "locations" && parts[2] == "devices" {
+			for _, item := range items {
+				if item["id"] == parts[1] {
+					writePage(w, r, nil)
+					return true
+				}
+			}
 		}
 		writeJSON(w, http.StatusNotFound, "application/vnd.api+json", errorBody(404, "Not Found", "no such route "+r.URL.Path))
 	}

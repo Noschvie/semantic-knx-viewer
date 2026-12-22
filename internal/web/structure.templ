@@ -27,6 +27,10 @@ templ structureContent(v StructureView) {
 			<section class="panel">
 				<p class="empty-hint">The gateway has no { v.Area.Noun }.</p>
 			</section>
+			<p class="dp-foot">
+				@retrieved(v.Snap.Fetched, v.Loc)
+				<button type="button" class="button secondary" data-refresh-now={ v.Area.Key }>Refresh</button>
+			</p>
 		default:
 			if v.Waiting() {
 				@structureProgress(v)
@@ -69,9 +73,9 @@ templ structureProgress(v StructureView) {
 	<div class="dp-progress" role="status">
 		<p>{ v.Progress() }</p>
 		if v.Snap.Expected > 0 {
-			<progress value={ v.ProgressValue() } max={ v.ProgressMax() }></progress>
+			<progress aria-label={ "Reading the " + v.Area.Noun } value={ v.ProgressValue() } max={ v.ProgressMax() }></progress>
 		} else {
-			<progress></progress>
+			<progress aria-label={ "Reading the " + v.Area.Noun }></progress>
 		}
 	</div>
 }

@@ -150,7 +150,7 @@ for (const scheme of ['light', 'dark']) {
       test('focus ring of every Tab stop', async ({ page }) => {
         test.setTimeout(90_000);
         const problems = [];
-        for (const path of ['/', '/service', '/datapoints', '/datapoints/dp-120', '/devices']) {
+        for (const path of ['/', '/service', '/datapoints', '/datapoints/dp-120', '/devices', '/locations', '/functions']) {
           await page.goto(path);
           await settled(page);
           const rings = weakRings(await focusRings(page));

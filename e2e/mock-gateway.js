@@ -109,9 +109,10 @@ function datapoints(url, res) {
 
 // Structure as the real gateway delivers it (probe of 2026-12-22, spec 4.5):
 // the reference installation has 29 locations, 49 devices and 128 functions.
-// The relation routes the gateway does not have yet answer 404,
-// /locations/{id}/devices is empty and the location of a function is null.
-const structureId = (prefix, n) => `${prefix}${String(n).padStart(7, '0')}-0000-4000-8000-${String(n).padStart(12, '0')}`;
+// The relation routes the gateway does not have yet answer 404 and
+// /locations/{id}/devices is empty. The relations of a function (its location,
+// null at the gateway, and its datapoints) are added with phase 8b.
+const structureId = (prefix, n) => `${prefix}00000-${String(n).padStart(4, '0')}-4000-8000-${String(n).padStart(12, '0')}`;
 const locationList = [
   { title: 'House', subtype: 'building' },
   ...['Ground floor', 'First floor', 'Basement'].map((title) => ({ title, subtype: 'floor' })),
@@ -149,7 +150,7 @@ function structure(collection, rest, url, res) {
   }
   const found = items.find((item) => item.id === rest[0]);
   if (rest.length === 1 && found) return json(res, 200, { data: found }, apiType);
-  if (collection === 'locations' && rest[1] === 'devices' && found) {
+  if (collection === 'locations' && rest.length === 2 && rest[1] === 'devices' && found) {
     return json(res, 200, { meta: { collection: { number: 0, size: 100, total: 0 } }, data: [] }, apiType);
   }
   return json(res, 404, { errors: [{ status: '404', title: 'Not Found' }] }, apiType);
