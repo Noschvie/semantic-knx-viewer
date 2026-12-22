@@ -10,6 +10,7 @@ package structure
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -27,8 +28,12 @@ type Entry struct {
 	Title string
 	// InternalID is meta.internalId.
 	InternalID string
+	// GroupAddressCount is meta.groupAddressCount of a function, a vendor
+	// member; HasCount is false when it was not delivered.
+	GroupAddressCount int
+	HasCount          bool
 
-	nameLower string
+	nameLower, internalLower, idLower string
 }
 
 // Name is what the pages call the entry: the title, else the internal ID,
@@ -54,8 +59,31 @@ func decodeEntry(r gateway.Resource) Entry {
 		Title:      clean(str(attrs["title"]), maxTextRunes),
 		InternalID: clean(str(meta["internalId"]), maxTextRunes),
 	}
+	e.GroupAddressCount, e.HasCount = count(meta["groupAddressCount"])
 	e.nameLower = strings.ToLower(e.Name())
+	e.internalLower = strings.ToLower(e.InternalID)
+	e.idLower = strings.ToLower(e.ID)
 	return e
+}
+
+// count reads a non-negative number that the gateway may deliver as a number
+// or as a string.
+func count(raw json.RawMessage) (int, bool) {
+	var n int
+	if json.Unmarshal(raw, &n) != nil {
+		var s string
+		if json.Unmarshal(raw, &s) != nil {
+			return 0, false
+		}
+		var err error
+		if n, err = strconv.Atoi(strings.TrimSpace(s)); err != nil {
+			return 0, false
+		}
+	}
+	if n < 0 {
+		return 0, false
+	}
+	return n, true
 }
 
 func lessEntry(a, b Entry) bool {
@@ -93,6 +121,7 @@ func clean(s string, limit int) string {
 
 // Service holds the three sets. A nil source means no gateway is configured.
 type Service struct {
+	src                           Source
 	devices, locations, functions *Set[Entry]
 }
 
@@ -101,7 +130,7 @@ func New(src Source, cfg Config) *Service {
 	set := func(name string) *Set[Entry] {
 		return newSet(src, cfg, setSpec[Entry]{name: name, path: name, decode: decodeEntry, less: lessEntry})
 	}
-	return &Service{devices: set("devices"), locations: set("locations"), functions: set("functions")}
+	return &Service{src: src, devices: set("devices"), locations: set("locations"), functions: set("functions")}
 }
 
 // Devices returns the devices; see Set.Snapshot for force.

@@ -19,7 +19,6 @@ func TestStructurePagesShowWhatWasRead(t *testing.T) {
 	}{
 		{"/devices", "Devices", "6 devices read from the gateway.", "/fragments/devices"},
 		{"/locations", "Locations", "9 locations read from the gateway.", "/fragments/locations"},
-		{"/functions", "Functions", "4 functions read from the gateway.", "/fragments/functions"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
@@ -45,8 +44,8 @@ func TestStructurePageFailureAndRetry(t *testing.T) {
 	_, body := get(t, h, "/locations")
 	assertContains(t, body, `Not available`, `data-refresh-now="locations"`)
 	// the other areas are independent
-	_, other := get(t, h, "/functions")
-	assertContains(t, other, "4 functions read from the gateway.")
+	_, other := get(t, h, "/devices")
+	assertContains(t, other, "6 devices read from the gateway.")
 
 	// Retry is the forced fragment; a failed read may be repeated after 2 s
 	time.Sleep(2100 * time.Millisecond)

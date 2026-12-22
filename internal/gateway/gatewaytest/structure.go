@@ -109,19 +109,56 @@ func (s *Server) structureRoute(w http.ResponseWriter, r *http.Request) bool {
 		writeJSON(w, http.StatusNotFound, "application/vnd.api+json", errorBody(404, "Not Found", "Resource "+parts[1]+" not found"))
 	default:
 		// Only /locations/{id}/devices of a known location exists, and it is
-		// empty (gateway #119); every other relation route answers 404
-		// (gateway #120, #122).
-		if len(parts) == 3 && parts[0] == "locations" && parts[2] == "devices" {
-			for _, item := range items {
-				if item["id"] == parts[1] {
-					writePage(w, r, nil)
-					return true
-				}
+		// empty (gateway #119); /functions/{id}/datapoints lists the group
+		// addresses by their datapointId and /functions/{id}/location is
+		// null (gateway #122). Every other relation route answers 404
+		// (gateway #120).
+		for _, item := range items {
+			if item["id"] != parts[1] {
+				continue
+			}
+			switch {
+			case len(parts) == 3 && parts[0] == "locations" && parts[2] == "devices":
+				writePage(w, r, nil)
+				return true
+			case len(parts) == 3 && parts[0] == "functions" && parts[2] == "datapoints":
+				writePage(w, r, s.functionDatapoints(parts[1]))
+				return true
+			case len(parts) == 3 && parts[0] == "functions" && parts[2] == "location":
+				writeJSON(w, http.StatusOK, "application/vnd.api+json", `{"data":null}`)
+				return true
 			}
 		}
 		writeJSON(w, http.StatusNotFound, "application/vnd.api+json", errorBody(404, "Not Found", "no such route "+r.URL.Path))
 	}
 	return true
+}
+
+// UnresolvedDatapointID is the ID of a datapoint that the first function lists
+// but the datapoint collection does not have.
+const UnresolvedDatapointID = "dead0000-0000-4000-8000-000000000000"
+
+// functionDatapoints lists the datapoints of a function the way the gateway
+// does: the resource ID and the datapointId as plain-string attributes. The
+// first function has two datapoints of the collection and one that is not in
+// it; function i has the datapoints i and i+1.
+func (s *Server) functionDatapoints(id string) []map[string]any {
+	for i, f := range s.functions {
+		if f["id"] != id {
+			continue
+		}
+		var out []map[string]any
+		for k := i; k <= i+1 && k < len(s.datapoints); k++ {
+			dp := s.datapoints[k]
+			title, _ := dp["meta"].(map[string]any)["datapointId"].(string)
+			out = append(out, map[string]any{"id": dp["id"], "type": "datapoint", "attributes": title})
+		}
+		if i == 0 {
+			out = append(out, map[string]any{"id": UnresolvedDatapointID, "type": "datapoint", "attributes": "GA-999"})
+		}
+		return out
+	}
+	return nil
 }
 
 func writePage(w http.ResponseWriter, r *http.Request, items []map[string]any) {

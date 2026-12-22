@@ -68,6 +68,9 @@ for (const scheme of ['light', 'dark']) {
           ['/devices', () => page.locator('.dp-count')],
           ['/locations', () => page.locator('.dp-count')],
           ['/functions', () => page.locator('.dp-count')],
+          ['/functions?q=function+001', () => page.locator('.dp-table tbody tr').first()],
+          ['/functions/f0000000-0001-4000-8000-000000000001', () => page.locator('.dp-table tbody tr').first()],
+          ['/functions/f0000000-0006-4000-8000-000000000006', () => page.getByRole('heading', { level: 1 })],
         ]) {
           await page.goto(path);
           await expect(ready()).toBeVisible();
@@ -102,6 +105,11 @@ for (const scheme of ['light', 'dark']) {
         await expect(page.getByRole('button', { name: /Retry/ }).first()).toBeVisible();
         problems.push(...(await measure(page, 'history, failed')));
         await request.post(`${gateway}/test/reset`);
+
+        // a function that does not exist
+        await page.goto('/functions/does-not-exist');
+        await expect(page.getByRole('heading', { level: 1, name: 'Function not found' })).toBeVisible();
+        problems.push(...(await measure(page, 'function not found')));
 
         // the history ranges, a rejected custom range and the reduced chart
         await page.goto('/datapoints/dp-120?range=7d');
@@ -150,7 +158,7 @@ for (const scheme of ['light', 'dark']) {
       test('focus ring of every Tab stop', async ({ page }) => {
         test.setTimeout(90_000);
         const problems = [];
-        for (const path of ['/', '/service', '/datapoints', '/datapoints/dp-120', '/devices', '/locations', '/functions']) {
+        for (const path of ['/', '/service', '/datapoints', '/datapoints/dp-120', '/devices', '/locations', '/functions', '/functions/f0000000-0001-4000-8000-000000000001']) {
           await page.goto(path);
           await settled(page);
           const rings = weakRings(await focusRings(page));

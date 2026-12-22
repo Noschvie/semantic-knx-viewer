@@ -41,9 +41,11 @@ var (
 	ErrChanged = errors.New("structure: the set changed while it was read")
 )
 
-// Source is the gateway as the scans need it; *gateway.Client implements it.
+// Source is the gateway as the structure needs it; *gateway.Client implements it.
 type Source interface {
 	EachPage(ctx context.Context, path string, query url.Values, pageSize int, fn func(*gateway.Collection) error) error
+	GetResource(ctx context.Context, path string, query url.Values) (*gateway.Document, error)
+	GetJSON(ctx context.Context, path string, query url.Values, out any) error
 }
 
 // Config tunes the Service.

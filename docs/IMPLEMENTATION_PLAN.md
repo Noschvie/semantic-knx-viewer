@@ -194,10 +194,10 @@ Spec 3.8 to 3.10 and 4.5 (A6), decisions D12 to D14. Only routes of the KNX IoT 
 
 **8b — Functions.**
 
-- [ ] List: name, datapoint count, internal ID; search and paging of 50 (spec 3.10)
-- [ ] Detail: properties, datapoints resolved from the datapoint cache and linked to the datapoint detail, unresolved IDs marked
-- [ ] Fake gateways (`gatewaytest`, `e2e/mock-gateway.js`) serve `/functions/{id}/datapoints` and `/functions/{id}/location` (`null`) as the real gateway does
-- [ ] Location shown as "Assignment not available" for `null` and `404`
+- [x] List: name, datapoint count, internal ID; search and paging of 50 (spec 3.10)
+- [x] Detail: properties, datapoints resolved from the datapoint cache and linked to the datapoint detail, unresolved IDs marked
+- [x] Fake gateways (`gatewaytest`, `e2e/mock-gateway.js`) serve `/functions/{id}/datapoints` and `/functions/{id}/location` (`null`) as the real gateway does
+- [x] Location shown as "Assignment not available" for `null` and `404`
 
 **8c — Locations tree.**
 

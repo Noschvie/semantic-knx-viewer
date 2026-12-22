@@ -20,6 +20,9 @@ type Structure interface {
 	Devices(ctx context.Context, force bool) structure.Snapshot[structure.Entry]
 	Locations(ctx context.Context, force bool) structure.Snapshot[structure.Entry]
 	Functions(ctx context.Context, force bool) structure.Snapshot[structure.Entry]
+	Function(ctx context.Context, id string) (structure.Entry, error)
+	FunctionDatapoints(ctx context.Context, id string) ([]structure.FunctionDatapoint, error)
+	FunctionLocation(ctx context.Context, id string) (*structure.Entry, error)
 }
 
 // area is one of the structure pages.
