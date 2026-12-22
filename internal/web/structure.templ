@@ -1,0 +1,77 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+// StructurePage is the interim page of devices, locations and functions: it
+// shows what was read from the gateway; the lists follow (plan phase 8b to 8d).
+templ StructurePage(meta PageMeta, v StructureView) {
+	@Layout(meta) {
+		@pageHeading("", v.Area.Label, v.Area.Subtitle)
+		<div id={ v.Area.Key + "-live" } data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+			@structureContent(v)
+		</div>
+	}
+}
+
+// structureContent is what app.js reloads into the live part of the page.
+templ structureContent(v StructureView) {
+	switch {
+		case v.Failed():
+			<section class="panel" aria-label={ v.Area.Label }>
+				@problemBody(v.Problem(), v.Loc)
+			</section>
+		case len(v.Snap.Items) == 0 && v.Waiting():
+			@structureProgress(v)
+		case v.Snap.Complete && v.Snap.Err == nil && len(v.Snap.Items) == 0:
+			<section class="panel">
+				<p class="empty-hint">The gateway has no { v.Area.Noun }.</p>
+			</section>
+		default:
+			if v.Waiting() {
+				@structureProgress(v)
+			}
+			if v.Partial() {
+				<div class="dp-note" role="status">
+					<p class="dp-note-title">The { v.Area.Noun } are possibly incomplete</p>
+					<p>{ v.ErrorMessage() } Only the { v.Area.Noun } read so far are counted.</p>
+					if v.CanRetry() {
+						<button type="button" class="button secondary" data-refresh-now={ v.Area.Key }>Retry</button>
+					}
+				</div>
+			} else if v.Outdated() {
+				<div class="dp-note" role="status">
+					<p class="dp-note-title">The { v.Area.Noun } could not be refreshed</p>
+					<p>
+						{ v.ErrorMessage() } Showing the { v.Area.Noun } from
+						<time datetime={ isoTime(v.Snap.Fetched) }>{ clockTime(v.Loc, v.Snap.Fetched) }</time>.
+					</p>
+					if v.CanRetry() {
+						<button type="button" class="button secondary" data-refresh-now={ v.Area.Key }>Retry</button>
+					}
+				</div>
+			}
+			<section class="panel" aria-label={ v.Area.Label }>
+				<p class="dp-count" aria-live="polite">{ v.CountText() }</p>
+				<p class="empty-hint">The list of the { v.Area.Noun } follows in a later version.</p>
+			</section>
+			<p class="dp-foot">
+				@retrieved(v.Snap.Fetched, v.Loc)
+				<button type="button" class="button secondary" data-refresh-now={ v.Area.Key }>Refresh</button>
+			</p>
+	}
+	if v.Waiting() {
+		<span data-pending hidden></span>
+	}
+}
+
+templ structureProgress(v StructureView) {
+	<div class="dp-progress" role="status">
+		<p>{ v.Progress() }</p>
+		if v.Snap.Expected > 0 {
+			<progress value={ v.ProgressValue() } max={ v.ProgressMax() }></progress>
+		} else {
+			<progress></progress>
+		}
+	</div>
+}

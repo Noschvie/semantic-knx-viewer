@@ -1,0 +1,131 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package gatewaytest
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+)
+
+// The structure fixtures follow the answers of the real gateway as probed on
+// 2026-12-22 (spec 4.5): device attributes with physAddr and an empty
+// serialNumber, locations typed by meta.@type, functions without a location,
+// the relation routes the gateway does not have yet answering 404, and
+// /locations/{id}/devices always empty.
+
+const (
+	// DeviceCount, LocationCount and FunctionCount are the sizes of the
+	// structure fixtures.
+	DeviceCount   = 6
+	LocationCount = 9
+	FunctionCount = 4
+)
+
+func resource(id, kind string, attrs, meta map[string]any) map[string]any {
+	return map[string]any{"id": id, "type": kind, "attributes": attrs, "meta": meta}
+}
+
+func structureID(kind string, n int) string {
+	return fmt.Sprintf("%s-%04d-4000-8000-%012d", map[string]string{"device": "d0000000", "location": "10c00000", "function": "f0000000"}[kind], n, n)
+}
+
+func buildDevices() []map[string]any {
+	titles := []string{"BM OG Gang", "Dimmaktor 1", "Taster Küche", "Taster Wohnen", "Wetterstation", "Binäreingang"}
+	makers := []string{"ESYLUX", "MDT", "MDT", "Gira", "Elsner", "Weinzierl"}
+	out := make([]map[string]any, len(titles))
+	for i, title := range titles {
+		out[i] = resource(structureID("device", i+1), "device",
+			map[string]any{"title": title, "manufacturer": makers[i], "serialNumber": "", "physAddr": fmt.Sprintf("1.1.%d", i+1), "mediaType": "Twisted Pair", "state": "Tested"},
+			map[string]any{"@type": []string{"knx:device"}, "internalId": fmt.Sprintf("DI-%d", i+1), "uri": fmt.Sprintf("DI-%d", i+1)})
+	}
+	return out
+}
+
+// buildLocations has one building with two floors and six rooms; two rooms
+// are named "Bad", one on each floor.
+func buildLocations() []map[string]any {
+	type loc struct{ title, subtype string }
+	locs := []loc{
+		{"Haus", "building"}, {"Erdgeschoss", "floor"}, {"Obergeschoss", "floor"},
+		{"Wohnen", "room"}, {"Küche", "room"}, {"Bad", "room"},
+		{"Schlafzimmer", "room"}, {"Bad", "room"}, {"Flur", "room"},
+	}
+	out := make([]map[string]any, len(locs))
+	for i, l := range locs {
+		out[i] = resource(structureID("location", i+1), "location",
+			map[string]any{"title": l.title, "subtype": l.subtype},
+			map[string]any{"@type": []string{"knx:" + l.subtype}, "internalId": fmt.Sprintf("haus_%d_%s", i+1, strings.ToLower(l.title)), "uri": nil})
+	}
+	return out
+}
+
+func buildFunctions() []map[string]any {
+	titles := []string{"Etage", "Licht Wohnen", "Licht Küche", "Jalousie Wohnen"}
+	out := make([]map[string]any, len(titles))
+	for i, title := range titles {
+		out[i] = resource(structureID("function", i+1), "function",
+			map[string]any{"title": title},
+			map[string]any{"@type": []string{"knx:function"}, "internalId": fmt.Sprintf("F-%d", 100+i), "uri": fmt.Sprintf("F-%d", 100+i), "groupAddressCount": i + 2})
+	}
+	return out
+}
+
+// structureRoute answers the routes of the structure collections and
+// reports whether it handled the path.
+func (s *Server) structureRoute(w http.ResponseWriter, r *http.Request) bool {
+	const prefix = "/api/v2/"
+	rest, ok := strings.CutPrefix(r.URL.Path, prefix)
+	if !ok {
+		return false
+	}
+	parts := strings.Split(rest, "/")
+	var items []map[string]any
+	switch parts[0] {
+	case "devices":
+		items = s.devices
+	case "locations":
+		items = s.locations
+	case "functions":
+		items = s.functions
+	default:
+		return false
+	}
+	switch len(parts) {
+	case 1:
+		writePage(w, r, items)
+	case 2:
+		for _, item := range items {
+			if item["id"] == parts[1] {
+				body, _ := json.Marshal(map[string]any{"data": item})
+				writeJSON(w, http.StatusOK, "application/vnd.api+json", string(body))
+				return true
+			}
+		}
+		writeJSON(w, http.StatusNotFound, "application/vnd.api+json", errorBody(404, "Not Found", "Resource "+parts[1]+" not found"))
+	default:
+		// Only /locations/{id}/devices exists, and it is empty (gateway #119);
+		// every other relation route answers 404 (gateway #120, #122).
+		if parts[0] == "locations" && parts[2] == "devices" {
+			writePage(w, r, nil)
+			return true
+		}
+		writeJSON(w, http.StatusNotFound, "application/vnd.api+json", errorBody(404, "Not Found", "no such route "+r.URL.Path))
+	}
+	return true
+}
+
+func writePage(w http.ResponseWriter, r *http.Request, items []map[string]any) {
+	number := intParam(r, "page[number]", 0, 0, 1<<20)
+	size := intParam(r, "page[size]", 100, 1, 1000)
+	from := min(number*size, len(items))
+	to := min(from+size, len(items))
+	page := append([]map[string]any{}, items[from:to]...)
+	body, _ := json.Marshal(map[string]any{
+		"meta": map[string]any{"collection": map[string]int{"number": number, "size": size, "total": len(items)}},
+		"data": page,
+	})
+	writeJSON(w, http.StatusOK, "application/vnd.api+json", string(body))
+}

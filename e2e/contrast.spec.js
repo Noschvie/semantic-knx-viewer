@@ -65,6 +65,9 @@ for (const scheme of ['light', 'dark']) {
           ['/datapoints/dp-6', () => page.getByRole('heading', { level: 1 })],
           ['/datapoints/dp-3', () => page.getByRole('heading', { level: 1 })],
           ['/datapoints/dp-2', () => page.getByRole('heading', { level: 1 })],
+          ['/devices', () => page.locator('.dp-count')],
+          ['/locations', () => page.locator('.dp-count')],
+          ['/functions', () => page.locator('.dp-count')],
         ]) {
           await page.goto(path);
           await expect(ready()).toBeVisible();
@@ -147,7 +150,7 @@ for (const scheme of ['light', 'dark']) {
       test('focus ring of every Tab stop', async ({ page }) => {
         test.setTimeout(90_000);
         const problems = [];
-        for (const path of ['/', '/service', '/datapoints', '/datapoints/dp-120']) {
+        for (const path of ['/', '/service', '/datapoints', '/datapoints/dp-120', '/devices']) {
           await page.goto(path);
           await settled(page);
           const rings = weakRings(await focusRings(page));

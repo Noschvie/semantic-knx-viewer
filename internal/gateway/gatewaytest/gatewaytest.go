@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package gatewaytest is a fake semantic-knx-gateway for tests. It speaks the
-// parts of the REST API the viewer uses (token endpoint, datapoints, health)
+// parts of the REST API the viewer uses (token endpoint, datapoints, devices,
+// locations, functions, health)
 // with answers shaped like the real gateway's, and can be scripted to fail,
 // answer slowly or drop connections.
 //
@@ -105,6 +106,9 @@ type Server struct {
 
 	mu         sync.Mutex
 	datapoints []map[string]any
+	devices    []map[string]any
+	locations  []map[string]any
+	functions  []map[string]any
 	history    map[string][]HistoryEvent
 	tokenTTL   int
 	tokens     map[string]time.Time
@@ -119,6 +123,9 @@ func New(t testing.TB, opts ...Option) *Server {
 	t.Helper()
 	s := &Server{
 		datapoints: buildDatapoints(0),
+		devices:    buildDevices(),
+		locations:  buildLocations(),
+		functions:  buildFunctions(),
 		history:    map[string][]HistoryEvent{},
 		tokenTTL:   1440,
 		tokens:     map[string]time.Time{},
@@ -259,6 +266,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.historyEvents(w, r, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v2/datapoints/"), "/history-events"))
 	case strings.HasPrefix(r.URL.Path, "/api/v2/datapoints/"):
 		s.detail(w, strings.TrimPrefix(r.URL.Path, "/api/v2/datapoints/"))
+	case s.structureRoute(w, r):
 	default:
 		writeJSON(w, http.StatusNotFound, "application/vnd.api+json", errorBody(404, "Not Found", "no such route "+r.URL.Path))
 	}

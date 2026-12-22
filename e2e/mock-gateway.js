@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Local test double only: a small semantic-knx-gateway with the endpoints of
-// phases 4 and 5 (token, health, stats, events per hour, most active
-// datapoints, the datapoint list and single datapoints).
+// phases 4, 5 and 8 (token, health, stats, events per hour, most active
+// datapoints, the datapoint list and single datapoints, devices, locations
+// and functions).
 // Events are dated relative to now: one burst in the first hour after local
 // midnight of Europe/Vienna, so a day that is cut at UTC instead of local time
 // shows on the wrong date. /test/scenario switches endpoints to errors or
@@ -104,6 +105,54 @@ function datapoints(url, res) {
   const number = intParam(url, 'page[number]', 0, 0, 1_000_000);
   const data = datapointList.slice(number * size, (number + 1) * size);
   return json(res, 200, { meta: { collection: { number, size, total: datapointList.length } }, data }, apiType);
+}
+
+// Structure as the real gateway delivers it (probe of 2026-12-22, spec 4.5):
+// the reference installation has 29 locations, 49 devices and 128 functions.
+// The relation routes the gateway does not have yet answer 404,
+// /locations/{id}/devices is empty and the location of a function is null.
+const structureId = (prefix, n) => `${prefix}${String(n).padStart(7, '0')}-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const locationList = [
+  { title: 'House', subtype: 'building' },
+  ...['Ground floor', 'First floor', 'Basement'].map((title) => ({ title, subtype: 'floor' })),
+  ...Array.from({ length: 25 }, (_, i) => ({ title: ['Living room', 'Kitchen', 'Bathroom', 'Bedroom', 'Hall'][i % 5] + (i < 5 ? '' : ` ${Math.floor(i / 5) + 1}`), subtype: 'room' })),
+].map(({ title, subtype }, i) => ({
+  id: structureId('10c', i + 1),
+  type: 'location',
+  attributes: { title, subtype },
+  meta: { '@type': [`knx:${subtype}`], internalId: `house_${i + 1}`, uri: null },
+}));
+// two rooms of the same name on different floors
+locationList[4].attributes.title = 'Bathroom';
+locationList[9].attributes.title = 'Bathroom';
+const deviceList = Array.from({ length: 49 }, (_, i) => ({
+  id: structureId('d00', i + 1),
+  type: 'device',
+  attributes: { title: `Device ${String(i + 1).padStart(2, '0')}`, manufacturer: 'MDT', serialNumber: '', physAddr: `1.1.${i + 1}`, mediaType: 'Twisted Pair', state: 'Tested' },
+  meta: { '@type': ['knx:device'], internalId: `DI-${i + 1}`, uri: `DI-${i + 1}` },
+}));
+const functionList = Array.from({ length: 128 }, (_, i) => ({
+  id: structureId('f00', i + 1),
+  type: 'function',
+  attributes: { title: `Function ${String(i + 1).padStart(3, '0')}` },
+  meta: { '@type': ['knx:function'], internalId: `F-${100 + i}`, uri: `F-${100 + i}`, groupAddressCount: 2 + (i % 4) },
+}));
+const structureLists = { devices: deviceList, locations: locationList, functions: functionList };
+
+function structure(collection, rest, url, res) {
+  const items = structureLists[collection];
+  if (rest.length === 0) {
+    const size = intParam(url, 'page[size]', 100, 1, 1000);
+    const number = intParam(url, 'page[number]', 0, 0, 1_000_000);
+    const data = items.slice(number * size, (number + 1) * size);
+    return json(res, 200, { meta: { collection: { number, size, total: items.length } }, data }, apiType);
+  }
+  const found = items.find((item) => item.id === rest[0]);
+  if (rest.length === 1 && found) return json(res, 200, { data: found }, apiType);
+  if (collection === 'locations' && rest[1] === 'devices' && found) {
+    return json(res, 200, { meta: { collection: { number: 0, size: 100, total: 0 } }, data: [] }, apiType);
+  }
+  return json(res, 404, { errors: [{ status: '404', title: 'Not Found' }] }, apiType);
 }
 
 // History events, relative to the start of the mock, so the last 24 hours of
@@ -260,6 +309,8 @@ async function route(req, res) {
       return json(res, 200, { datapoints: top.slice(0, Number(url.searchParams.get('limit') ?? 20)) });
     default: {
       if (path === '/api/v2/datapoints') return datapoints(url, res);
+      const parts = path.match(/^\/api\/v2\/(devices|locations|functions)((?:\/[^/]+)*)$/);
+      if (parts) return structure(parts[1], parts[2].split('/').slice(1).map(decodeURIComponent), url, res);
       const events = path.match(/^\/api\/v2\/datapoints\/([^/]+)\/history-events$/);
       if (events) return historyEvents(decodeURIComponent(events[1]), url, res);
       // Like the gateway, also by datapointId or group address.

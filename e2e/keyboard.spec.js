@@ -61,7 +61,8 @@ test('the navigation, the list, the search and a datapoint work with the keyboar
 test('the pages of the list are reached with the keyboard', async ({ page }) => {
   await page.goto('/datapoints');
   await expect(page.locator('.dp-table tbody tr').first()).toBeVisible();
-  await tabTo(page, page.getByRole('link', { name: 'Next' }));
+  // 50 rows with a link each, after the top bar and the filters
+  await tabTo(page, page.getByRole('link', { name: 'Next' }), 80);
   await page.keyboard.press('Enter');
   await expect(page.locator('.dp-count')).toHaveText('Showing 51–100 of 130 datapoints');
 });

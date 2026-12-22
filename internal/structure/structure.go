@@ -1,0 +1,120 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Package structure reads the building structure of the gateway: devices,
+// locations and functions, each as a cached full scan shared by all
+// sessions (spec 3.8 to 3.10, D14). Only the standard KNX IoT routes are
+// used (D12).
+package structure
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/noschvie/semantic-knx-viewer/internal/gateway"
+)
+
+const maxTextRunes = 200
+
+// Entry is what every collection has in common: the title and the gateway's
+// internal ID. The pages of the later steps replace it with specific types.
+type Entry struct {
+	// ID is the public resource ID.
+	ID string
+	// Title is attributes.title.
+	Title string
+	// InternalID is meta.internalId.
+	InternalID string
+
+	nameLower string
+}
+
+// Name is what the pages call the entry: the title, else the internal ID,
+// else the resource ID.
+func (e Entry) Name() string {
+	switch {
+	case e.Title != "":
+		return e.Title
+	case e.InternalID != "":
+		return e.InternalID
+	}
+	return e.ID
+}
+
+// decodeEntry tolerates members of an unexpected type by leaving them empty:
+// one odd resource must not make the whole set unreadable.
+func decodeEntry(r gateway.Resource) Entry {
+	var attrs, meta map[string]json.RawMessage
+	_ = json.Unmarshal(r.Attributes, &attrs)
+	_ = json.Unmarshal(r.Meta, &meta)
+	e := Entry{
+		ID:         r.ID,
+		Title:      clean(str(attrs["title"]), maxTextRunes),
+		InternalID: clean(str(meta["internalId"]), maxTextRunes),
+	}
+	e.nameLower = strings.ToLower(e.Name())
+	return e
+}
+
+func lessEntry(a, b Entry) bool {
+	if a.nameLower != b.nameLower {
+		return a.nameLower < b.nameLower
+	}
+	if a.InternalID != b.InternalID {
+		return a.InternalID < b.InternalID
+	}
+	return a.ID < b.ID
+}
+
+func str(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return ""
+	}
+	return s
+}
+
+// clean replaces control characters by spaces and cuts the text to limit runes.
+func clean(s string, limit int) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, s)
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) > limit {
+		s = string([]rune(s)[:limit]) + "…"
+	}
+	return s
+}
+
+// Service holds the three sets. A nil source means no gateway is configured.
+type Service struct {
+	devices, locations, functions *Set[Entry]
+}
+
+// New creates a Service.
+func New(src Source, cfg Config) *Service {
+	set := func(name string) *Set[Entry] {
+		return newSet(src, cfg, setSpec[Entry]{name: name, path: name, decode: decodeEntry, less: lessEntry})
+	}
+	return &Service{devices: set("devices"), locations: set("locations"), functions: set("functions")}
+}
+
+// Devices returns the devices; see Set.Snapshot for force.
+func (s *Service) Devices(ctx context.Context, force bool) Snapshot[Entry] {
+	return s.devices.Snapshot(ctx, force)
+}
+
+// Locations returns the locations.
+func (s *Service) Locations(ctx context.Context, force bool) Snapshot[Entry] {
+	return s.locations.Snapshot(ctx, force)
+}
+
+// Functions returns the functions.
+func (s *Service) Functions(ctx context.Context, force bool) Snapshot[Entry] {
+	return s.functions.Snapshot(ctx, force)
+}

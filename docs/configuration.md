@@ -29,6 +29,7 @@ For setting up Keycloak, the gateway client and a reverse proxy see [deployment.
 | `POLL_INTERVAL` | `30s` | no | Reload interval of the live parts of a page |
 | `METRICS_CACHE_TTL` | `60s` | no | Cache period of statistics, datapoint list and history |
 | `METRICS_CACHE_TTL_DAILY` | `15m` | no | Cache period of the events per day |
+| `STRUCTURE_CACHE_TTL` | `5m` | no | Cache period of the devices, locations and functions |
 | `LAST_EVENT_WARN_AFTER` | `60m` | no | Age of the newest event that turns the `last-event` check to a warning |
 
 Only used by `docker-compose.yml`, not by the viewer: `IMAGE_TAG` (default `latest`) and `VIEWER_PORT` (default `8091`, the port published on the host). `docker-compose.yml` also sets `GOMEMLIMIT=300MiB` for the Go runtime (see [deployment.md](deployment.md#install)).
@@ -101,6 +102,7 @@ The token stays in memory and is renewed automatically, for example after a gate
 | `POLL_INTERVAL` | 5s to 10m | Visible pages reload their live parts (tiles, charts, lists, history) at this interval. Hidden tabs do not poll and reload at once when they become visible again. |
 | `METRICS_CACHE_TTL` | 5s to 1h | Statistics for the tiles, the hourly chart and the top list, the datapoint list and the history of a datapoint are fetched at most once per period for all sessions. |
 | `METRICS_CACHE_TTL_DAILY` | 1m to 24h | The same for the events per day (31 days). |
+| `STRUCTURE_CACHE_TTL` | 5s to 1h | The devices, locations and functions are read completely at most once per period for all sessions. The structure of a building changes rarely, so the default is longer than for the statistics. |
 | `LAST_EVENT_WARN_AFTER` | 1m to 30d (`720h`) | The `last-event` check turns to a warning when the newest event is older. |
 
 The caches are shared by all sessions, so the load on the gateway does not grow with the number of users. From 80 % of its cache period on, a figure is refreshed in the background: pages keep showing the cached value without waiting, and the new one is usually there before the old one expires. If that early refresh fails, the cached value stays until its cache period ends. After a start the viewer reads all figures once in the background, so the first Overview usually finds them; a figure still being read is waited for briefly and otherwise shown as loading. A failed retrieval is repeated after 10 seconds at the earliest (1 minute for the 31-day chart), so a gateway that is down is not asked on every page view. The Retry button may ask again after 2 seconds.
