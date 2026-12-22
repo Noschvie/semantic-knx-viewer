@@ -399,8 +399,8 @@ device numerically), devices without an address last, then by name.
 | Name | `attributes.title`; otherwise the technical ID |
 | Individual address | `attributes.individualAddress`; while the gateway delivers only `physAddr` (section 4.5), that value; otherwise "Not available" |
 | Manufacturer | `attributes.manufacturer`; empty or missing as "Not available" |
-| Status | `attributes.state`, a vendor attribute, shown as delivered |
-| Medium | `attributes.mediaType`, a vendor attribute, shown as delivered |
+| Status | `attributes.state` or `attributes.core:state`, a vendor attribute, shown as delivered |
+| Medium | `attributes.mediaType` or `attributes.core:mediaType`, a vendor attribute, shown as delivered |
 
 **Search:** substring, case-insensitive, over name, individual address,
 manufacturer, order number, serial number and resource ID, across all
@@ -679,6 +679,17 @@ viewer builds the URLs itself. These findings are reported to the gateway
 as issues; the viewer does not wait for them to deliver the first part of the
 structure pages (plan, phase 8). No vendor extension replaces a missing route
 (D12).
+
+Gateway issues (status of 2026-12-22):
+
+| Issue | Subject | Consequence for the viewer |
+|---|---|---|
+| [#119](https://github.com/Noschvie/semantic-knx-gateway/issues/119) | `/locations/{id}/devices` is empty. A fix is in review ([#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124)); the analysis adds stale relationships after a re-import, rooms with the same name on the same floor sharing one ID, and devices assigned directly to a floor or building | The viewer shows the delivered devices and never merges nodes by name. Rooms that share an ID appear once (3.9). |
+| [#120](https://github.com/Noschvie/semantic-knx-gateway/issues/120) | the five missing relation routes. Open: which device `/datapoints/{id}/device` returns when a group address has several | The viewer shows what the route returns and does not claim it is the only device. |
+| [#121](https://github.com/Noschvie/semantic-knx-gateway/issues/121) | relationship names, `/api/v1` links, OpenAPI base path | The viewer builds URLs itself and ignores `links`. |
+| [#122](https://github.com/Noschvie/semantic-knx-gateway/issues/122) | `/functions/{id}/location`: the ETS export links functions to spaces (`loc:hasApplicationFunction`), so the assignment can be resolved; the same data feeds `/locations/{id}/functions` | "Assignment not available" until delivered, then the location. |
+| [#123](https://github.com/Noschvie/semantic-knx-gateway/issues/123) | `individualAddress` and further device attributes; `physAddr` stays for one release; `mediaType` and `state` may move to `core:mediaType` and `core:state`; empty members are omitted | The viewer reads `individualAddress`, then `physAddr`; `mediaType` and `state` with or without the `core:` prefix. |
+| [#125](https://github.com/Noschvie/semantic-knx-gateway/issues/125) | nested spaces (a space in a room, rooms directly below a building with floors) are not read; devices and functions deleted in ETS remain | Such locations are missing in the tree and the devices have no location. The viewer cannot detect this. |
 
 ## 5. Architecture, Security and Operation
 

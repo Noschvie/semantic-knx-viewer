@@ -229,10 +229,12 @@ All gateway changes needed for phases 0 to 7 are released with [`v2026.12.18`](h
 | [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.3 top-active with resource ID | Phase 4: links in the top 5 | ✅ released in `v2026.12.18` |
 | [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.4 daily buckets (optional) | exact days for non-whole-hour time zones | not implemented; "approximate" marker |
 | [gateway #101](https://github.com/Noschvie/semantic-knx-gateway/issues/101) OAuth and health without semantic layer | better diagnosis of a gateway without TTL file | open; until then such a gateway shows as "Down" |
-| Gateway: `/locations/{id}/devices` returns devices (today always empty) | Phase 8e: devices of a location | to be filed (spec 4.5); until then "Assignment not available" |
-| Gateway: missing relation routes `/devices/{id}/location`, `/devices/{id}/datapoints`, `/locations/{id}/functions`, `/datapoints/{id}/device`, `/datapoints/{id}/functions` | Phase 8e: device, location and datapoint context | to be filed; until then "Assignment not available" |
-| Gateway: `/functions/{id}/location` resolves the location (today always `null`) | Phase 8b: location of a function | to be filed |
-| Gateway: standard relationship names and `/api/v2` links, `individualAddress` and further device attributes | Phase 8d | to be filed; the viewer builds URLs itself and falls back to `physAddr` |
+| [gateway #119](https://github.com/Noschvie/semantic-knx-gateway/issues/119) `/locations/{id}/devices` returns devices (today always empty) | Phase 8e: devices of a location | open; fix in review ([#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124)); until then "Assignment not available" |
+| [gateway #120](https://github.com/Noschvie/semantic-knx-gateway/issues/120) missing relation routes `/devices/{id}/location`, `/devices/{id}/datapoints`, `/locations/{id}/functions`, `/datapoints/{id}/device`, `/datapoints/{id}/functions` | Phase 8e: device, location and datapoint context | open; until then "Assignment not available" |
+| [gateway #122](https://github.com/Noschvie/semantic-knx-gateway/issues/122) `/functions/{id}/location` resolves the location (today always `null`; the ETS export has the data) | Phase 8b/8e: location of a function, functions of a location | open |
+| [gateway #121](https://github.com/Noschvie/semantic-knx-gateway/issues/121) standard relationship names, `/api/v2` links, OpenAPI base path | none (the viewer builds URLs itself) | open |
+| [gateway #123](https://github.com/Noschvie/semantic-knx-gateway/issues/123) `individualAddress` and further device attributes | Phase 8d | open; the viewer falls back to `physAddr` |
+| [gateway #125](https://github.com/Noschvie/semantic-knx-gateway/issues/125) nested spaces, deleted devices and functions | Phase 8c/8d: completeness of the tree and the lists | open; not detectable by the viewer |
 
 None of these block 8a to 8d; they only limit 8e.
 
