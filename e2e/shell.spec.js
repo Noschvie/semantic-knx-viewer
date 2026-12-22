@@ -4,7 +4,7 @@
 // The app shell at the reference viewports, in both themes, with keyboard and
 // on the phone with its drawer.
 const { test, expect } = require('@playwright/test');
-const { watchConsole, nav } = require('./helpers');
+const { watchConsole, nav, expectTopBarFits } = require('./helpers');
 
 const pages = [
   { path: '/', name: 'Overview' },
@@ -53,6 +53,21 @@ for (const colorScheme of ['light', 'dark']) {
       expect(problems).toEqual([]);
     });
   }
+}
+
+// Between the phone header and the desktop the pages need nearly the whole bar.
+for (const width of [720, 768, 820, 960, 991, 992, 1180]) {
+  test(`top bar at ${width} px: brand, pages and user menu do not overlap`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await expectTopBarFits(page);
+    // signed in with a long name, as userMenu renders it
+    await page.locator('.um-btn').evaluate((button) => {
+      button.className = 'um-btn';
+      button.innerHTML = '<span class="avatar">M</span><span class="um-first">maximiliane-mustermann</span><span class="um-caret">▼</span>';
+    });
+    await expectTopBarFits(page);
+  });
 }
 
 test('desktop: the top bar lists the pages and marks the current one', async ({ page }) => {

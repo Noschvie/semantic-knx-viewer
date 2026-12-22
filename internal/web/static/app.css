@@ -413,6 +413,15 @@ dialog.sheet {
 	.crumbs a { display: inline-flex; min-height: 44px; align-items: center; }
 }
 
+/* Small tablet: six pages and the user menu leave no room for the name next to
+   the mark; the link keeps its accessible name. */
+@media (min-width: 45rem) and (max-width: 61.99rem) {
+	.brand-name { display: none; }
+	.tb-in { gap: 12px; }
+	.tb-group { padding: 0 8px; }
+	.um-first { max-width: 10ch; }
+}
+
 /* Phone: brand and user menu on the first line, the pages in a second row
    that scrolls sideways; the current page is underlined. */
 @media (max-width: 44.99rem) {
