@@ -28,6 +28,13 @@ test.beforeEach(async ({ request }, testInfo) => {
 // The status bar is fixed to the bottom of the window: the window is made as
 // tall as the page, so the bar sits below the content as it does when scrolled
 // to the end, instead of across the middle of a full-page capture.
+//
+// The limit is an absolute number of pixels, so that it does not grow with the
+// height of the page: the images come from one pinned container and need
+// little tolerance, and a change in a small area must not hide in a tall page.
+const pageDiffPixels = 100;
+const shellDiffPixels = 30;
+
 async function shot(page, name) {
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => document.fonts.ready);
@@ -52,7 +59,25 @@ async function shot(page, name) {
       page.locator('.tile-note', { hasText: 'oldest event' }),
       page.locator('.fact', { hasText: /Oldest event|Most recent event/ }).locator('dd'),
     ],
-    maxDiffPixelRatio: 0.002,
+    maxDiffPixels: pageDiffPixels,
+  });
+}
+
+// Compares the parts of the shell that every page shares, each on its own with
+// a strict limit: a changed link, a moved brand or another status text is a
+// few hundred pixels, far below what a whole page tolerates. The shell is the
+// same on every page, so one page per theme and size is enough. The time zone
+// of the status bar carries the UTC offset of today, which changes with
+// daylight saving time, so it is masked; the version is hidden by visual.css.
+async function shellShot(page, locator, name) {
+  await expect(locator).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(locator).toHaveScreenshot(`${name}.png`, {
+    animations: 'disabled',
+    caret: 'hide',
+    stylePath,
+    mask: [page.locator('.status-zone')],
+    maxDiffPixels: shellDiffPixels,
   });
 }
 
@@ -89,6 +114,19 @@ for (const scheme of ['light', 'dark']) {
       await page.goto('/datapoints/dp-120?range=custom&from=2026-12-02T10:00&to=2026-12-01T10:00');
       await expect(page.getByRole('alert').first()).toBeVisible();
       await shot(page, `history-rejected-${scheme}`);
+    });
+
+    test('shell: top bar or phone header, drawer and status bar', async ({ page }) => {
+      await page.goto('/service');
+      await expect(page.locator('.checks')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      const phone = page.viewportSize().width < 720;
+      await shellShot(page, page.locator(phone ? '.ph' : '.tb'), `shell-${phone ? 'header' : 'topbar'}-${scheme}`);
+      await shellShot(page, page.locator('.status-bar'), `shell-status-${scheme}`);
+      if (phone) {
+        await page.getByRole('button', { name: 'Open navigation' }).click();
+        await shellShot(page, page.getByRole('dialog', { name: 'Navigation' }), `shell-drawer-${scheme}`);
+      }
     });
 
     test('menu', async ({ page }) => {
