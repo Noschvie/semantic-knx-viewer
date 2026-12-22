@@ -44,7 +44,7 @@ jobs:
       - name: Create the images
         working-directory: e2e
         run: >
-          npx playwright test visual.spec.js --update-snapshots
+          npx playwright test visual.spec.js --update-snapshots=all
           --project=visual-desktop --project=visual-laptop
           --project=visual-ipad-landscape --project=visual-ipad-portrait
           --project=visual-phone --project=visual-ipad-landscape-webkit

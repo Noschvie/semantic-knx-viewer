@@ -72,9 +72,9 @@ whose look the images should show.
 # once, and after changes to Dockerfile or package-lock.json (repository root)
 docker build -t knx-viewer-e2e -f e2e/Dockerfile e2e
 
-# write the images: missing ones are created, differing ones rewritten (only some
-# pages: append e.g. -g "overview")
-docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work knx-viewer-e2e --update-snapshots
+# write all images, also those that differ by less than the tolerance of the
+# comparison (only some pages: append e.g. -g "overview")
+docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work knx-viewer-e2e --update-snapshots=all
 
 # check that they are stable: this comparison must pass when run again
 docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work knx-viewer-e2e
