@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Fixed
+- The visual snapshots of the Service page no longer depend on the current date: "Oldest event" and "Most recent event" are masked. The tests of the phone size failed a few days after the images were created.
+
 0.2.0 (2026-12-19)
 ------------------
 
