@@ -7,7 +7,7 @@
 # Build and run from the repository root (see README.md, "Visual snapshots"):
 #   docker build -t knx-viewer-e2e -f e2e/Dockerfile e2e
 #   docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work knx-viewer-e2e
-# Append --update-snapshots to write the baselines into
+# Append --update-snapshots=all to write the baselines into
 # e2e/visual.spec.js-snapshots/.
 FROM golang:1.26-bookworm AS go
 FROM mcr.microsoft.com/playwright:v1.56.1-noble

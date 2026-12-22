@@ -14,7 +14,9 @@ import (
 // 2026-12-22 (spec 4.5): device attributes with physAddr and an empty
 // serialNumber, locations typed by meta.@type, functions without a location,
 // the relation routes the gateway does not have yet answering 404, and
-// /locations/{id}/devices always empty.
+// /locations/{id}/devices always empty. They are a small set for the Go tests on
+// purpose; e2e/mock-gateway.js has the counts of the reference installation
+// (49 devices, 29 locations, 128 functions).
 
 const (
 	// DeviceCount, LocationCount and FunctionCount are the sizes of the
