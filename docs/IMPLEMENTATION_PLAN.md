@@ -213,11 +213,12 @@ Spec 3.8 to 3.10 and 4.5 (A6), decisions D12 to D14. Only routes of the KNX IoT 
 
 **8e — Relations.** Depends on the gateway issues (section 5).
 
-- [ ] Location detail: devices and functions
-- [ ] Device detail: location and datapoints
-- [ ] Datapoint detail: device and functions in the semantic context (spec 3.5)
-- [ ] Each relation is switched on when the gateway answers it; a `404` keeps "Assignment not available" so the viewer also works with the current gateway
-- [ ] Devices of a location: usable as soon as one location returns a device, otherwise "Assignment not available"; no version check and no setting (spec 3.9)
+- [x] Location detail: devices and functions
+- [x] Device detail: location and datapoints
+- [x] Datapoint detail: device and functions in the semantic context (spec 3.5)
+- [x] Each relation is switched on when the gateway answers it; a `404` keeps "Assignment not available" so the viewer also works with the current gateway
+- [x] Devices of a location: usable as soon as one location returns a device, otherwise "Assignment not available"; no version check and no setting (spec 3.9). The decision is made by a probe once per cache period of the location list, for all sessions; for a project without any device an empty list is correct
+- [x] The function detail links the path of its location (8b read it as text)
 
 **Done when:** K16 and K17 are met after 8d, K18 after 8e.
 
@@ -245,7 +246,7 @@ None of these block 8a to 8d, but some limit what a phase can show with a gatewa
 - **8b:** the location of a function (#122); functions deleted in ETS can still be listed (#125)
 - **8c:** nested spaces and rooms directly below a building with floors are missing in the tree (#125)
 - **8d:** the address comes from `physAddr`, further attributes are missing (#123); devices deleted in ETS can still be listed (#125)
-- **8e:** the relations themselves (#119, #120)
+- **8e:** the relations themselves (#119, #120): with the released gateway every relation reads "Assignment not available"; the corrections are merged and show up as soon as a gateway with them is installed
 
 ## 6. Decisions
 

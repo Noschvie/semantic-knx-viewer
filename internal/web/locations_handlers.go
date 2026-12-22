@@ -65,13 +65,27 @@ func (h *handler) readLocation(ctx context.Context, id string, state treeState) 
 		wg          sync.WaitGroup
 		children    []structure.Entry
 		childrenErr error
+		devices     structure.LocationDevices
+		devicesErr  error
+		functions   []structure.Entry
+		functionErr error
 	)
-	wg.Add(1)
+	wg.Add(3)
 	go func() {
 		defer wg.Done()
 		children, childrenErr = h.Structure.ChildLocations(ctx, id)
 	}()
+	go func() {
+		defer wg.Done()
+		devices, devicesErr = h.Structure.LocationDevices(ctx, id)
+	}()
+	go func() {
+		defer wg.Done()
+		functions, functionErr = h.Structure.LocationFunctions(ctx, id)
+	}()
 	ts := h.Structure.LocationTree(ctx, false)
 	wg.Wait()
+	view.Devices = newDeviceList(devices, devicesErr)
+	view.Functions = newRelatedList(functionsArea, functions, functionErr)
 	return view.withChildren(children, childrenErr).withTree(ts)
 }

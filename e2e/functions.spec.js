@@ -4,8 +4,8 @@
 // Function list and detail against the mock gateway (mock-gateway.js): 128
 // functions, so the list has three pages. Function 001 has dp-1, dp-2 (a
 // hostile name) and dp-999, which the datapoint list does not have; Function
-// 006 has no datapoints. The gateway answers /functions/{id}/location with
-// null.
+// 006 has no datapoints. Function 001 has no location (null, as at the
+// gateway); Function 002 sits in the first "Pantry".
 const { test, expect } = require('@playwright/test');
 const { watchConsole, nav } = require('./helpers');
 
@@ -104,6 +104,15 @@ test('a function without datapoints says so', async ({ page }) => {
   await page.goto(`/functions/${functionId(6)}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Function 006' })).toBeVisible();
   await expect(page.getByText('The gateway lists no datapoints for this function.')).toBeVisible();
+});
+
+test('a function with a location links its path', async ({ page }) => {
+  await page.goto(`/functions/${functionId(2)}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Function 002' })).toBeVisible();
+  await expect(page.locator('.loc-path a')).toHaveText(['House', 'Ground floor', 'Pantry']);
+  await expect(page.getByText('Assignment not available')).toHaveCount(0);
+  await page.locator('.loc-path a').last().click();
+  await expect(page).toHaveURL('/locations/10c00000-0005-4000-8000-000000000005');
 });
 
 test('an unknown function is a 404 with a way back', async ({ page }) => {

@@ -288,20 +288,18 @@ templ locationContent(v LocationView) {
 		</section>
 		<section class="panel" aria-labelledby="loc-devices-heading">
 			@panelHeading("Devices", "loc-devices-heading", "Devices in the location")
-			<p class="dp-none">Assignment not available</p>
-			<p class="retrieved">Nothing is derived from group addresses or names.</p>
+			@relatedListBody(v.Devices, "location", v.Tz)
 		</section>
 		<section class="panel" aria-labelledby="loc-functions-heading">
 			@panelHeading("Functions", "loc-functions-heading", "Functions in the location")
-			<p class="dp-none">Assignment not available</p>
-			<p class="retrieved">Nothing is derived from group addresses or names.</p>
+			@relatedListBody(v.Functions, "location", v.Tz)
 		</section>
 		<p class="dp-foot">
 			@retrieved(v.Fetched, v.Tz)
 			<button type="button" class="button secondary" data-refresh-now="location">Refresh</button>
 		</p>
 	}
-	if v.Err == nil && v.TreeWaiting {
+	if v.Err == nil && v.Waiting() {
 		<span data-pending hidden></span>
 	}
 }

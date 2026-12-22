@@ -109,11 +109,11 @@ function datapoints(url, res) {
 
 // Structure as the real gateway delivers it (probe of 2026-12-22, spec 4.5):
 // the reference installation has 29 locations, 49 devices and 128 functions.
-// The relation routes the gateway does not have yet answer 404 and
-// /locations/{id}/devices is empty. The hierarchy of the locations is
-// delivered by childlocations and parentlocation (null for the building).
-// The relations of a function exist: its
-// location is null, as at the gateway, and its datapoints are listed.
+// The relation routes of the corrected gateway answer as it does: a single
+// relation without an assignment is null, collections list full resources.
+// The hierarchy of the locations is delivered by childlocations and
+// parentlocation (null for the building). The datapoints of a function are
+// listed with the resource ID and the datapointId as plain-string attributes.
 const structureId = (prefix, n) => `${prefix}00000-${String(n).padStart(4, '0')}-4000-8000-${String(n).padStart(12, '0')}`;
 const locationList = [
   { title: 'House', subtype: 'building' },
@@ -161,6 +161,14 @@ const functionList = Array.from({ length: 128 }, (_, i) => ({
 }));
 const structureLists = { devices: deviceList, locations: locationList, functions: functionList };
 
+// The relations of the corrected gateway (PR #129, #119, #120, #122). Rooms are
+// the locations 4 to 28. Every seventh device and every fourth function has no
+// location (null, as at the gateway); every fifth datapoint has no device.
+// Device 01 and Function 002 sit in the first "Pantry".
+const deviceLocation = (d) => (d % 7 === 6 ? -1 : 4 + (d % 25));
+const functionLocation = (f) => (f % 4 === 0 ? -1 : 4 + ((f + 24) % 25));
+const datapointDevice = (k) => ((k + 1) % 5 === 0 ? -1 : k % deviceList.length);
+
 // The datapoints of a function, as the gateway lists them: the resource ID and
 // the datapointId as plain-string attributes. Function 001 has dp-1, dp-2 (a
 // hostile name) and dp-999, which the datapoint collection does not have;
@@ -197,19 +205,47 @@ function structure(collection, rest, url, res) {
     return json(res, 200, { data: parent < 0 ? null : items[parent] }, apiType);
   }
   if (collection === 'locations' && rest.length === 2 && rest[1] === 'devices' && found) {
-    return json(res, 200, { meta: { collection: { number: 0, size: 100, total: 0 } }, data: [] }, apiType);
+    return page(res, url, deviceList.filter((_, d) => deviceLocation(d) === items.indexOf(found)));
+  }
+  if (collection === 'locations' && rest.length === 2 && rest[1] === 'functions' && found) {
+    return page(res, url, functionList.filter((_, f) => functionLocation(f) === items.indexOf(found)));
+  }
+  if (collection === 'devices' && rest.length === 2 && rest[1] === 'location' && found) {
+    const at = deviceLocation(items.indexOf(found));
+    return json(res, 200, { data: at < 0 ? null : locationList[at] }, apiType);
+  }
+  if (collection === 'devices' && rest.length === 2 && rest[1] === 'datapoints' && found) {
+    const at = items.indexOf(found);
+    return page(res, url, datapointList.filter((_, k) => datapointDevice(k) === at));
   }
   if (collection === 'functions' && rest.length === 2 && found && rest[1] === 'datapoints') {
     const members = functionMembers(items.indexOf(found)).map(({ id, attributes }) => ({ id, type: 'datapoint', attributes }));
-    const size = intParam(url, 'page[size]', 100, 1, 1000);
-    const number = intParam(url, 'page[number]', 0, 0, 1_000_000);
-    const data = members.slice(number * size, (number + 1) * size);
-    return json(res, 200, { meta: { collection: { number, size, total: members.length } }, data }, apiType);
+    return page(res, url, members);
   }
   if (collection === 'functions' && rest.length === 2 && found && rest[1] === 'location') {
-    return json(res, 200, { data: null }, apiType);
+    const at = functionLocation(items.indexOf(found));
+    return json(res, 200, { data: at < 0 ? null : locationList[at] }, apiType);
   }
   return json(res, 404, { errors: [{ status: '404', title: 'Not Found' }] }, apiType);
+}
+
+// A collection answer of the given resources.
+function page(res, url, list) {
+  const size = intParam(url, 'page[size]', 100, 1, 1000);
+  const number = intParam(url, 'page[number]', 0, 0, 1_000_000);
+  const data = list.slice(number * size, (number + 1) * size);
+  return json(res, 200, { meta: { collection: { number, size, total: list.length } }, data }, apiType);
+}
+
+// /datapoints/{id}/device and /functions of the corrected gateway.
+function datapointRelation(key, relation, url, res) {
+  const k = datapointList.findIndex((dp) => dp.id === key);
+  if (k < 0) return json(res, 404, { errors: [{ status: '404', title: 'Not Found' }] }, apiType);
+  if (relation === 'device') {
+    const at = datapointDevice(k);
+    return json(res, 200, { data: at < 0 ? null : deviceList[at] }, apiType);
+  }
+  return page(res, url, functionList.filter((_, f) => functionMembers(f).some((m) => m.id === key)));
 }
 
 // History events, relative to the start of the mock, so the last 24 hours of
@@ -368,6 +404,8 @@ async function route(req, res) {
       if (path === '/api/v2/datapoints') return datapoints(url, res);
       const parts = path.match(/^\/api\/v2\/(devices|locations|functions)((?:\/[^/]+)*)$/);
       if (parts) return structure(parts[1], parts[2].split('/').slice(1).map(decodeURIComponent), url, res);
+      const relation = path.match(/^\/api\/v2\/datapoints\/([^/]+)\/(device|functions)$/);
+      if (relation) return datapointRelation(decodeURIComponent(relation[1]), relation[2], url, res);
       const events = path.match(/^\/api\/v2\/datapoints\/([^/]+)\/history-events$/);
       if (events) return historyEvents(decodeURIComponent(events[1]), url, res);
       // Like the gateway, also by datapointId or group address.

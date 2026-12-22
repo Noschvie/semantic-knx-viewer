@@ -53,13 +53,16 @@ test('five parallel sessions cost the gateway one request per path and cache per
   expect(p95, 'p95 of the reloads').toBeLessThan(p95Limit);
 
   // ... and the gateway was asked once per cache period for all of them. The
-  // detail page reads its one datapoint at every reload instead (not cached on
-  // purpose: it shows the value of now), so that path is bounded per open page.
+  // detail page reads its one datapoint and its relations (device, functions)
+  // at every reload instead (not cached on purpose: they show the state of
+  // now), so those paths are bounded per open page.
   // The two ranges of dp-120 are two cache entries behind one gateway path.
   expect(Object.keys(counts).length).toBeGreaterThan(0);
   const detailPages = pages.filter((path) => path.startsWith('/datapoints/dp-120')).length;
   const limits = {
     '/api/v2/datapoints/dp-120': detailPages * cap,
+    '/api/v2/datapoints/dp-120/device': detailPages * cap,
+    '/api/v2/datapoints/dp-120/functions': detailPages * cap,
     '/api/v2/datapoints/dp-120/history-events': 2 * cap,
   };
   for (const [path, n] of Object.entries(counts)) {

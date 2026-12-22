@@ -17,6 +17,7 @@ import (
 	"github.com/noschvie/semantic-knx-viewer/internal/gateway"
 	"github.com/noschvie/semantic-knx-viewer/internal/gateway/gatewaytest"
 	"github.com/noschvie/semantic-knx-viewer/internal/history"
+	"github.com/noschvie/semantic-knx-viewer/internal/structure"
 )
 
 const (
@@ -195,9 +196,21 @@ func stubbedHistory(t *testing.T, snap history.Snapshot) string {
 		snap.Analysis = history.Analyze(snap.Events, "9.001", snap.Start, snap.End)
 	}
 	dp := datapoints.Datapoint{ID: "x", Title: "Kitchen temperature", GA: "2/0/1", DPT: "9.001", HasState: true, Value: json.RawMessage(`21.4`)}
+	// a structure that answers, so that the relations of the datapoint do not
+	// show a problem next to the history's
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	gw := gatewaytest.New(t)
+	client, err := gateway.New(gateway.Config{
+		BaseURL: gw.URL, ClientID: gatewaytest.ClientID, ClientSecret: gatewaytest.ClientSecret,
+		Timeout: 5 * time.Second, MaxAttempts: 1, Logger: logger,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	h := NewHandler(Dependencies{
-		Version: "test", Location: time.UTC, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Version: "test", Location: time.UTC, Logger: logger,
 		Now: func() time.Time { return fixtureNow }, Datapoints: stubCatalog{dp: dp}, History: stubHistory{snap},
+		Structure: structure.New(client, structure.Config{TTL: time.Minute, Logger: logger}),
 	})
 	resp, body := get(t, h, "/datapoints/x")
 	if resp.StatusCode != http.StatusOK {

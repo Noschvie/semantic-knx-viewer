@@ -7,10 +7,12 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"sync"
 
 	"github.com/noschvie/semantic-knx-viewer/internal/dashboard"
 	"github.com/noschvie/semantic-knx-viewer/internal/datapoints"
 	"github.com/noschvie/semantic-knx-viewer/internal/history"
+	"github.com/noschvie/semantic-knx-viewer/internal/structure"
 )
 
 func (h *handler) datapoints(w http.ResponseWriter, r *http.Request) {
@@ -42,10 +44,14 @@ func (h *handler) datapoint(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, state.withEvents("/datapoints/"+url.PathEscape(dp.ID), state.Events), http.StatusFound)
 		return
 	}
-	// The status bar does not wait for the history: both share the page's
-	// time budget, so they are read side by side.
+	// The status bar and the semantic context do not wait for the history:
+	// all share the page's time budget, so they are read side by side.
 	statusc := make(chan dashboard.Status, 1)
 	go func() { statusc <- h.Dashboard.Status(ctx, false) }()
+	contextc := make(chan SemanticContext, 1)
+	if err == nil {
+		go func() { contextc <- h.readContext(ctx, id) }()
+	}
 	view := newDatapointView(id, dp, fetched, err, state, h.Location)
 	if !view.NotFound() {
 		// The requested ID: after a failed datapoint read dp is empty, and the
@@ -54,6 +60,9 @@ func (h *handler) datapoint(w http.ResponseWriter, r *http.Request) {
 	}
 	meta := h.meta(r, view.Heading(), "datapoints")
 	meta.Crumbs = view.Crumbs()
+	if err == nil {
+		view.Context = <-contextc
+	}
 	meta.Status = <-statusc
 	status := http.StatusOK
 	if view.NotFound() {
@@ -67,7 +76,37 @@ func (h *handler) datapointFragment(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	id := r.PathValue("id")
 	dp, fetched, err := h.Datapoints.Get(ctx, id)
-	h.render(w, r, datapointFragment(newDatapointView(id, dp, fetched, err, parseListState(r.URL.Query()), h.Location)))
+	view := newDatapointView(id, dp, fetched, err, parseListState(r.URL.Query()), h.Location)
+	if err == nil {
+		view.Context = h.readContext(ctx, id)
+	}
+	h.render(w, r, datapointFragment(view))
+}
+
+// readContext reads the device and the functions of a datapoint from the
+// gateway; a relation that fails leaves the rest of the page usable.
+func (h *handler) readContext(ctx context.Context, id string) SemanticContext {
+	var (
+		wg         sync.WaitGroup
+		c          SemanticContext
+		deviceErr  error
+		functions  []structure.Entry
+		functionEr error
+		device     *structure.Entry
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		device, deviceErr = h.Structure.DatapointDevice(ctx, id)
+	}()
+	go func() {
+		defer wg.Done()
+		functions, functionEr = h.Structure.DatapointFunctions(ctx, id)
+	}()
+	wg.Wait()
+	c.Device = RelatedOne{Entry: device, Err: deviceErr}
+	c.Functions = newRelatedList(functionsArea, functions, functionEr)
+	return c
 }
 
 // historyFragment is the reload of the events of the history, for the range

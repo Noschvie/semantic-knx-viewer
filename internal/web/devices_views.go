@@ -87,11 +87,19 @@ type DeviceView struct {
 
 	State listState
 	Loc   *time.Location
+
+	// Place is the location of the device and Members its datapoints.
+	Place   RelatedLocation
+	Members MemberList
 }
 
 func newDeviceView(id string, dev structure.Entry, err error, fetched time.Time, state listState, loc *time.Location) DeviceView {
 	return DeviceView{ID: id, Dev: dev, Err: err, Fetched: fetched, State: state, Loc: loc}
 }
+
+// Waiting reports that the live part should ask again soon: the datapoint
+// list or the tree is being read.
+func (v DeviceView) Waiting() bool { return v.Members.Waiting() || v.Place.Waiting }
 
 // NotFound reports that the gateway has no device with this ID.
 func (v DeviceView) NotFound() bool {

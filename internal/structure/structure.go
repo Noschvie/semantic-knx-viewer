@@ -171,6 +171,7 @@ type Service struct {
 	src                           Source
 	devices, locations, functions *Set[Entry]
 	tree                          *treeCache
+	devRel                        *devicesRelation
 }
 
 // New creates a Service.
@@ -181,6 +182,7 @@ func New(src Source, cfg Config) *Service {
 	s := &Service{src: src, locations: set("locations"), functions: set("functions")}
 	s.devices = newSet(src, cfg, setSpec[Entry]{name: "devices", path: "devices", decode: decodeDevice, less: lessDevice})
 	s.tree = newTreeCache(src, s.locations)
+	s.devRel = &devicesRelation{s: s}
 	return s
 }
 

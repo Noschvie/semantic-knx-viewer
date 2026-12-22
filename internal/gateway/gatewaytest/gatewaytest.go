@@ -100,11 +100,20 @@ func WithDatapoints(n int) Option { return func(s *Server) { s.datapoints = buil
 // the gateway's own default.
 func WithTokenTTL(seconds int) Option { return func(s *Server) { s.tokenTTL = seconds } }
 
+// WithRelations makes the fake a gateway with the relation routes of #119,
+// #120 and #122: devices and functions of locations, the location and
+// datapoints of a device, the device and functions of a datapoint, and the
+// location of a function. Without it the fake answers as the released
+// gateway: 404 for the new routes, an empty list of devices for every
+// location and a null location of a function.
+func WithRelations() Option { return func(s *Server) { s.relations = true } }
+
 // Server is the fake gateway.
 type Server struct {
 	*httptest.Server
 
 	mu         sync.Mutex
+	relations  bool
 	datapoints []map[string]any
 	devices    []map[string]any
 	locations  []map[string]any
@@ -264,6 +273,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.list(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/v2/datapoints/") && strings.HasSuffix(r.URL.Path, "/history-events"):
 		s.historyEvents(w, r, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v2/datapoints/"), "/history-events"))
+	case strings.HasPrefix(r.URL.Path, "/api/v2/datapoints/") && s.relations && s.datapointRelation(w, r):
 	case strings.HasPrefix(r.URL.Path, "/api/v2/datapoints/"):
 		s.detail(w, strings.TrimPrefix(r.URL.Path, "/api/v2/datapoints/"))
 	case s.structureRoute(w, r):

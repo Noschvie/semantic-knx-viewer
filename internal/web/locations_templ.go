@@ -1376,7 +1376,11 @@ func locationContent(v LocationView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 131, "<p class=\"dp-none\">Assignment not available</p><p class=\"retrieved\">Nothing is derived from group addresses or names.</p></section><section class=\"panel\" aria-labelledby=\"loc-functions-heading\">")
+			templ_7745c5c3_Err = relatedListBody(v.Devices, "location", v.Tz).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 131, "</section><section class=\"panel\" aria-labelledby=\"loc-functions-heading\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1384,7 +1388,11 @@ func locationContent(v LocationView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 132, "<p class=\"dp-none\">Assignment not available</p><p class=\"retrieved\">Nothing is derived from group addresses or names.</p></section><p class=\"dp-foot\">")
+			templ_7745c5c3_Err = relatedListBody(v.Functions, "location", v.Tz).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 132, "</section><p class=\"dp-foot\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1397,7 +1405,7 @@ func locationContent(v LocationView) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		if v.Err == nil && v.TreeWaiting {
+		if v.Err == nil && v.Waiting() {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 134, "<span data-pending hidden></span>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
