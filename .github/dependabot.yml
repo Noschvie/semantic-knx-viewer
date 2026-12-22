@@ -1,0 +1,67 @@
+# Weekly dependency updates, taken over from phylax-syslog-service.
+# https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+#
+# Not updated here, because several places have to change together
+# (docs/development.md, "Dependency updates"):
+# - Playwright: npm package, container image of the workflows and e2e/Dockerfile,
+#   and the visual baselines. It is the only npm dependency, so there is no npm
+#   entry.
+# - templ: go.mod, the generator in internal/web/web.go and the generated files.
+
+version: 2
+updates:
+  - package-ecosystem: "gomod"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Vienna"
+    labels:
+      - "dependencies"
+      - "go"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      # One PR for minor and patch updates
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      - dependency-name: "github.com/a-h/templ"
+
+  # Base images of Dockerfile and e2e/Dockerfile
+  - package-ecosystem: "docker"
+    directories:
+      - "/"
+      - "/e2e"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Vienna"
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    ignore:
+      # The name is matched without the registry (mcr.microsoft.com)
+      - dependency-name: "playwright"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "06:00"
+      timezone: "Europe/Vienna"
+    labels:
+      - "dependencies"
+      - "github-actions"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
