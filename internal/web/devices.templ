@@ -1,0 +1,229 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import "github.com/noschvie/semantic-knx-viewer/internal/structure"
+
+templ DevicesPage(meta PageMeta, v DevicesView) {
+	@Layout(meta) {
+		@pageHeading("", v.Area.Label, v.Area.Subtitle)
+		<form class="dp-search" method="get" role="search" action={ appURL(ctx, "/devices") }>
+			<label class="sr-only" for="dev-q">Search devices</label>
+			<input id="dev-q" class="dp-search-input" type="search" name="q" value={ v.State.Query } maxlength="100" placeholder="Search name, address or manufacturer" autocomplete="off"/>
+			<button type="submit" class="button">Search</button>
+			if v.State.Query != "" {
+				<a class="button secondary" href={ appURL(ctx, "/devices") }>Clear</a>
+			}
+		</form>
+		<div id="devices-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+			@devicesContent(v)
+		</div>
+	}
+}
+
+// devicesContent is what app.js reloads into #devices-live. The search form
+// sits outside, so typing is never interrupted by a reload. A list that is
+// not complete never says "no matches": it says what is missing.
+templ devicesContent(v DevicesView) {
+	switch {
+		case v.Failed():
+			<section class="panel" aria-label="Devices">
+				@problemBody(v.Problem(), v.Loc)
+			</section>
+		case len(v.Snap.Items) == 0 && v.Waiting():
+			@structureProgress(v.StructureView)
+		case v.Snap.Complete && v.Snap.Err == nil && len(v.Snap.Items) == 0:
+			<section class="panel">
+				<p class="empty-hint">The gateway has no devices.</p>
+			</section>
+			<p class="dp-foot">
+				@retrieved(v.Snap.Fetched, v.Loc)
+				<button type="button" class="button secondary" data-refresh-now="devices">Refresh</button>
+			</p>
+		default:
+			if v.Waiting() {
+				@structureProgress(v.StructureView)
+			}
+			if v.Partial() {
+				<div class="dp-note" role="status">
+					<p class="dp-note-title">{ v.IncompleteTitle() }</p>
+					<p>{ v.IncompleteText() }</p>
+					if v.CanRetry() {
+						<button type="button" class="button secondary" data-refresh-now="devices">Retry</button>
+					}
+				</div>
+			} else if v.Outdated() {
+				<div class="dp-note" role="status">
+					<p class="dp-note-title">The list could not be refreshed</p>
+					<p>
+						{ v.ErrorMessage() } Showing the list from
+						<time datetime={ isoTime(v.Snap.Fetched) }>{ clockTime(v.Loc, v.Snap.Fetched) }</time>.
+					</p>
+					if v.CanRetry() {
+						<button type="button" class="button secondary" data-refresh-now="devices">Retry</button>
+					}
+				</div>
+			}
+			if v.Page.Matches == 0 {
+				<section class="panel">
+					if v.Snap.Complete && v.State.Query != "" {
+						<p class="empty-hint">No devices match “{ v.State.Query }”.</p>
+						<a class="button secondary" href={ appURL(ctx, "/devices") }>Clear the search</a>
+					} else if v.State.Query != "" {
+						<p class="empty-hint">No match among the devices read so far.</p>
+					} else if v.Snap.Complete {
+						// An older, complete list that was empty; the note above says it is old.
+						<p class="empty-hint">The gateway had no devices.</p>
+					} else {
+						<p class="empty-hint">No devices could be read.</p>
+					}
+				</section>
+			} else {
+				@devicesTable(v)
+				@devicesPager(v)
+			}
+			<p class="dp-foot">
+				@retrieved(v.Snap.Fetched, v.Loc)
+				<button type="button" class="button secondary" data-refresh-now="devices">Refresh</button>
+			</p>
+	}
+	if v.Waiting() {
+		<span data-pending hidden></span>
+	}
+}
+
+templ devicesTable(v DevicesView) {
+	<p class="dp-count" aria-live="polite">{ v.CountText() }</p>
+	<table class="dp-table">
+		<caption class="sr-only">Devices</caption>
+		<thead>
+			<tr>
+				<th scope="col">Name</th>
+				<th scope="col">Individual address</th>
+				<th scope="col">Manufacturer</th>
+				<th scope="col">Status</th>
+				<th scope="col">Medium</th>
+			</tr>
+		</thead>
+		<tbody>
+			for _, dev := range v.Page.Items {
+				@deviceRow(v, dev)
+			}
+		</tbody>
+	</table>
+}
+
+templ deviceRow(v DevicesView, dev structure.Entry) {
+	<tr>
+		<th scope="row" data-label="Name"><a href={ v.RowURL(ctx, dev.ID) }>{ dev.Name() }</a></th>
+		<td data-label="Individual address" class="mono">@deviceCell(dev.Device.Address)</td>
+		<td data-label="Manufacturer">@deviceCell(dev.Device.Manufacturer)</td>
+		<td data-label="Status">@deviceCell(dev.Device.State)</td>
+		<td data-label="Medium">@deviceCell(dev.Device.MediaType)</td>
+	</tr>
+}
+
+// deviceCell is a property of a device; an empty one is not available.
+templ deviceCell(text string) {
+	if text == "" {
+		<span class="dp-none">Not available</span>
+	} else {
+		{ text }
+	}
+}
+
+templ devicesPager(v DevicesView) {
+	if v.Page.Pages > 1 {
+		<nav class="pager" aria-label="Pages">
+			if v.Page.Number > 1 {
+				<a class="button secondary" rel="prev" href={ appURL(ctx, v.ListPath(v.Page.Number-1)) }>Previous</a>
+			} else {
+				<span class="button secondary" aria-disabled="true">Previous</span>
+			}
+			<span class="pager-state">Page { number(v.Page.Number) } of { number(v.Page.Pages) }</span>
+			if v.Page.Number < v.Page.Pages {
+				<a class="button secondary" rel="next" href={ appURL(ctx, v.ListPath(v.Page.Number+1)) }>Next</a>
+			} else {
+				<span class="button secondary" aria-disabled="true">Next</span>
+			}
+		</nav>
+	}
+}
+
+templ DevicePage(meta PageMeta, v DeviceView) {
+	@Layout(meta) {
+		@deviceHeading(v)
+		if v.NotFound() {
+			// Nothing to reload: asking again cannot bring the device back.
+			<div id="device-live">
+				@deviceContent(v)
+			</div>
+		} else {
+			<div id="device-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+				@deviceContent(v)
+			</div>
+		}
+	}
+}
+
+// deviceHeading is the title of the detail page. A reload replaces it
+// (deviceFragment), so a page that opened with a failed read shows the name
+// once the device could be read.
+templ deviceHeading(v DeviceView) {
+	<div id="dev-heading">
+		@pageHeading("Device", v.Heading(), v.Subtitle())
+	</div>
+}
+
+// deviceFragment is the reload of the detail page: the live part and, once
+// the device was read, its heading, breadcrumb and document title, swapped
+// out of band.
+templ deviceFragment(v DeviceView) {
+	@deviceContent(v)
+	if v.Err == nil {
+		<div id="dev-heading" hx-swap-oob="true">
+			@pageHeading("Device", v.Heading(), v.Subtitle())
+		</div>
+		<span id="crumb-current" aria-current="page" hx-swap-oob="true">{ v.Heading() }</span>
+		<title>{ v.Heading() } · Semantic KNX Viewer</title>
+	}
+}
+
+// deviceContent is what app.js reloads into #device-live. A device that is
+// not found has no live part to retry, the page shows the way back.
+templ deviceContent(v DeviceView) {
+	if v.NotFound() {
+		<section class="panel">
+			<p class="empty-hint">The gateway has no device with the ID “{ v.ID }”. It may have been removed.</p>
+			<a class="button secondary" href={ appURL(ctx, v.ListPath()) }>Back to the devices</a>
+		</section>
+	} else if v.Err != nil {
+		<section class="panel" aria-label="Device">
+			@problemBody(v.Problem(), v.Loc)
+		</section>
+	} else {
+		<section class="panel" aria-labelledby="dev-props-heading">
+			@panelHeading("Device", "dev-props-heading", "Properties")
+			<dl class="facts">
+				for _, fact := range v.Facts() {
+					<div class="fact"><dt>{ fact.Label }</dt><dd>{ fact.Value }</dd></div>
+				}
+			</dl>
+		</section>
+		<section class="panel" aria-labelledby="dev-loc-heading">
+			@panelHeading("Location", "dev-loc-heading", "Location of the device")
+			<p class="dp-none">Assignment not available</p>
+			<p class="retrieved">Nothing is derived from group addresses or names.</p>
+		</section>
+		<section class="panel" aria-labelledby="dev-dps-heading">
+			@panelHeading("Datapoints", "dev-dps-heading", "Datapoints of the device")
+			<p class="dp-none">Assignment not available</p>
+			<p class="retrieved">Nothing is derived from group addresses or names.</p>
+		</section>
+		<p class="dp-foot">
+			@retrieved(v.Fetched, v.Loc)
+			<button type="button" class="button secondary" data-refresh-now="device">Refresh</button>
+		</p>
+	}
+}

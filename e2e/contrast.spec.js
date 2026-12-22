@@ -66,6 +66,9 @@ for (const scheme of ['light', 'dark']) {
           ['/datapoints/dp-3', () => page.getByRole('heading', { level: 1 })],
           ['/datapoints/dp-2', () => page.getByRole('heading', { level: 1 })],
           ['/devices', () => page.locator('.dp-count')],
+          ['/devices?q=hostile', () => page.locator('.dp-table tbody tr').first()],
+          ['/devices/d0000000-0003-4000-8000-000000000003', () => page.locator('.facts')],
+          ['/devices/d0000000-0007-4000-8000-000000000007', () => page.locator('.facts')],
           ['/locations', () => page.locator('.dp-count')],
           ['/locations?q=pantry', () => page.locator('.tree-hit').first()],
           ['/locations/10c00000-0002-4000-8000-000000000002', () => page.locator('.loc-list li').first()],
@@ -120,6 +123,11 @@ for (const scheme of ['light', 'dark']) {
         await expect(page.getByRole('heading', { level: 1, name: 'Location not found' })).toBeVisible();
         problems.push(...(await measure(page, 'location not found')));
 
+        // a device that does not exist
+        await page.goto('/devices/does-not-exist');
+        await expect(page.getByRole('heading', { level: 1, name: 'Device not found' })).toBeVisible();
+        problems.push(...(await measure(page, 'device not found')));
+
         // a function that does not exist
         await page.goto('/functions/does-not-exist');
         await expect(page.getByRole('heading', { level: 1, name: 'Function not found' })).toBeVisible();
@@ -172,7 +180,7 @@ for (const scheme of ['light', 'dark']) {
       test('focus ring of every Tab stop', async ({ page }) => {
         test.setTimeout(90_000);
         const problems = [];
-        for (const path of ['/', '/service', '/datapoints', '/datapoints/dp-120', '/devices', '/locations', '/locations?q=pantry', '/locations/10c00000-0002-4000-8000-000000000002', '/functions', '/functions/f0000000-0001-4000-8000-000000000001']) {
+        for (const path of ['/', '/service', '/datapoints', '/datapoints/dp-120', '/devices', '/devices/d0000000-0003-4000-8000-000000000003', '/locations', '/locations?q=pantry', '/locations/10c00000-0002-4000-8000-000000000002', '/functions', '/functions/f0000000-0001-4000-8000-000000000001']) {
           await page.goto(path);
           await settled(page);
           const rings = weakRings(await focusRings(page));

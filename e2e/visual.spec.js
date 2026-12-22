@@ -104,6 +104,18 @@ for (const scheme of ['light', 'dark']) {
       await shot(page, `datapoints-${scheme}`);
     });
 
+    test('devices', async ({ page }) => {
+      await page.goto('/devices');
+      await expect(page.locator('.dp-table tbody tr').first()).toBeVisible();
+      await shot(page, `devices-${scheme}`);
+    });
+
+    test('device', async ({ page }) => {
+      await page.goto('/devices/d0000000-0003-4000-8000-000000000003');
+      await expect(page.locator('.facts')).toBeVisible();
+      await shot(page, `device-${scheme}`);
+    });
+
     test('functions', async ({ page }) => {
       await page.goto('/functions?page=2');
       await expect(page.locator('.dp-table tbody tr').first()).toBeVisible();

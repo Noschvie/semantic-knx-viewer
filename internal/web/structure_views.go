@@ -18,6 +18,7 @@ import (
 // *structure.Service implements it.
 type Structure interface {
 	Devices(ctx context.Context, force bool) structure.Snapshot[structure.Entry]
+	Device(ctx context.Context, id string) (structure.Entry, error)
 	Locations(ctx context.Context, force bool) structure.Snapshot[structure.Entry]
 	Functions(ctx context.Context, force bool) structure.Snapshot[structure.Entry]
 	Function(ctx context.Context, id string) (structure.Entry, error)
@@ -104,17 +105,4 @@ func (v StructureView) Progress() string {
 		return "Waiting for the gateway."
 	}
 	return fmt.Sprintf("Loaded %s of %s %s.", number(v.Snap.Loaded), number(v.Snap.Expected), v.Area.Noun)
-}
-
-// CountText says how many resources were read.
-func (v StructureView) CountText() string {
-	n := len(v.Snap.Items)
-	noun := v.Area.Noun
-	if n == 1 {
-		noun = noun[:len(noun)-1]
-	}
-	if v.Snap.Complete {
-		return fmt.Sprintf("%s %s read from the gateway.", number(n), noun)
-	}
-	return fmt.Sprintf("%s of %s %s read so far.", number(n), number(v.Snap.Total), v.Area.Noun)
 }

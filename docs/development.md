@@ -5,7 +5,7 @@ How to build, run and test the viewer, and the rules the code follows. The plan 
 ## Requirements
 
 - Go 1.26 or later (`go.mod`; the Docker image builds with the version in the `Dockerfile`).
-- Node.js and npm, only for the browser tests in `e2e/` (CI uses Node.js 26 and Playwright 1.56.1).
+- Node.js and npm, only for the browser tests in `e2e/` (CI uses Node.js 24 and Playwright 1.56.1; with Node.js 26 this Playwright version hangs for 30 seconds after every failed test while it writes the trace).
 - Docker, only to build the image.
 
 No other tools need installing: templ is run with `go run` at a pinned version.

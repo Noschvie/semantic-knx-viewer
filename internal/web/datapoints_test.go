@@ -294,7 +294,7 @@ func TestDatapointDetailEscapesText(t *testing.T) {
 func TestDatapointFragmentsRequireSignIn(t *testing.T) {
 	srv, _ := authServer(t, "")
 	client := browser(t)
-	for _, path := range []string{"/fragments/datapoints", "/fragments/datapoints/abc", "/fragments/datapoints/abc/history", "/datapoints/abc", "/fragments/functions", "/fragments/functions/abc", "/functions/abc", "/fragments/locations", "/fragments/locations/abc", "/locations/abc"} {
+	for _, path := range []string{"/fragments/datapoints", "/fragments/datapoints/abc", "/fragments/datapoints/abc/history", "/datapoints/abc", "/fragments/functions", "/fragments/functions/abc", "/functions/abc", "/fragments/locations", "/fragments/locations/abc", "/locations/abc", "/devices", "/fragments/devices", "/fragments/devices/abc", "/devices/abc"} {
 		resp, _ := fetch(t, client, http.MethodGet, srv.URL+path, nil, map[string]string{"HX-Request": "true"})
 		if resp.StatusCode != http.StatusUnauthorized {
 			t.Errorf("%s without session: %s", path, resp.Status)

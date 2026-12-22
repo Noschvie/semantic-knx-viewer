@@ -37,10 +37,17 @@ func structureID(kind string, n int) string {
 func buildDevices() []map[string]any {
 	titles := []string{"BM OG Gang", "Dimmaktor 1", "Taster Küche", "Taster Wohnen", "Wetterstation", "Binäreingang"}
 	makers := []string{"ESYLUX", "MDT", "MDT", "Gira", "Elsner", "Weinzierl"}
+	// BM OG Gang has 1.1.23, as at the reference installation, so numeric
+	// order (last) differs from text order (second).
+	addresses := []string{"1.1.23", "1.1.2", "1.1.3", "1.1.4", "1.1.5", "1.1.6"}
 	out := make([]map[string]any, len(titles))
 	for i, title := range titles {
-		out[i] = resource(structureID("device", i+1), "device",
-			map[string]any{"title": title, "manufacturer": makers[i], "serialNumber": "", "physAddr": fmt.Sprintf("1.1.%d", i+1), "mediaType": "Twisted Pair", "state": "Tested"},
+		attrs := map[string]any{"title": title, "manufacturer": makers[i], "serialNumber": "", "physAddr": addresses[i], "mediaType": "Twisted Pair", "state": "Tested"}
+		if i == 1 {
+			attrs["serialNumber"] = "0004AB12"
+			attrs["orderNumber"] = "AKD-0424.02"
+		}
+		out[i] = resource(structureID("device", i+1), "device", attrs,
 			map[string]any{"@type": []string{"knx:device"}, "internalId": fmt.Sprintf("DI-%d", i+1), "uri": fmt.Sprintf("DI-%d", i+1)})
 	}
 	return out

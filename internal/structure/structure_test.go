@@ -66,7 +66,7 @@ func TestEachSetReadsItsCollection(t *testing.T) {
 		want  int
 		first string
 	}{
-		{"devices", func() Snapshot[Entry] { return s.Devices(ctx(t), false) }, "GET /api/v2/devices", gatewaytest.DeviceCount, "Binäreingang"},
+		{"devices", func() Snapshot[Entry] { return s.Devices(ctx(t), false) }, "GET /api/v2/devices", gatewaytest.DeviceCount, "Dimmaktor 1"},
 		{"locations", func() Snapshot[Entry] { return s.Locations(ctx(t), false) }, "GET /api/v2/locations", gatewaytest.LocationCount, "Bad"},
 		{"functions", func() Snapshot[Entry] { return s.Functions(ctx(t), false) }, "GET /api/v2/functions", gatewaytest.FunctionCount, "Etage"},
 	}
@@ -80,7 +80,7 @@ func TestEachSetReadsItsCollection(t *testing.T) {
 				t.Errorf("items = %d, total = %d, want %d", len(snap.Items), snap.Total, tt.want)
 			}
 			if got := snap.Items[0].Name(); got != tt.first {
-				t.Errorf("first item = %q, want %q (sorted by name)", got, tt.first)
+				t.Errorf("first item = %q, want %q (sorted by name; devices by address)", got, tt.first)
 			}
 			if n := gw.Count(tt.route); n != 1 {
 				t.Errorf("requests = %d, want 1", n)

@@ -208,8 +208,8 @@ Spec 3.8 to 3.10 and 4.5 (A6), decisions D12 to D14. Only routes of the KNX IoT 
 
 **8d — Devices.**
 
-- [ ] List: name, individual address (fallback `physAddr`), manufacturer, status, medium; sorted by address; search and paging of 50 (spec 3.8)
-- [ ] Detail: properties with empty strings treated as missing; location and datapoints sections show "Assignment not available" until 8e
+- [x] List: name, individual address (fallback `physAddr`), manufacturer, status, medium; sorted by address; search and paging of 50 (spec 3.8)
+- [x] Detail: properties with empty strings treated as missing; location and datapoints sections show "Assignment not available" until 8e
 
 **8e — Relations.** Depends on the gateway issues (section 5).
 
@@ -234,10 +234,10 @@ All gateway changes needed for phases 0 to 7 are released with [`v2026.12.18`](h
 | [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.4 daily buckets (optional) | exact days for non-whole-hour time zones | not implemented; "approximate" marker |
 | [gateway #101](https://github.com/Noschvie/semantic-knx-gateway/issues/101) OAuth and health without semantic layer | better diagnosis of a gateway without TTL file | open; until then such a gateway shows as "Down" |
 | [gateway #119](https://github.com/Noschvie/semantic-knx-gateway/issues/119) `/locations/{id}/devices` returns devices (always empty in the released version) | Phase 8e: devices of a location | merged ([#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124)), not released yet; with older gateways "Assignment not available" |
-| [gateway #120](https://github.com/Noschvie/semantic-knx-gateway/issues/120) missing relation routes `/devices/{id}/location`, `/devices/{id}/datapoints`, `/locations/{id}/functions`, `/datapoints/{id}/device`, `/datapoints/{id}/functions` | Phase 8e: device, location and datapoint context | open; until then "Assignment not available" |
+| [gateway #120](https://github.com/Noschvie/semantic-knx-gateway/issues/120) missing relation routes `/devices/{id}/location`, `/devices/{id}/datapoints`, `/locations/{id}/functions`, `/datapoints/{id}/device`, `/datapoints/{id}/functions` | Phase 8e: device, location and datapoint context | merged ([#129](https://github.com/Noschvie/semantic-knx-gateway/pull/129)), not released yet; with older gateways "Assignment not available" |
 | [gateway #122](https://github.com/Noschvie/semantic-knx-gateway/issues/122) `/functions/{id}/location` resolves the location (always `null` in the released version) | Phase 8b: location of a function; also the data source for the functions of a location (#120) | merged ([#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124)), not released yet; with older gateways "Assignment not available" |
-| [gateway #121](https://github.com/Noschvie/semantic-knx-gateway/issues/121) standard relationship names, `/api/v2` links, OpenAPI base path | none (the viewer builds URLs itself) | open |
-| [gateway #123](https://github.com/Noschvie/semantic-knx-gateway/issues/123) `individualAddress` and further device attributes | Phase 8d | open; the viewer falls back to `physAddr` |
+| [gateway #121](https://github.com/Noschvie/semantic-knx-gateway/issues/121) standard relationship names, `/api/v2` links, OpenAPI base path | none (the viewer builds URLs itself) | merged ([#129](https://github.com/Noschvie/semantic-knx-gateway/pull/129)), not released yet |
+| [gateway #123](https://github.com/Noschvie/semantic-knx-gateway/issues/123) `individualAddress` and further device attributes | Phase 8d | merged ([#128](https://github.com/Noschvie/semantic-knx-gateway/pull/128), [#130](https://github.com/Noschvie/semantic-knx-gateway/pull/130) removes `physAddr`), not released yet; with older gateways the viewer falls back to `physAddr` |
 | [gateway #125](https://github.com/Noschvie/semantic-knx-gateway/issues/125) nested spaces, deleted devices and functions | Phase 8b to 8d: completeness of the tree and the lists | merged ([#127](https://github.com/Noschvie/semantic-knx-gateway/pull/127)), not released yet; not detectable by the viewer with older gateways |
 
 None of these block 8a to 8d, but some limit what a phase can show with a gateway that lacks the correction. The limits are noted when the phase is closed:

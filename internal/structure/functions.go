@@ -6,6 +6,7 @@ package structure
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/noschvie/semantic-knx-viewer/internal/gateway"
@@ -47,8 +48,9 @@ func NormalizeQuery(query string) string {
 }
 
 // Search returns one page of the entries that contain query in their name,
-// internal ID or resource ID, case-insensitively. An empty query matches
-// all. page counts from 1.
+// internal ID or resource ID, or in the individual address, manufacturer,
+// order number or serial number of a device, case-insensitively. An empty
+// query matches all. page counts from 1.
 func Search(items []Entry, query string, page int) Page {
 	query = NormalizeQuery(query)
 	matches := items
@@ -56,7 +58,7 @@ func Search(items []Entry, query string, page int) Page {
 		q := strings.ToLower(query)
 		matches = make([]Entry, 0, len(items)/4)
 		for _, e := range items {
-			if strings.Contains(e.nameLower, q) || strings.Contains(e.internalLower, q) || strings.Contains(e.idLower, q) {
+			if strings.Contains(e.nameLower, q) || strings.Contains(e.internalLower, q) || strings.Contains(e.idLower, q) || slices.ContainsFunc(e.extraLower, func(s string) bool { return strings.Contains(s, q) }) {
 				matches = append(matches, e)
 			}
 		}
