@@ -1,8 +1,8 @@
 # Implementation Plan
 
 **Status:** Draft (decisions in section 6 accepted)  
-**Date:** 2026-12-18  
-**Basis:** [Web GUI specification v0.3](WEB_GUI_SPECIFICATION_EN.md) (referred to below as "spec"; the German original is frozen and no longer updated)  
+**Date:** 2026-12-22  
+**Basis:** [Web GUI specification v0.4](WEB_GUI_SPECIFICATION_EN.md) (referred to below as "spec"; the German original is frozen and no longer updated)  
 **Gateway:** semantic-knx-gateway [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18) or later
 
 This plan splits the first version of the viewer into phases that can each be reviewed, tested and released on their own. Requirements are defined in the spec; this document only says in which order they are built, what each phase delivers and when it counts as done. Where this plan and the spec disagree, the spec wins.
@@ -45,6 +45,7 @@ semantic-knx-viewer/
 │   ├── stats/         # shared cache, daily aggregation, health derivation
 │   ├── datapoints/    # full scan, search, paging, value formatting, DPT table
 │   ├── history/       # time ranges, history-events traversal
+│   ├── structure/     # cached scans of devices, locations (tree) and functions, relations
 │   └── web/           # handlers, templ components, SVG charts, static assets
 ├── e2e/               # Playwright: fake gateway, mock OIDC, specs, snapshots
 ├── docs/              # this plan, configuration, deployment, development
@@ -179,9 +180,46 @@ Issue: [#9](https://github.com/Noschvie/semantic-knx-viewer/issues/9)
 
 **Done when:** all acceptance criteria planned for the release are met and documented.
 
+### Phase 8 — Devices, Locations and Functions
+
+Spec 3.8 to 3.10 and 4.5 (A6), decisions D12 to D14. Only routes of the KNX IoT 3rd Party API are used; no `/semantic/*` and no vendor filters. Every sub-phase adds its unit tests, fake-gateway cases, Playwright tests and visual snapshots (section 1). Tracking issues are created per sub-phase and linked here.
+
+**8a — Foundation.**
+
+- [ ] New package `internal/structure`: generic cached full scan with single-flight, progress and incompleteness handling, reusing `gateway.EachPage`; one cache period for all three sets (configurable, default 5 minutes)
+- [ ] Navigation: Devices, Locations and Functions between Datapoints and Service, with breadcrumbs (spec 3.1)
+- [ ] Fake gateway in `e2e` extended with devices, a location hierarchy (building, floors, rooms, two rooms with the same name), functions with datapoints, and the 404 / empty / `null` behaviour of the real gateway (spec 4.5)
+
+**8b — Functions.**
+
+- [ ] List: name, datapoint count, internal ID; search and paging of 50 (spec 3.10)
+- [ ] Detail: properties, datapoints resolved from the datapoint cache and linked to the datapoint detail, unresolved IDs marked
+- [ ] Location shown as "Assignment not available" for `null` and `404`
+
+**8c — Locations tree.**
+
+- [ ] Tree from `GET /locations` and `childlocations` per node; roots are nodes that are nobody's child; cycle and duplicate guard; a node with failed children is marked (spec 3.9)
+- [ ] Kind from `meta.@type`; rooms with equal names distinguished by their path
+- [ ] Expand, collapse, expand all, collapse all by mouse and keyboard; state conveyed as text; search keeps ancestors visible
+- [ ] Detail: breadcrumb path, properties, child locations; the device and function sections show "Assignment not available" until 8e
+
+**8d — Devices.**
+
+- [ ] List: name, individual address (fallback `physAddr`), manufacturer, status, medium; sorted by address; search and paging of 50 (spec 3.8)
+- [ ] Detail: properties with empty strings treated as missing; location and datapoints sections show "Assignment not available" until 8e
+
+**8e — Relations.** Depends on the gateway issues (section 5).
+
+- [ ] Location detail: devices and functions
+- [ ] Device detail: location and datapoints
+- [ ] Datapoint detail: device and functions in the semantic context (spec 3.5)
+- [ ] Each relation is switched on when the gateway answers it; a `404` keeps "Assignment not available" so the viewer also works with the current gateway
+
+**Done when:** K16 and K17 are met after 8d, K18 after 8e.
+
 ## 5. Dependencies on the Gateway
 
-All gateway changes the viewer needs are released with [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18).
+All gateway changes needed for phases 0 to 7 are released with [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18). Phase 8 works with that version and shows less where the gateway lacks relations (spec 4.5).
 
 | Gateway change | Needed for | Status |
 |---|---|---|
@@ -191,6 +229,12 @@ All gateway changes the viewer needs are released with [`v2026.12.18`](https://g
 | [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.3 top-active with resource ID | Phase 4: links in the top 5 | ✅ released in `v2026.12.18` |
 | [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.4 daily buckets (optional) | exact days for non-whole-hour time zones | not implemented; "approximate" marker |
 | [gateway #101](https://github.com/Noschvie/semantic-knx-gateway/issues/101) OAuth and health without semantic layer | better diagnosis of a gateway without TTL file | open; until then such a gateway shows as "Down" |
+| Gateway: `/locations/{id}/devices` returns devices (today always empty) | Phase 8e: devices of a location | to be filed (spec 4.5); until then "Assignment not available" |
+| Gateway: missing relation routes `/devices/{id}/location`, `/devices/{id}/datapoints`, `/locations/{id}/functions`, `/datapoints/{id}/device`, `/datapoints/{id}/functions` | Phase 8e: device, location and datapoint context | to be filed; until then "Assignment not available" |
+| Gateway: `/functions/{id}/location` resolves the location (today always `null`) | Phase 8b: location of a function | to be filed |
+| Gateway: standard relationship names and `/api/v2` links, `individualAddress` and further device attributes | Phase 8d | to be filed; the viewer builds URLs itself and falls back to `physAddr` |
+
+None of these block 8a to 8d; they only limit 8e.
 
 ## 6. Decisions
 
@@ -216,6 +260,7 @@ The proposals below were reviewed and accepted on 2026-12-18. Items that change 
 |---|---|
 | `v0.1.0` | Phases 0–5, 6a and 7: overview, service, datapoints, history of the last 24 hours (milestone `v0.1.0`: [#1](https://github.com/Noschvie/semantic-knx-viewer/issues/1)–[#7](https://github.com/Noschvie/semantic-knx-viewer/issues/7), [#9](https://github.com/Noschvie/semantic-knx-viewer/issues/9)) |
 | `v0.2.0` | Phase 6b: history ranges up to one calendar month (milestone `v0.2.0`: [#8](https://github.com/Noschvie/semantic-knx-viewer/issues/8)) |
+| `v0.3.0` | Phase 8: Devices, Locations (tree) and Functions; relations as far as the gateway delivers them |
 
 `development` holds the current state and publishes the image tag `development`; releases are tagged on `main`.
 
@@ -228,3 +273,5 @@ The proposals below were reviewed and accepted on 2026-12-18. Items that change 
 | `stats` counts the whole `knx_events` table | load on the gateway database | shared cache (D11), cache period configurable |
 | Divergence from the Phylax viewer after copying | two shells drift apart | note the template version in the code; compare at each release |
 | Daily aggregation from UTC hourly buckets | inexact days for some time zones | A5.4 or "approximate" marker |
+| Location tree needs one `childlocations` call per node (29 in the reference installation) | slow first load for large projects | shared cache with single-flight, partial result with a marked node instead of failing |
+| Gateway relation routes missing or wrong | structure pages show less than the standard allows | "Assignment not available" instead of guessed data, relations switched on per route (8e), issues at the gateway |
