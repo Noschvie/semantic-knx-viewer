@@ -22,6 +22,7 @@ import (
 	"github.com/noschvie/semantic-knx-viewer/internal/dashboard"
 	"github.com/noschvie/semantic-knx-viewer/internal/datapoints"
 	"github.com/noschvie/semantic-knx-viewer/internal/history"
+	"github.com/noschvie/semantic-knx-viewer/internal/structure"
 )
 
 //go:embed static/*
@@ -48,6 +49,9 @@ type Dependencies struct {
 	// History supplies the events of a datapoint for a range of up to one
 	// calendar month; nil means no gateway is configured.
 	History History
+	// Structure supplies devices, locations and functions; nil means no
+	// gateway is configured.
+	Structure Structure
 	// PollInterval is how often visible pages reload their live parts (D5);
 	// 30 seconds if zero.
 	PollInterval time.Duration
@@ -89,6 +93,9 @@ func NewHandler(deps Dependencies) http.Handler {
 	if deps.History == nil {
 		deps.History = history.New(nil, history.Config{Location: deps.Location, Now: deps.Now, Logger: deps.Logger})
 	}
+	if deps.Structure == nil {
+		deps.Structure = structure.New(nil, structure.Config{Now: deps.Now, Logger: deps.Logger})
+	}
 	h := &handler{Dependencies: deps, assetVersion: assetVersion(deps.Version, deps.Now())}
 
 	static, err := fs.Sub(staticFiles, "static")
@@ -102,6 +109,10 @@ func NewHandler(deps Dependencies) http.Handler {
 	pages.HandleFunc("GET /datapoints", h.datapoints)
 	pages.HandleFunc("GET /datapoints/{id}", h.datapoint)
 	pages.HandleFunc("GET /service", h.service)
+	for _, a := range []area{devicesArea, locationsArea, functionsArea} {
+		pages.HandleFunc("GET "+a.Path, h.structurePage(a))
+		pages.HandleFunc("GET /fragments/"+a.Key, h.structureFragment(a))
+	}
 	pages.HandleFunc("GET /fragments/datapoints", h.datapointsFragment)
 	pages.HandleFunc("GET /fragments/datapoints/{id}", h.datapointFragment)
 	pages.HandleFunc("GET /fragments/datapoints/{id}/history", h.historyFragment)

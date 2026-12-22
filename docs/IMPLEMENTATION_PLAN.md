@@ -188,14 +188,15 @@ Spec 3.8 to 3.10 and 4.5 (A6), decisions D12 to D14. Only routes of the KNX IoT 
 
 **8a — Foundation.**
 
-- [ ] New package `internal/structure`: generic cached full scan with single-flight, progress and incompleteness handling, reusing `gateway.EachPage`; one cache period for all three sets (configurable, default 5 minutes)
-- [ ] Navigation: Devices, Locations and Functions between Datapoints and Service, with breadcrumbs (spec 3.1)
-- [ ] Fake gateway in `e2e` extended with devices, a location hierarchy (building, floors, rooms, two rooms with the same name), functions with datapoints, and the 404 / empty / `null` behaviour of the real gateway (spec 4.5)
+- [x] New package `internal/structure`: generic cached full scan with single-flight, progress and incompleteness handling, reusing `gateway.EachPage`; one cache period for all three sets (configurable, default 5 minutes)
+- [x] Navigation: Devices, Locations and Functions between Datapoints and Service, with interim pages (breadcrumbs come with the detail pages in 8b to 8d)
+- [x] Fake gateway in `e2e` extended with devices, a location hierarchy (building, floors, rooms, two rooms with the same name), functions, and the 404 / empty behaviour of the real gateway relation routes (spec 4.5); the function relations (datapoints, `null` location) follow with 8b
 
 **8b — Functions.**
 
 - [ ] List: name, datapoint count, internal ID; search and paging of 50 (spec 3.10)
 - [ ] Detail: properties, datapoints resolved from the datapoint cache and linked to the datapoint detail, unresolved IDs marked
+- [ ] Fake gateways (`gatewaytest`, `e2e/mock-gateway.js`) serve `/functions/{id}/datapoints` and `/functions/{id}/location` (`null`) as the real gateway does
 - [ ] Location shown as "Assignment not available" for `null` and `404`
 
 **8c — Locations tree.**

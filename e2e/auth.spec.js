@@ -84,7 +84,7 @@ test('sign-out ends the session and the Keycloak session', async ({ page, reques
 });
 
 test('protected URLs give nothing without a session', async ({ request }) => {
-  for (const path of ['/', '/datapoints', '/service', '/unknown']) {
+  for (const path of ['/', '/datapoints', '/devices', '/locations', '/functions', '/service', '/unknown']) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(401);
     expect(await response.text(), path).not.toContain('Datapoints');
