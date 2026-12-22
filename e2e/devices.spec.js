@@ -6,7 +6,9 @@
 // Device 03 has an order and a serial number; Device 05 has a hostile name
 // and no manufacturer; Device 07 has no address and no status; Device 08 has
 // individualAddress and the vendor attributes core:state and core:mediaType.
-// The relations of a device answer 404 at the gateway, so none is read.
+// The relations of a device (location, datapoints) are served as the
+// corrected gateway does: Device 03 sits in "Bathroom" (House / Basement) and
+// has dp-3, dp-52 and dp-101; Device 07 has no location (null).
 const { test, expect } = require('@playwright/test');
 const { watchConsole, nav, failing } = require('./helpers');
 
@@ -25,6 +27,14 @@ const fact = (page, label) => page.locator('.fact', { has: page.locator('dt', { 
 
 test.beforeEach(async ({ request }) => {
   await request.post(`${gateway}/test/reset`);
+  // The viewer may hold a failed datapoint list from an earlier test; the
+  // detail page resolves the datapoints of the device in it.
+  await expect
+    .poll(async () => {
+      const html = await (await request.get('/fragments/datapoints?force=1')).text();
+      return /dp-count/.test(html) && !/could not be refreshed|Not available/.test(html);
+    }, { timeout: 30_000, intervals: [1000] })
+    .toBe(true);
 });
 
 test('the list is sorted by individual address, devices without one come last', async ({ page }) => {
@@ -81,7 +91,7 @@ test('the search finds by name, address, manufacturer, serial number and interna
   expect(problems).toEqual([]);
 });
 
-test('the detail page shows the properties; location and datapoints are not available', async ({ page }) => {
+test('the detail page shows the properties, the location and the datapoints', async ({ page }) => {
   const problems = watchConsole(page);
   await page.goto('/devices?q=device+03');
   await rows(page).first().locator('th a').click();
@@ -100,7 +110,15 @@ test('the detail page shows the properties; location and datapoints are not avai
   await expect(fact(page, 'Resource ID')).toHaveText(deviceId(3));
   await expect(fact(page, 'Last modified')).toHaveText('4 Mar 2026, 11:20');
   await expect(fact(page, 'Last downloaded')).toHaveText('Not available');
-  await expect(page.getByText('Assignment not available')).toHaveCount(2);
+  await expect(page.locator('.loc-path a')).toHaveText(['House', 'Basement', 'Bathroom']);
+  await expect(page.getByText('3 datapoints listed by the gateway.')).toBeVisible();
+  await expect(rows(page)).toHaveCount(3);
+  await expect(rows(page).first().locator('th a')).toHaveAttribute('href', '/datapoints/dp-3');
+  await expect(page.getByText('Assignment not available')).toHaveCount(0);
+  await page.locator('.loc-path a').last().click();
+  await expect(page).toHaveURL('/locations/10c00000-0007-4000-8000-000000000007');
+  await expect(page.getByRole('heading', { level: 1, name: 'Bathroom' })).toBeVisible();
+  await page.goBack();
 
   const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' });
   await expect(crumbs).toContainText('Device 03');
@@ -130,13 +148,41 @@ test('an unknown device is a 404 with a way back', async ({ page }) => {
   await expect(page).toHaveURL(/\/devices\?q=device$/);
 });
 
-test('only the standard routes of a device are read', async ({ page, request }) => {
+test('a device without a location says so, the datapoints stay', async ({ page }) => {
+  await page.goto(`/devices/${deviceId(7)}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Device 07' })).toBeVisible();
+  await expect(page.getByText('Assignment not available')).toHaveCount(1);
+  await expect(page.locator('.loc-path')).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(2);
+});
+
+test('the relations of a device are read, and only the standard routes', async ({ page, request }) => {
   await page.goto(`/devices/${deviceId(1)}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Device 01' })).toBeVisible();
+  await expect(rows(page)).toHaveCount(2);
   const counts = await (await request.get(`${gateway}/test/requests`)).json();
-  const wanted = ['/api/v2/devices', `/api/v2/devices/${deviceId(1)}`];
+  const id = deviceId(1);
+  const wanted = ['/api/v2/devices', `/api/v2/devices/${id}`, `/api/v2/devices/${id}/location`, `/api/v2/devices/${id}/datapoints`];
   for (const path of Object.keys(counts).filter((p) => p.startsWith('/api/v2/devices'))) expect(wanted).toContain(path);
-  expect(counts[`/api/v2/devices/${deviceId(1)}`]).toBeGreaterThanOrEqual(1);
+  expect(counts[`/api/v2/devices/${id}`]).toBeGreaterThanOrEqual(1);
+  expect(counts[`/api/v2/devices/${id}/location`]).toBeGreaterThanOrEqual(1);
+  expect(counts[`/api/v2/devices/${id}/datapoints`]).toBeGreaterThanOrEqual(1);
+});
+
+test('the datapoints of a device that could not be read are retried without losing the rest', async ({ page, request }) => {
+  const set = (fail) => request.post(`${gateway}/test/scenario`, { data: { fail } });
+  await set([`/api/v2/devices/${deviceId(3)}/datapoints`]);
+  await page.goto(`/devices/${deviceId(3)}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Device 03' })).toBeVisible();
+  await expect(page.locator('.loc-path a')).toHaveText(['House', 'Basement', 'Bathroom']);
+  await expect(page.getByText('Not available').first()).toBeVisible();
+  const retry = page.getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
+
+  await set([]);
+  await retry.click();
+  await expect(rows(page)).toHaveCount(3);
+  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
 });
 
 test('a device that could not be read is retried', async ({ page, request }) => {

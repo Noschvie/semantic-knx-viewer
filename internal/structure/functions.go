@@ -76,13 +76,6 @@ func Search(items []Entry, query string, page int) Page {
 	return out
 }
 
-// FunctionDatapoint is a datapoint as the list of a function names it. The
-// gateway delivers the resource ID and, as title, only the group address.
-type FunctionDatapoint struct {
-	ID    string
-	Title string
-}
-
 // Function reads one function by its public resource ID. It is not cached:
 // the detail page asks for what is there now. An unknown ID is a
 // gateway.KindNotFound error.
@@ -100,33 +93,6 @@ func (s *Service) Function(ctx context.Context, id string) (Entry, error) {
 	return decodeEntry(doc.Data), nil
 }
 
-// FunctionDatapoints reads all datapoints of a function, in the order of the
-// gateway and without duplicates. It is not cached.
-func (s *Service) FunctionDatapoints(ctx context.Context, id string) ([]FunctionDatapoint, error) {
-	if s.src == nil {
-		return nil, ErrNotConfigured
-	}
-	if id == "" || len(id) > maxIDLength {
-		return nil, &gateway.Error{Kind: gateway.KindNotFound}
-	}
-	var out []FunctionDatapoint
-	seen := map[string]bool{}
-	err := s.src.EachPage(ctx, gateway.Path("functions", id, "datapoints"), nil, gateway.MaxPageSize, func(col *gateway.Collection) error {
-		for _, r := range col.Data {
-			if seen[r.ID] {
-				continue
-			}
-			seen[r.ID] = true
-			out = append(out, FunctionDatapoint{ID: r.ID, Title: clean(attributeTitle(r.Attributes), maxTextRunes)})
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // attributeTitle reads the title of a related resource: the gateway delivers
 // the attributes of a function's datapoint as a plain string (the group
 // address), the standard has an object with a title.
@@ -139,31 +105,4 @@ func attributeTitle(raw json.RawMessage) string {
 		return ""
 	}
 	return str(obj["title"])
-}
-
-// FunctionLocation reads the location of a function. nil without an error
-// means the assignment is not available: the gateway answers with a null
-// resource, or with 404 when it does not know the route.
-func (s *Service) FunctionLocation(ctx context.Context, id string) (*Entry, error) {
-	if s.src == nil {
-		return nil, ErrNotConfigured
-	}
-	if id == "" || len(id) > maxIDLength {
-		return nil, &gateway.Error{Kind: gateway.KindNotFound}
-	}
-	var doc struct {
-		Data json.RawMessage `json:"data"`
-	}
-	if err := s.src.GetJSON(ctx, gateway.Path("functions", id, "location"), nil, &doc); err != nil {
-		if gateway.KindOf(err) == gateway.KindNotFound {
-			return nil, nil
-		}
-		return nil, err
-	}
-	var r gateway.Resource
-	if len(doc.Data) == 0 || json.Unmarshal(doc.Data, &r) != nil || r.ID == "" {
-		return nil, nil
-	}
-	e := decodeEntry(r)
-	return &e, nil
 }

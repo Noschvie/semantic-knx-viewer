@@ -213,17 +213,18 @@ templ deviceContent(v DeviceView) {
 		</section>
 		<section class="panel" aria-labelledby="dev-loc-heading">
 			@panelHeading("Location", "dev-loc-heading", "Location of the device")
-			<p class="dp-none">Assignment not available</p>
-			<p class="retrieved">Nothing is derived from group addresses or names.</p>
+			@placeBody(v.Place)
 		</section>
 		<section class="panel" aria-labelledby="dev-dps-heading">
 			@panelHeading("Datapoints", "dev-dps-heading", "Datapoints of the device")
-			<p class="dp-none">Assignment not available</p>
-			<p class="retrieved">Nothing is derived from group addresses or names.</p>
+			@memberTable(v.Members, "Datapoints of the device", "device", v.Loc)
 		</section>
 		<p class="dp-foot">
 			@retrieved(v.Fetched, v.Loc)
 			<button type="button" class="button secondary" data-refresh-now="device">Refresh</button>
 		</p>
+	}
+	if v.Err == nil && v.Waiting() {
+		<span data-pending hidden></span>
 	}
 }

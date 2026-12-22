@@ -76,6 +76,7 @@ for (const scheme of ['light', 'dark']) {
           ['/functions', () => page.locator('.dp-count')],
           ['/functions?q=function+001', () => page.locator('.dp-table tbody tr').first()],
           ['/functions/f0000000-0001-4000-8000-000000000001', () => page.locator('.dp-table tbody tr').first()],
+          ['/functions/f0000000-0002-4000-8000-000000000002', () => page.locator('.loc-path')],
           ['/functions/f0000000-0006-4000-8000-000000000006', () => page.getByRole('heading', { level: 1 })],
         ]) {
           await page.goto(path);

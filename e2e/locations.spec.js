@@ -131,7 +131,7 @@ test('the tree opens at the node of a link and the detail page leads back to it'
   expect(problems).toEqual([]);
 });
 
-test('the detail page shows properties, child locations and the missing assignments', async ({ page }) => {
+test('the detail page shows properties, child locations, devices and functions', async ({ page }) => {
   const problems = watchConsole(page);
   await page.goto('/locations');
   await link(page, 'Ground floor').click();
@@ -144,12 +144,25 @@ test('the detail page shows properties, child locations and the missing assignme
   await expect(facts).toContainText(locationId(ids.ground));
   await expect(page.getByText('8 child locations.')).toBeVisible();
   await expect(page.locator('.loc-list li')).toHaveCount(8);
-  await expect(page.getByText('Assignment not available')).toHaveCount(2);
+  await expect(page.getByText('No devices.')).toBeVisible();
+  await expect(page.getByText('No functions.')).toBeVisible();
+  await expect(page.getByText('Assignment not available')).toHaveCount(0);
 
   await page.locator('.loc-list a', { hasText: 'Pantry' }).click();
   await expect(page).toHaveURL(`/locations/${locationId(ids.pantryGround)}`);
   await expect(page.getByText('No child locations.')).toBeVisible();
   await expect(page.locator('.loc-path')).toHaveText(/House\s*\/\s*Ground floor\s*\/\s*Pantry/);
+  // the assignments of the gateway: two devices and two functions, linked
+  await expect(page.getByText('2 devices.')).toBeVisible();
+  await expect(page.getByText('5 functions.')).toBeVisible();
+  // by individual address: Device 01 has 1.1.60
+  await expect(page.locator('.loc-list a[href^="/devices/"]')).toHaveText(['Device 26', 'Device 01']);
+  await expect(page.locator('.loc-list a[href^="/functions/"]')).toHaveText(['Function 002', 'Function 027', 'Function 052', 'Function 102', 'Function 127']);
+  await expect(page.locator('.loc-list li', { hasText: 'Device 01' }).locator('.tree-kind')).toHaveText('1.1.60');
+  await page.locator('.loc-list a[href^="/devices/"]', { hasText: 'Device 01' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Device 01' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText('2 devices.')).toBeVisible();
 
   await page.locator('.loc-path').getByRole('link', { name: 'House' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'House' })).toBeVisible();
@@ -165,15 +178,33 @@ test('an unknown location is a 404 with a way back', async ({ page }) => {
   await expect(page).toHaveURL(/\/locations\?q=bath$/);
 });
 
-test('only the standard routes of the locations are read', async ({ page, request }) => {
+test('the relations of a location are read, and only the standard routes', async ({ page, request }) => {
   await page.goto('/locations');
   await expect(page.locator('.dp-count')).toHaveText('29 locations');
   await page.goto(`/locations/${locationId(ids.ground)}`);
   await expect(page.locator('.loc-list li')).toHaveCount(8);
   const counts = await (await request.get(`${gateway}/test/requests`)).json();
-  const id = /^\/api\/v2\/locations\/[^/]+(\/(childlocations|parentlocation))?$/;
+  const id = /^\/api\/v2\/locations\/[^/]+(\/(childlocations|parentlocation|devices|functions))?$/;
   for (const path of Object.keys(counts).filter((p) => p.startsWith('/api/v2/locations/'))) expect(path).toMatch(id);
   expect(counts[`/api/v2/locations/${locationId(ids.ground)}/childlocations`]).toBeGreaterThanOrEqual(1);
+  expect(counts[`/api/v2/locations/${locationId(ids.ground)}/devices`]).toBeGreaterThanOrEqual(1);
+  expect(counts[`/api/v2/locations/${locationId(ids.ground)}/functions`]).toBeGreaterThanOrEqual(1);
+});
+
+test('devices that could not be read are shown as not available, the functions stay', async ({ page, request }) => {
+  const set = (fail) => request.post(`${gateway}/test/scenario`, { data: { fail } });
+  await set([`/api/v2/locations/${locationId(ids.pantryGround)}/devices`]);
+  await page.goto(`/locations/${locationId(ids.pantryGround)}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Pantry' })).toBeVisible();
+  await expect(page.getByText('5 functions.')).toBeVisible();
+  await expect(page.getByText('Not available').first()).toBeVisible();
+  const retry = page.getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
+
+  await set([]);
+  await retry.click();
+  await expect(page.getByText('2 devices.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
 });
 
 test('children that could not be read are shown as not available and Retry reads them again', async ({ page, request }) => {

@@ -305,6 +305,9 @@ type LocationView struct {
 	Children    []structure.Entry
 	ChildrenErr error
 
+	// Devices and Functions are the relations of the location.
+	Devices, Functions RelatedList
+
 	// Path is the locations from the root down to this one; nil when the tree
 	// is not available or does not know where the location is.
 	Path []*structure.Node
@@ -326,22 +329,13 @@ func (v LocationView) withChildren(children []structure.Entry, err error) Locati
 	return v
 }
 
+// Waiting reports that the live part should ask again soon: the tree is
+// being read or the check of the devices relation is running.
+func (v LocationView) Waiting() bool { return v.TreeWaiting || v.Devices.Checking }
+
 // withTree sets the path of the location from the tree.
 func (v LocationView) withTree(ts structure.TreeSnapshot) LocationView {
-	if ts.Tree == nil {
-		v.TreeWaiting = ts.Building || ts.Locations.Pending || ts.Locations.Scanning
-		return v
-	}
-	n := ts.Tree.Find(v.ID)
-	if n == nil {
-		return v
-	}
-	path := n.Path()
-	if path[0].Parent == nil && isUnknown(ts.Tree, path[0]) {
-		v.Unplaced = true
-		return v
-	}
-	v.Path = path
+	v.Path, v.Unplaced, v.TreeWaiting = treePath(ts, v.ID)
 	return v
 }
 

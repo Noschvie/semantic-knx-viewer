@@ -253,6 +253,17 @@ type DatapointView struct {
 	Loc   *time.Location
 	// History is the history panel of the datapoint, set by the handler.
 	History HistoryView
+	// Context is the device and the functions of the datapoint.
+	Context SemanticContext
+}
+
+// SemanticContext is where a datapoint belongs, as the gateway assigns it
+// (spec 3.5).
+type SemanticContext struct {
+	// Device is the primary device: the one with the lowest individual
+	// address; the datapoint can be connected to more devices.
+	Device    RelatedOne
+	Functions RelatedList
 }
 
 func newDatapointView(id string, dp datapoints.Datapoint, fetched time.Time, err error, state listState, loc *time.Location) DatapointView {

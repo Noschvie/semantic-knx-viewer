@@ -206,87 +206,18 @@ templ functionContent(v FunctionView) {
 		</section>
 		<section class="panel" aria-labelledby="fn-dps-heading">
 			@panelHeading("Datapoints", "fn-dps-heading", "Datapoints of the function")
-			if v.MembersErr != nil {
-				@problemBody(v.MembersProblem(), v.Loc)
-			} else if len(v.Members) == 0 {
-				<p class="empty-hint">The gateway lists no datapoints for this function.</p>
-			} else {
-				<p class="dp-count" aria-live="polite">{ v.MembersText() }</p>
-				<table class="dp-table">
-					<caption class="sr-only">Datapoints of the function</caption>
-					<thead>
-						<tr>
-							<th scope="col">Name</th>
-							<th scope="col">Group address</th>
-							<th scope="col">Type</th>
-							<th scope="col">Current value</th>
-						</tr>
-					</thead>
-					<tbody>
-						for _, m := range v.Members {
-							@memberRow(v, m)
-						}
-					</tbody>
-				</table>
-				if v.CatalogReady() && !v.Catalog.Fetched.IsZero() {
-					<p class="retrieved">
-						Names, types and values come from the datapoint list as of
-						<time datetime={ isoTime(v.Catalog.Fetched) }>{ clockTime(v.Loc, v.Catalog.Fetched) }</time>.
-					</p>
-				} else {
-					<p class="retrieved">{ v.CatalogNote() }</p>
-				}
-			}
+			@memberTable(v.Members, "Datapoints of the function", "function", v.Loc)
 		</section>
 		<section class="panel" aria-labelledby="fn-loc-heading">
 			@panelHeading("Location", "fn-loc-heading", "Location of the function")
-			if v.LocationErr != nil {
-				<p class="dp-none">The location could not be read.</p>
-				<p class="retrieved">{ failureMessage(v.LocationErr) }</p>
-			} else if v.Location != nil {
-				<p>{ v.Location.Name() }</p>
-			} else {
-				<p class="dp-none">Assignment not available</p>
-				<p class="retrieved">Nothing is derived from group addresses or names.</p>
-			}
+			@placeBody(v.Place)
 		</section>
 		<p class="dp-foot">
 			@retrieved(v.Fetched, v.Loc)
 			<button type="button" class="button secondary" data-refresh-now="function">Refresh</button>
 		</p>
 	}
-	if v.Err == nil && v.CatalogWaiting() {
+	if v.Err == nil && v.Waiting() {
 		<span data-pending hidden></span>
 	}
-}
-
-templ memberRow(v FunctionView, m FunctionMember) {
-	<tr>
-		if m.Resolved {
-			<th scope="row" data-label="Name"><a href={ datapointURL(ctx, m.ID) }>{ m.DP.Name() }</a></th>
-			<td data-label="Group address" class="mono">{ m.DP.GA }</td>
-			<td data-label="Type" class="mono">{ m.DP.DPT }</td>
-			<td data-label="Current value">
-				if text, ok := m.ValueCell(); ok {
-					<span class="dp-value">{ text }</span>
-					if m.Value.Note != "" {
-						<span class="dp-flag" title={ m.Value.Note }>DPT changed</span>
-					}
-				} else {
-					<span class="dp-none">No current value</span>
-				}
-			</td>
-		} else {
-			<th scope="row" data-label="Name">
-				if v.CatalogReady() {
-					<span class="dp-none">Not in the datapoint list</span>
-				} else {
-					<span class="dp-none">Name not available yet</span>
-				}
-			</th>
-			<td data-label="Group address" class="mono">{ m.GA }</td>
-			<td data-label="Type"><span class="dp-none">Not available</span></td>
-			<td data-label="Current value"><span class="dp-none">Not available</span></td>
-		}
-	</tr>
 }

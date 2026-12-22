@@ -87,17 +87,6 @@ func (FunctionsView) CountCell(e structure.Entry) string {
 	return strconv.Itoa(e.GroupAddressCount)
 }
 
-// FunctionMember is a datapoint of a function: what the gateway lists, and
-// the datapoint itself where the datapoint list has it.
-type FunctionMember struct {
-	ID string
-	// GA is the title the gateway delivers, the group address.
-	GA       string
-	Resolved bool
-	DP       datapoints.Datapoint
-	Value    datapoints.Display
-}
-
 // FunctionView is the content of the detail page of a function.
 type FunctionView struct {
 	ID string
@@ -106,15 +95,10 @@ type FunctionView struct {
 	Err     error
 	Fetched time.Time
 
-	Members    []FunctionMember
-	MembersErr error
-	// Catalog is the datapoint list the members were looked up in; the
-	// members are resolved only when it is complete.
-	Catalog datapoints.Snapshot
+	Members MemberList
 
-	// Location is nil when the assignment is not available.
-	Location    *structure.Entry
-	LocationErr error
+	// Place is the location of the function.
+	Place RelatedLocation
 
 	State listState
 	Loc   *time.Location
@@ -127,31 +111,14 @@ func newFunctionView(id string, fn structure.Entry, fnErr error, fetched time.Ti
 }
 
 // withMembers sets the datapoints of the function and resolves them.
-func (v FunctionView) withMembers(list []structure.FunctionDatapoint, err error, catalog datapoints.Snapshot) FunctionView {
-	v.MembersErr, v.Catalog = err, catalog
-	byID := make(map[string]datapoints.Datapoint, len(catalog.Items))
-	if v.CatalogReady() {
-		for _, dp := range catalog.Items {
-			byID[dp.ID] = dp
-		}
-	}
-	for _, m := range list {
-		member := FunctionMember{ID: m.ID, GA: m.Title}
-		if dp, ok := byID[m.ID]; ok {
-			member.Resolved, member.DP, member.Value = true, dp, dp.Display()
-		}
-		v.Members = append(v.Members, member)
-	}
+func (v FunctionView) withMembers(list []structure.DatapointRef, err error, catalog datapoints.Snapshot) FunctionView {
+	v.Members = newMemberList(list, err, catalog)
 	return v
 }
 
-// CatalogReady reports that the datapoint list is complete, so a datapoint
-// that is not in it is really missing.
-func (v FunctionView) CatalogReady() bool { return v.Catalog.Complete }
-
-// CatalogWaiting reports that the live part should ask again soon: the
-// datapoint list is still being read.
-func (v FunctionView) CatalogWaiting() bool { return v.Catalog.Pending || v.Catalog.Scanning }
+// Waiting reports that the live part should ask again soon: the datapoint
+// list or the tree is still being read.
+func (v FunctionView) Waiting() bool { return v.Members.Waiting() || v.Place.Waiting }
 
 // NotFound reports that the gateway has no function with this ID.
 func (v FunctionView) NotFound() bool {
@@ -203,11 +170,6 @@ func (v FunctionView) Problem() metricState {
 	return metricState{Key: "function", Message: failureMessage(v.Err), CanRetry: failureCanRetry(v.Err)}
 }
 
-// MembersProblem is what the datapoints panel shows when they could not be read.
-func (v FunctionView) MembersProblem() metricState {
-	return metricState{Key: "function", Message: failureMessage(v.MembersErr), CanRetry: failureCanRetry(v.MembersErr)}
-}
-
 // Facts lists the properties as far as the gateway delivered them; missing
 // ones are "Not available".
 func (v FunctionView) Facts() []Fact {
@@ -221,25 +183,4 @@ func (v FunctionView) Facts() []Fact {
 		{"Resource ID", orMissing(v.Fn.ID)},
 		{"Datapoints", count},
 	}
-}
-
-// MembersText is the line above the datapoints.
-func (v FunctionView) MembersText() string {
-	return plural(len(v.Members), "datapoint") + " listed by the gateway."
-}
-
-// CatalogNote says where names and values come from.
-func (v FunctionView) CatalogNote() string {
-	if v.CatalogWaiting() {
-		return "The datapoint list is being read; names and values follow."
-	}
-	return "The datapoint list is not available, so names and values cannot be shown."
-}
-
-// ValueCell is the current value of a member, shortened for the table.
-func (m FunctionMember) ValueCell() (string, bool) {
-	if !m.Value.Present {
-		return "", false
-	}
-	return shorten(m.Value.Text, 80), true
 }

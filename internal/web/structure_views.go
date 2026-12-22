@@ -22,8 +22,14 @@ type Structure interface {
 	Locations(ctx context.Context, force bool) structure.Snapshot[structure.Entry]
 	Functions(ctx context.Context, force bool) structure.Snapshot[structure.Entry]
 	Function(ctx context.Context, id string) (structure.Entry, error)
-	FunctionDatapoints(ctx context.Context, id string) ([]structure.FunctionDatapoint, error)
+	FunctionDatapoints(ctx context.Context, id string) ([]structure.DatapointRef, error)
 	FunctionLocation(ctx context.Context, id string) (*structure.Entry, error)
+	DeviceLocation(ctx context.Context, id string) (*structure.Entry, error)
+	DeviceDatapoints(ctx context.Context, id string) ([]structure.DatapointRef, error)
+	DatapointDevice(ctx context.Context, id string) (*structure.Entry, error)
+	DatapointFunctions(ctx context.Context, id string) ([]structure.Entry, error)
+	LocationDevices(ctx context.Context, id string) (structure.LocationDevices, error)
+	LocationFunctions(ctx context.Context, id string) ([]structure.Entry, error)
 	LocationTree(ctx context.Context, force bool) structure.TreeSnapshot
 	Location(ctx context.Context, id string) (structure.Entry, error)
 	ChildLocations(ctx context.Context, id string) ([]structure.Entry, error)

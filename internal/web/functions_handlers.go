@@ -63,13 +63,14 @@ func (h *handler) readFunction(ctx context.Context, id string, state listState) 
 	}
 	var (
 		wg      sync.WaitGroup
-		list    []structure.FunctionDatapoint
+		list    []structure.DatapointRef
 		listErr error
 	)
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		view.Location, view.LocationErr = h.Structure.FunctionLocation(ctx, id)
+		e, err := h.Structure.FunctionLocation(ctx, id)
+		view.Place = h.place(ctx, e, err)
 	}()
 	go func() {
 		defer wg.Done()
@@ -78,4 +79,14 @@ func (h *handler) readFunction(ctx context.Context, id string, state listState) 
 	catalog := h.Datapoints.Snapshot(ctx, false)
 	wg.Wait()
 	return view.withMembers(list, listErr, catalog)
+}
+
+// place joins the location a relation answered with its path in the shared
+// tree. The tree is only asked for when there is a location.
+func (h *handler) place(ctx context.Context, e *structure.Entry, err error) RelatedLocation {
+	place := newRelatedLocation(e, err)
+	if e == nil {
+		return place
+	}
+	return place.withTree(h.Structure.LocationTree(ctx, false))
 }

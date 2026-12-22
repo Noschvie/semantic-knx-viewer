@@ -120,7 +120,11 @@ func (s *Server) structureRoute(w http.ResponseWriter, r *http.Request) bool {
 		// parentlocation give the hierarchy (a building has a null parent);
 		// /functions/{id}/datapoints lists the group addresses by their
 		// datapointId and /functions/{id}/location is null (gateway #122).
-		// Every other relation route answers 404 (gateway #120).
+		// Every other relation route answers 404 (gateway #120), unless the
+		// fake was started WithRelations.
+		if s.relations && s.relationRoute(w, r, parts) {
+			return true
+		}
 		for _, item := range items {
 			if item["id"] != parts[1] {
 				continue
@@ -149,6 +153,156 @@ func (s *Server) structureRoute(w http.ResponseWriter, r *http.Request) bool {
 			}
 		}
 		writeJSON(w, http.StatusNotFound, "application/vnd.api+json", errorBody(404, "Not Found", "no such route "+r.URL.Path))
+	}
+	return true
+}
+
+// The relations of WithRelations, by index into the fixtures.
+var (
+	// deviceLocations is the location of every device; -1 is none.
+	deviceLocations = []int{3, 3, 4, 5, 6, -1}
+	// functionLocations is the location of every function.
+	functionLocations = []int{-1, 3, 4, 3}
+)
+
+// datapointDevice is the device of datapoint k: devices 0 to 2 have two
+// datapoints each, the others and datapoint 6 and above have none.
+func datapointDevice(k int) int {
+	if k < 6 {
+		return k / 2
+	}
+	return -1
+}
+
+// datapointFunctions are the functions of datapoint k: function i has the
+// datapoints i and i+1.
+func datapointFunctions(k, functions int) []int {
+	var out []int
+	for i := k - 1; i <= k; i++ {
+		if i >= 0 && i < functions {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+func indexOf(list []map[string]any, id string) int {
+	for i, item := range list {
+		if item["id"] == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func writeOne(w http.ResponseWriter, item map[string]any) {
+	body := "null"
+	if item != nil {
+		raw, _ := json.Marshal(item)
+		body = string(raw)
+	}
+	writeJSON(w, http.StatusOK, "application/vnd.api+json", `{"data":`+body+`}`)
+}
+
+// relationRoute answers the relation routes of gateway #119, #120 and #122
+// for the fixtures, and reports whether it handled the path. Unknown IDs
+// answer 404, a single-valued relation without an assignment answers null.
+func (s *Server) relationRoute(w http.ResponseWriter, r *http.Request, parts []string) bool {
+	if len(parts) != 3 {
+		return false
+	}
+	switch kind, id, relation := parts[0], parts[1], parts[2]; {
+	case kind == "devices" && relation == "location":
+		i := indexOf(s.devices, id)
+		if i < 0 {
+			return false
+		}
+		var loc map[string]any
+		if l := deviceLocations[i]; l >= 0 {
+			loc = s.locations[l]
+		}
+		writeOne(w, loc)
+	case kind == "devices" && relation == "datapoints":
+		i := indexOf(s.devices, id)
+		if i < 0 {
+			return false
+		}
+		var out []map[string]any
+		for k, dp := range s.datapoints {
+			if datapointDevice(k) == i {
+				out = append(out, dp)
+			}
+		}
+		writePage(w, r, out)
+	case kind == "datapoints" && relation == "device":
+		k := indexOf(s.datapoints, id)
+		if k < 0 {
+			return false
+		}
+		var dev map[string]any
+		if d := datapointDevice(k); d >= 0 {
+			dev = s.devices[d]
+		}
+		writeOne(w, dev)
+	case kind == "datapoints" && relation == "functions":
+		k := indexOf(s.datapoints, id)
+		if k < 0 {
+			return false
+		}
+		var out []map[string]any
+		for _, f := range datapointFunctions(k, len(s.functions)) {
+			out = append(out, s.functions[f])
+		}
+		writePage(w, r, out)
+	case kind == "locations" && relation == "devices":
+		i := indexOf(s.locations, id)
+		if i < 0 {
+			return false
+		}
+		var out []map[string]any
+		for d, l := range deviceLocations {
+			if l == i {
+				out = append(out, s.devices[d])
+			}
+		}
+		writePage(w, r, out)
+	case kind == "locations" && relation == "functions":
+		i := indexOf(s.locations, id)
+		if i < 0 {
+			return false
+		}
+		var out []map[string]any
+		for f, l := range functionLocations {
+			if l == i {
+				out = append(out, s.functions[f])
+			}
+		}
+		writePage(w, r, out)
+	case kind == "functions" && relation == "location":
+		i := indexOf(s.functions, id)
+		if i < 0 {
+			return false
+		}
+		var loc map[string]any
+		if l := functionLocations[i]; l >= 0 {
+			loc = s.locations[l]
+		}
+		writeOne(w, loc)
+	default:
+		return false
+	}
+	return true
+}
+
+// datapointRelation answers /datapoints/{id}/device and /functions of the
+// fixtures; the datapoint routes are not part of structureRoute.
+func (s *Server) datapointRelation(w http.ResponseWriter, r *http.Request) bool {
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v2/"), "/")
+	if len(parts) != 3 || (parts[2] != "device" && parts[2] != "functions") {
+		return false
+	}
+	if !s.relationRoute(w, r, parts) {
+		writeJSON(w, http.StatusNotFound, "application/vnd.api+json", errorBody(404, "Not Found", parts[1]+" not found"))
 	}
 	return true
 }

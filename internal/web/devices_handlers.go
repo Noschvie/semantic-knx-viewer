@@ -6,8 +6,10 @@ package web
 import (
 	"context"
 	"net/http"
+	"sync"
 
 	"github.com/noschvie/semantic-knx-viewer/internal/dashboard"
+	"github.com/noschvie/semantic-knx-viewer/internal/structure"
 )
 
 func (h *handler) devices(w http.ResponseWriter, r *http.Request) {
@@ -50,9 +52,33 @@ func (h *handler) deviceFragment(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, deviceFragment(h.readDevice(ctx, r.PathValue("id"), parseListState(r.URL.Query()))))
 }
 
-// readDevice reads the device from the gateway on every call. Its location
-// and datapoints follow with the relations (plan phase 8e).
+// readDevice reads the device, its location and its datapoints from the
+// gateway on every call, and looks the datapoints up in the shared datapoint
+// list. Only a device that was found gets the other reads; a relation that
+// fails leaves the rest of the page usable.
 func (h *handler) readDevice(ctx context.Context, id string, state listState) DeviceView {
 	dev, err := h.Structure.Device(ctx, id)
-	return newDeviceView(id, dev, err, h.Now(), state, h.Location)
+	view := newDeviceView(id, dev, err, h.Now(), state, h.Location)
+	if err != nil {
+		return view
+	}
+	var (
+		wg      sync.WaitGroup
+		list    []structure.DatapointRef
+		listErr error
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		e, err := h.Structure.DeviceLocation(ctx, id)
+		view.Place = h.place(ctx, e, err)
+	}()
+	go func() {
+		defer wg.Done()
+		list, listErr = h.Structure.DeviceDatapoints(ctx, id)
+	}()
+	catalog := h.Datapoints.Snapshot(ctx, false)
+	wg.Wait()
+	view.Members = newMemberList(list, listErr, catalog)
+	return view
 }

@@ -82,10 +82,10 @@ func TestDeviceDetail(t *testing.T) {
 	_, body = get(t, h, "/viewer/devices/"+gangID)
 	assertContains(t, body, `<dt>Serial number</dt><dd>Not available</dd>`, `<dt>Order number</dt><dd>Not available</dd>`)
 
-	// only the device itself is read, no relation of it
+	// the relations are read on every view; this gateway does not know them
 	for _, route := range []string{"location", "datapoints"} {
-		if n := gw.Count("GET /api/v2/devices/" + dimmerID + "/" + route); n != 0 {
-			t.Errorf("%s was read %d times", route, n)
+		if n := gw.Count("GET /api/v2/devices/" + dimmerID + "/" + route); n != 1 {
+			t.Errorf("%s was read %d times, want 1", route, n)
 		}
 	}
 }

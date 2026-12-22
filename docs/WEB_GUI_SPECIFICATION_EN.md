@@ -297,9 +297,12 @@ value and timestamp as well as the refresh status. Below that:
    group addresses or names. The device comes from
    `GET /datapoints/{id}/device`, the functions from
    `GET /datapoints/{id}/functions`; each links to the detail page of the
-   structure page (sections 3.8 and 3.10). As long as the gateway answers
-   these routes with `404` (section 4.5), both show "Assignment not
-   available".
+   structure page (sections 3.8 and 3.10). The device is the primary device
+   (the one with the lowest individual address): a datapoint can be connected
+   to more than one device, and the viewer does not claim it is the only one.
+   A `404` of the route and `data: null` both show "Assignment not
+   available"; a route that fails says so and leaves the rest of the page
+   usable.
 3. **History:** time range control, chart or type-appropriate substitute
    and event table according to section 3.6.
 
@@ -416,14 +419,14 @@ after a complete read; otherwise "Search results possibly incomplete".
    item, not a value.
 2. **Location:** from `GET /devices/{id}/location`, with the path of the
    hierarchy and a link to the location (section 3.9). `data: null` and
-   `404` of the relation route both show "Assignment not available". Until
-   the gateway delivers the relation (phase 8e), the page does not read the
-   route and shows "Assignment not available".
+   `404` of the relation route both show "Assignment not available". With a
+   gateway that does not have the route yet (section 4.5) the page shows
+   "Assignment not available" as well.
 3. **Datapoints:** from `GET /devices/{id}/datapoints`, all pages: name, group
    address, DPT and current value as in section 3.4, each row linking to the
    datapoint detail. The section is limited to this area: if the route is
-   missing or fails, the rest of the page stays usable. Until phase 8e it
-   shows "Assignment not available" without reading the route.
+   missing or fails, the rest of the page stays usable. A `404` of the route
+   shows "Assignment not available".
 
 ### 3.9 Locations
 
@@ -489,7 +492,8 @@ structure cache period and for all sessions:
   list is "No devices".
 - If all locations were read and none returned a device, although
   `GET /devices` lists devices, the relation is not usable: every Devices
-  section shows "Assignment not available".
+  section shows "Assignment not available". If `GET /devices` lists no device
+  at all, every empty list is correct and counts as usable.
 - If a read failed before a device was found, the relation is undecided and
   an empty list also shows "Assignment not available".
 
@@ -516,8 +520,9 @@ paging of 50 after the search, as in section 3.8.
    current value from there, linked to the datapoint detail. An ID that is not
    in the datapoint set is shown with the delivered title and marked as not
    resolved.
-3. **Location:** from `GET /functions/{id}/location`; `data: null` and `404`
-   show "Assignment not available". Gateways without the correction of #122
+3. **Location:** from `GET /functions/{id}/location`, with the path of the
+   hierarchy and a link to the location; `data: null` and `404` show
+   "Assignment not available". Gateways without the correction of #122
    answer `null` for every function (section 4.5).
 
 ## 4. API Contract and Project Findings
@@ -703,13 +708,13 @@ API is `/api/v2`.
 | `GET /devices`, `/devices/{id}` | works; attributes `title`, `manufacturer`, `serialNumber` (empty string if unknown), `physAddr`, `mediaType`, `state`; no `individualAddress`, `orderNumber`, `description`, `lastModified` or `lastDownloaded` | Devices list and detail (3.8). The address is read from `individualAddress`, falling back to `physAddr`. |
 | `GET /locations`, `/locations/{id}` | works; `attributes.title`, `attributes.subtype` (vendor), `meta.@type` as `knx:building`, `knx:floor`, `knx:room`; no parent in the resource | Locations tree (3.9). The kind is read from `meta.@type`. |
 | `GET /locations/{id}/childlocations`, `/parentlocation` | works | The tree and the path (3.9). |
-| `GET /locations/{id}/devices` | answers `200`, but is empty for every room (0 of 25). The code compares the room name with the location ID. | Detail of a location (3.9); whether the relation is usable is decided by the data, not by the version. |
-| `GET /locations/{id}/functions` | `404` | Detail of a location (3.9), after the gateway adds it. |
-| `GET /devices/{id}/location`, `/devices/{id}/datapoints` | `404` | Detail of a device (3.8), after the gateway adds them. |
-| `GET /datapoints/{id}/device`, `/datapoints/{id}/functions` | `404` | Semantic context of a datapoint (3.5), after the gateway adds them. |
+| `GET /locations/{id}/devices` | answers `200`, but is empty for every room (0 of 25). The code compares the room name with the location ID. Corrected with #119/#124 (not released yet). | Detail of a location (3.9); whether the relation is usable is decided by the data, not by the version. |
+| `GET /locations/{id}/functions` | `404`; added with #120/#129 (not released yet) | Detail of a location (3.9). |
+| `GET /devices/{id}/location`, `/devices/{id}/datapoints` | `404`; added with #120/#129 (not released yet) | Detail of a device (3.8). |
+| `GET /datapoints/{id}/device`, `/datapoints/{id}/functions` | `404`; added with #120/#129 (not released yet); `device` is the primary device (lowest individual address) | Semantic context of a datapoint (3.5). |
 | `GET /functions`, `/functions/{id}` | works; `attributes.title`, `meta.groupAddressCount` | Functions list and detail (3.10). |
 | `GET /functions/{id}/datapoints` | works; the IDs resolve in `GET /datapoints/{id}`; the title is only the group address | Functions detail (3.10). |
-| `GET /functions/{id}/location` | answers `200` with `data: null` for every function | Functions detail (3.10), shown as "Assignment not available". |
+| `GET /functions/{id}/location` | answers `200` with `data: null` for every function; resolved with #122/#124 (not released yet) | Functions detail (3.10), shown as "Assignment not available" for `null`. |
 
 The relationship names in the resources deviate from the standard (`location`
 and `datapoints` instead of `deviceLocation` and `deviceDatapoints`;

@@ -136,8 +136,8 @@ for (const scheme of ['light', 'dark']) {
     });
 
     test('location', async ({ page }) => {
-      await page.goto('/locations/10c00000-0002-4000-8000-000000000002');
-      await expect(page.locator('.loc-list li').first()).toBeVisible();
+      await page.goto('/locations/10c00000-0005-4000-8000-000000000005');
+      await expect(page.getByText('2 devices.')).toBeVisible();
       await shot(page, `location-${scheme}`);
     });
 

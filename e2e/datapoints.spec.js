@@ -74,7 +74,7 @@ test('the detail page leads back to the list as the user left it', async ({ page
   await expect(page.locator('.dp-count')).toHaveText('Showing 51–100 of 130 datapoints');
 });
 
-test('the detail page shows value, properties and the missing semantic context', async ({ page }) => {
+test('the detail page shows value, properties and the semantic context', async ({ page }) => {
   await page.goto('/datapoints/dp-120');
   await expect(page.getByRole('heading', { level: 1, name: 'Kitchen temperature' })).toBeVisible();
   await expect(page.locator('.dp-big')).toHaveText(/21\.4\s°C/);
@@ -83,9 +83,34 @@ test('the detail page shows value, properties and the missing semantic context',
   await expect(facts).toContainText('dp-120');
   await expect(facts).toContainText('GA-120');
   await expect(facts).toContainText('2/0/1');
-  await expect(page.getByText('Assignment not available')).toBeVisible();
+  // dp-120 has no device (null at the gateway), but functions
+  await expect(page.getByText('Assignment not available')).toHaveCount(1);
+  await expect(page.locator('.loc-list a[href^="/functions/"]').first()).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Datapoints');
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Datapoints' })).toHaveAttribute('href', '/datapoints');
+});
+
+test('the semantic context links the device and the functions of a datapoint', async ({ page, request }) => {
+  await page.goto('/datapoints/dp-1');
+  const device = page.locator('.loc-list a[href^="/devices/"]');
+  await expect(device).toHaveText('Device 01');
+  await expect(page.locator('.loc-list a[href^="/functions/"]').first()).toBeVisible();
+  await expect(page.getByText('the one with the lowest individual address')).toBeVisible();
+  await expect(page.getByText('Assignment not available')).toHaveCount(0);
+  const counts = await (await request.get(`${gateway}/test/requests`)).json();
+  expect(counts['/api/v2/datapoints/dp-1/device']).toBeGreaterThanOrEqual(1);
+  expect(counts['/api/v2/datapoints/dp-1/functions']).toBeGreaterThanOrEqual(1);
+
+  await device.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Device 01' })).toBeVisible();
+});
+
+test('a relation that fails leaves the rest of the datapoint page usable', async ({ page, request }) => {
+  await request.post(`${gateway}/test/scenario`, { data: { fail: ['/api/v2/datapoints/dp-1/device'] } });
+  await page.goto('/datapoints/dp-1');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByText('The device could not be read.')).toBeVisible();
+  await expect(page.locator('.loc-list a[href^="/functions/"]').first()).toBeVisible();
 });
 
 test('a datapoint without state has no value, not 0 and not offline', async ({ page }) => {
