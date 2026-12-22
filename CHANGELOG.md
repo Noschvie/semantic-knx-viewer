@@ -11,6 +11,9 @@ Unreleased
 ### Added
 - **Devices, Locations and Functions: foundation** (phase 8a): three new areas in the navigation (top bar and drawer) between Datapoints and Service, with interim pages that show how many devices, locations or functions were read from the gateway, the time of the read and Retry (the lists follow in phases 8b to 8d). The new package `internal/structure` reads `GET /api/v2/devices`, `/locations` and `/functions` through all pages (1000 per page) once per cache period for all sessions (single-flight, with progress while it runs); a scan that stops part way is marked as incomplete, a failed refresh keeps the older complete set, and each area fails on its own as "Not available". Only the standard collection routes are used (no relation routes). The cache period is configured through `STRUCTURE_CACHE_TTL` (default 5 minutes, 5 seconds to 1 hour). The fake gateway `gatewaytest` and `e2e/mock-gateway.js` serve the reference installation (49 devices, 29 locations with a building, floors and rooms, two rooms of the same name, 128 functions) and behave like the real gateway for the relation routes (empty or 404). Go tests and Playwright tests (`e2e/structure.spec.js`). The top bar has three more links, so the visual baselines have to be recreated with the workflow `Visual baselines`.
 
+### Fixed
+- The visual snapshots of the Service page no longer depend on the current date: "Oldest event" and "Most recent event" are masked. The tests of the phone size failed a few days after the images were created.
+
 0.2.0 (2026-12-19)
 ------------------
 

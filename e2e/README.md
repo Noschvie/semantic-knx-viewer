@@ -41,7 +41,8 @@ landscape 1180×820 and portrait 820×1180 (Chromium and WebKit) and phone 375×
 (projects `visual-*`). `shot()` resizes the viewport to the height of the page, so
 the images are as wide as the project and as tall as the page, not as the heights
 above (the fixed status bar then sits below the content). Times, the version and
-charts, whose content depends on the time of day, are hidden by `visual.css`.
+charts, whose content depends on the time of day, are hidden by `visual.css`;
+texts with a date or age that are no `<time>` element are masked in `shot()`.
 
 Images differ between operating systems, so they are only taken and compared in
 the Playwright container of CI (`E2E_VISUAL_CONTAINER=1`); without it the tests

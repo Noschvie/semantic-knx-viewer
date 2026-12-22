@@ -46,8 +46,12 @@ async function shot(page, name) {
     animations: 'disabled',
     caret: 'hide',
     stylePath,
-    // the age of the oldest event is relative to now
-    mask: [page.locator('.tile-note', { hasText: 'oldest event' })],
+    // the mock gateway dates its events relative to now: the age of the oldest
+    // event (Overview) and the dates of the oldest and the newest one (Service)
+    mask: [
+      page.locator('.tile-note', { hasText: 'oldest event' }),
+      page.locator('.fact', { hasText: /Oldest event|Most recent event/ }).locator('dd'),
+    ],
     maxDiffPixelRatio: 0.002,
   });
 }
