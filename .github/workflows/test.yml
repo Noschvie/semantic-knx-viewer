@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# A new commit in a pull request cancels the run of the previous one. Runs on
+# main and development are never cancelled while they run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   viewer:
     runs-on: ubuntu-latest
