@@ -185,11 +185,19 @@ func TestHubWaitsForTheDatapoints(t *testing.T) {
 	h := newHub(t, fake, ids, nil)
 	s := h.Subscribe()
 	defer s.Close()
-	nextState(t, s, StateConnected)
+	waitFor(t, "the connection", func() bool { return fake.WebSocketClients() == 1 })
+	waitFor(t, "the reason", func() bool { return h.State().Reason != "" })
+	time.Sleep(60 * time.Millisecond)
+	if st := h.State(); st.Kind != StateConnecting {
+		t.Fatalf("state without datapoints = %+v, want connecting", st)
+	}
 	if n := len(fake.WebSocketSubscriptions()); n != 0 {
 		t.Fatalf("subscriptions = %d without datapoints", n)
 	}
 	ids.set(fake.DatapointIDs())
+	if st := nextState(t, s, StateConnected); st.Reason != "" {
+		t.Errorf("live with the reason %q", st.Reason)
+	}
 	waitFor(t, "the subscriptions", func() bool { return len(fake.WebSocketSubscriptions()) == 3 })
 }
 
@@ -433,4 +441,167 @@ func TestHubCloseEndsSubscriptions(t *testing.T) {
 		}
 	}
 	s.Close()
+}
+
+// eventAfterGap fails unless a gap comes before the next event.
+func eventAfterGap(t *testing.T, s *Subscription) Item {
+	t.Helper()
+	var gap Item
+	for {
+		item, err := s.Next(ctx(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch item.Kind {
+		case ItemGap:
+			gap = item
+		case ItemEvent:
+			if gap.Kind == 0 {
+				t.Fatal("event after the interruption without a gap")
+			}
+			return gap
+		}
+	}
+}
+
+func TestHubMarksTheGapAcrossARefusalAndRetry(t *testing.T) {
+	fake := gatewaytest.New(t, gatewaytest.WithDatapoints(2))
+	ids := &idSet{ids: fake.DatapointIDs()}
+	h := newHub(t, fake, ids, nil)
+	s := h.Subscribe()
+	defer s.Close()
+	nextState(t, s, StateConnected)
+
+	fake.Script("GET /messaging/ws", gatewaytest.Respond(404))
+	fake.CloseWebSockets(1011, "test")
+	refused := nextState(t, s, StateUnavailable)
+	h.Retry()
+	waitFor(t, "the subscriptions again", func() bool { return len(fake.WebSocketSubscriptions()) == 2 })
+	fake.Emit(ids.get(nil)[0], "1")
+	if gap := eventAfterGap(t, s); gap.From.After(refused.Since) {
+		t.Errorf("gap starts at %v, after the refusal at %v", gap.From, refused.Since)
+	}
+}
+
+// A page that is the first again after a refusal saw no earlier connection.
+func TestHubNewFirstPageAfterARefusalHasNoGap(t *testing.T) {
+	fake := gatewaytest.New(t, gatewaytest.WithDatapoints(2))
+	ids := &idSet{ids: fake.DatapointIDs()}
+	h := newHub(t, fake, ids, func(c *HubConfig) { c.Grace = time.Minute })
+	s := h.Subscribe()
+	nextState(t, s, StateConnected)
+	fake.Script("GET /messaging/ws", gatewaytest.Respond(404))
+	fake.CloseWebSockets(1011, "test")
+	nextState(t, s, StateUnavailable)
+	s.Close()
+
+	s = h.Subscribe()
+	defer s.Close()
+	waitFor(t, "the subscriptions again", func() bool { return len(fake.WebSocketSubscriptions()) == 2 })
+	fake.Emit(ids.get(nil)[0], "1")
+	for {
+		item, err := s.Next(ctx(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if item.Kind == ItemGap {
+			t.Fatalf("gap for a new page: %+v", item)
+		}
+		if item.Kind == ItemEvent {
+			return
+		}
+	}
+}
+
+func TestHubGapOfASilentConnectionStartsAtTheLastMessage(t *testing.T) {
+	const idle = 600 * time.Millisecond
+	fake := gatewaytest.New(t, gatewaytest.WithDatapoints(2))
+	ids := &idSet{ids: fake.DatapointIDs()}
+	h := newHub(t, fake, ids, func(c *HubConfig) { c.IdleTimeout, c.RefreshEvery = idle, time.Hour })
+	s := h.Subscribe()
+	defer s.Close()
+	live := nextState(t, s, StateConnected)
+
+	gap := nextItem(t, s, ItemGap)
+	if d := gap.From.Sub(live.Since).Abs(); d > idle/2 {
+		t.Errorf("gap starts %v after the last message, want about 0", d)
+	}
+	if d := gap.To.Sub(gap.From); d < idle*9/10 {
+		t.Errorf("gap lasts %v, want at least the idle timeout", d)
+	}
+}
+
+func TestHubDoesNotHammerWhenEveryTokenIsRejected(t *testing.T) {
+	fake := gatewaytest.New(t, gatewaytest.WithDatapoints(2))
+	ids := &idSet{ids: fake.DatapointIDs()}
+	h := newHub(t, fake, ids, func(c *HubConfig) { c.MinBackoff, c.MaxBackoff = 200*time.Millisecond, time.Minute })
+	s := h.Subscribe()
+	defer s.Close()
+
+	for end := time.Now().Add(time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		fake.CloseWebSockets(CloseTokenExpired, "token expired")
+	}
+	// The first, one at once, then after 200 ms and 400 ms more.
+	if n := fake.Count("GET /messaging/ws"); n < 2 || n > 4 {
+		t.Errorf("upgrade requests in 1 s = %d, want 2 to 4", n)
+	}
+}
+
+func TestHubKeepsTheBeginOfAStateOverFailedAttempts(t *testing.T) {
+	fake := gatewaytest.New(t, gatewaytest.WithDatapoints(2))
+	ids := &idSet{ids: fake.DatapointIDs()}
+	h := newHub(t, fake, ids, nil)
+	s := h.Subscribe()
+	defer s.Close()
+	nextState(t, s, StateConnected)
+
+	fake.Script("GET /messaging/ws", gatewaytest.Respond(503), gatewaytest.Respond(503), gatewaytest.Respond(503))
+	fake.CloseWebSockets(1011, "test")
+	since := nextState(t, s, StateReconnecting).Since
+	for {
+		st := nextItem(t, s, ItemState).State
+		if st.Kind == StateConnected {
+			return
+		}
+		if !st.Since.Equal(since) {
+			t.Fatalf("reconnecting since %v, was %v", st.Since, since)
+		}
+	}
+}
+
+func TestHubSubscribesAgainAfterAnError(t *testing.T) {
+	fake := gatewaytest.New(t, gatewaytest.WithDatapoints(3))
+	ids := &idSet{ids: fake.DatapointIDs()}
+	h := newHub(t, fake, ids, func(c *HubConfig) { c.RefreshEvery = time.Hour })
+	s := h.Subscribe()
+	defer s.Close()
+	nextState(t, s, StateConnected)
+
+	fake.EmitRaw(`{"type":"error","errors":[{"status":"500"}]}`)
+	waitFor(t, "a second subscribe", func() bool { return len(fake.WebSocketActions()) == 2 })
+	if n := fake.Count("GET /messaging/ws"); n != 1 {
+		t.Errorf("upgrade requests = %d, want 1: the connection stays open", n)
+	}
+	if st := h.State(); st.Kind != StateConnected {
+		t.Errorf("state = %+v, want connected", st)
+	}
+}
+
+func TestSubscriptionReportsSkippedEventsBeforeTheGap(t *testing.T) {
+	s := &Subscription{cap: 2, notify: make(chan struct{}, 1), done: make(chan struct{})}
+	for range 5 {
+		s.push(Item{Kind: ItemEvent})
+	}
+	s.push(Item{Kind: ItemGap})
+	var got []ItemKind
+	for range 4 {
+		item, err := s.Next(ctx(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, item.Kind)
+	}
+	if want := []ItemKind{ItemEvent, ItemEvent, ItemSkipped, ItemGap}; !slices.Equal(got, want) {
+		t.Errorf("order = %v, want %v", got, want)
+	}
 }
