@@ -1,9 +1,9 @@
 # Web GUI Specification: Overview, Datapoints, History and Structure
 
 **Status:** Draft for functional and technical review  
-**Version:** 0.4  
-**As of:** 2026-12-22  
-**Scope:** read-only web GUI (`semantic-knx-viewer`): first version and the structure pages Devices, Locations and Functions  
+**Version:** 0.5  
+**As of:** 2026-12-23  
+**Scope:** read-only web GUI (`semantic-knx-viewer`): first version, the structure pages Devices, Locations and Functions, and the Live page  
 **Prerequisite:** semantic-knx-gateway from [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18) onwards
 
 > This draft contains the feedback received on the review items as well as
@@ -12,6 +12,19 @@
 > The backend prerequisites A1 (complete history) and A5 (status and
 > metrics) are implemented in the gateway and published with `v2026.12.18`.
 > The implementation plan is in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+
+**Changes compared to 0.4:**
+
+- New page **Live** (section 3.11): a chronological list of the value changes
+  the gateway reports, starting empty when the page is opened. It is the one
+  exception to polling and to the exclusion of WebSocket (sections 1.2, D5):
+  the Go service keeps one read-only WebSocket connection to the gateway for
+  all sessions (D15) and passes the events to the browsers as Server-Sent
+  Events. There is no polling fallback.
+- New section 4.6 (A7) with the WebSocket interface of the gateway as
+  verified on 2026-12-23 (scopes per action, token expiry, subscription
+  rules); navigation (3.1), security and operation (5.2, 5.3) and acceptance
+  criteria K19 and K20 extended; review item 10.
 
 **Changes compared to 0.3:**
 
@@ -104,9 +117,10 @@ alerting, dashboards with freely configurable widgets, exports, imports,
 database administration, multi-installation operation and external
 integrations are not part of this version. The API partly offers corresponding
 functions; their existence does not justify any GUI scope. A real-time
-guarantee or WebSocket integration is likewise not planned. The fixed
-overview (section 3.2) is not a configurable dashboard within the meaning of
-this exclusion.
+guarantee is likewise not given; the only use of the gateway's WebSocket is
+the read-only Live page (D15, section 3.11), and the viewer never sends a
+`write` action through it. The fixed overview (section 3.2) is not a
+configurable dashboard within the meaning of this exclusion.
 
 ### 1.3 Terms
 
@@ -127,7 +141,7 @@ this exclusion.
 | D2 | One configured gateway instance per GUI installation; the GUI uses REST and a dedicated gateway OAuth client with `read` scope only. | The gateway token is requested via `client_credentials` independently of the user login; it is not a user token derived from the Keycloak token. No browser access to gateway credentials, no writing KNX actions. |
 | D3 | User login with Keycloak via OIDC Authorization Code + PKCE; the Go service manages the session and checks the GUI access authorization. TLS for browser, Keycloak and gateway. | The gateway sees only the technical client. User-specific authorization in the gateway or a token exchange is not planned for the first version. |
 | D4 | Overview as entry point (D10); datapoint list as its own page, detail view with properties and history; show semantic relations only if reliably available. | The main workflow requires neither a separate navigation hierarchy nor assumptions about complete ETS assignments. |
-| D5 | Default refresh by REST polling every 30 seconds, only while the page is visible; manual refresh at any time. | Simple model without WebSocket dependency; values are snapshots, not a real-time guarantee. The polling interval is operationally configurable. |
+| D5 | Default refresh by REST polling every 30 seconds, only while the page is visible; manual refresh at any time. The Live page is the exception (D15). | Simple model without WebSocket dependency; values are snapshots, not a real-time guarantee. The polling interval is operationally configurable. |
 | D6 | English as GUI language; all times in the time zone of the container (environment variable `TZ`, IANA name, default `UTC`), as in `phylax-syslog-viewer`. The status bar names the time zone including the current UTC offset, e.g. "times in Europe/Vienna (UTC+01:00)". | Uniform time basis for all users, for the day boundaries of the overview and for time range inputs; no dependency on browser settings. An unknown `TZ` value prevents startup with an understandable message. Date and number format follow a fixed English format. A language or time zone switch in the GUI is not part of the first version. |
 | D7 | The GUI follows the GUI guidelines and established design patterns of `phylax-syslog-viewer` instead of inventing its own design system. | Design, components and interaction patterns are adopted after reviewing the template, as far as they fit the functional scope; deviations must be justified. Accessibility remains a requirement. |
 | D8 | History defaults to the last 24 hours; time ranges up to one calendar month including a free time range via `history-events` (A1, section 4.2). | Prevents an empty or truncated response from being presented as complete history: the endpoint filters within the requested time range and pages completely. |
@@ -137,6 +151,7 @@ this exclusion.
 | D12 | The structure pages (Devices, Locations, Functions) use only routes defined in the KNX IoT 3rd Party API. No vendor extension (`/api/v2/semantic/*`, the filters `filter[deviceId]` and `filter[locationId]`) and no data derived from names or group addresses. | The viewer does not depend on debug or undocumented interfaces. Where the gateway does not yet provide a standard route (section 4.5), the affected part shows "Assignment not available"; the gateway is corrected, not worked around. |
 | D13 | Devices and Functions are searchable lists with a detail page; Locations are a tree (building, floor, room) with a detail page per node. | The location hierarchy is the natural structure of the data; a flat list would hide it and make equal room names ambiguous. |
 | D14 | Each of the three sets is read completely and cached in the Go service for all sessions (single-flight), searched and paged in Go, as the datapoint list (D11, A3). | The sets are small (a real installation: 29 locations, 49 devices, 128 functions); no new backend search is needed. |
+| D15 | The Live page is fed by one WebSocket connection from the Go service to the gateway (`/messaging/ws`, client token with `read` scope only), shared by all sessions, open only while at least one Live page is open. The browsers receive the events as Server-Sent Events. There is no polling fallback; where the gateway does not allow it, the page says so. | A push of value changes is the only way to see every change; polling would show only the last value of each datapoint. The gateway accepts `read` for `subscribe` and `read` since [#138](https://github.com/Noschvie/semantic-knx-gateway/issues/138) and requires `write` only for the `write` action, so the read-only principle (D2) holds in the gateway as well as in the code. One upstream connection keeps the gateway load independent of the number of users (as D11). The browser cannot send an `Authorization` header on a WebSocket, and SSE needs no new protocol on the proxy side. |
 
 ## 3. Information Architecture and Interaction
 
@@ -148,7 +163,7 @@ bottom edge.
 
 | Element | Content |
 |---|---|
-| Main navigation | **Overview** (start page), **Datapoints**, **Devices**, **Locations**, **Functions**, **Service**; the active entry is marked with `aria-current="page"`. On phones, a header with a menu button and a navigation drawer as in the syslog viewer. |
+| Main navigation | **Overview** (start page), **Live**, **Datapoints**, **Devices**, **Locations**, **Functions**, **Service**; the active entry is marked with `aria-current="page"`. On phones, a header with a menu button and a navigation drawer as in the syslog viewer. |
 | User menu | Name or initials, role, theme selection (light/dark/automatic), sign out. |
 | Breadcrumbs | Only from the third level: `Datapoints / <Name>` on the detail page, likewise `Devices / <Name>` and `Functions / <Name>`; for a location the path of the hierarchy, `Locations / <Building> / <Floor> / <Room>`. The first entry restores the search and page of the list, or the state of the tree. |
 | Labeling | "Read-only" note in the page header as in the syslog viewer. |
@@ -525,6 +540,71 @@ paging of 50 after the search, as in section 3.8.
    "Assignment not available". Gateways without the correction of #122
    answer `null` for every function (section 4.5).
 
+### 3.11 Live
+
+The "Live" page shows the value changes the gateway reports while the page is
+open, newest first. It is not a list of current values (that is the Datapoints
+page) and not a history (that is section 3.6): it starts **empty** when it is
+opened, says so ("Waiting for events"), and shows only what arrives afterwards.
+A short note on the page says where the current values are.
+
+**Header:** the state of the connection as text with a status dot, never by
+color alone: "Connecting", "Live since 14:03:12" (time in `TZ`),
+"Reconnecting" or "Not available" with the reason; the number of events
+received since the page was opened; the buttons Pause or Resume, Clear and,
+where trying again can help, Retry.
+
+**Filters,** both kept in the URL (`q`, `dpt`) like the other pages:
+
+- a substring search, case-insensitive, over name, group address and resource
+  ID of the datapoint;
+- a DPT selection (several allowed) listing the DPTs of the datapoint set with
+  their number of datapoints.
+
+A filter applies to the events already shown and to those that arrive. The page
+keeps the 500 newest events received since it was opened; older ones are
+dropped from the list and the page says how many.
+
+**Row:** time with milliseconds in `TZ`, name of the datapoint (resolved by
+resource ID in the datapoint set; for an ID that is not in the set the group
+address with the note "Not in the datapoint list"), group address, value
+formatted as in section 3.4 and the DPT of the event (`meta.dpt`), linked to the
+datapoint detail. A value of an unknown DPT or a DPT that differs from the
+datapoint's current one is shown as received. A new row is marked for a moment
+by more than color (a visible "new" marker) and without animation when the user
+prefers reduced motion. Rows are not announced by screen readers one by one;
+only changes of the connection state are announced.
+
+**Pause** keeps the list as it is and counts the events that arrive meanwhile
+("12 new events"); Resume shows them. **Clear** empties the list.
+
+**Connection behavior:**
+
+- The Go service opens its connection to the gateway when the first Live page
+  is opened and closes it 30 seconds after the last one has gone (D15). It
+  subscribes to all datapoints of the datapoint set and subscribes again to
+  those that are new after each refresh of the set.
+- When the connection breaks or the gateway closes it (code `4401`: the access
+  token has expired, section 4.6), the service obtains a token, reconnects
+  (delays of 1 s doubling up to 30 s) and subscribes again. The list then gets a
+  marker row: "Connection interrupted from 14:03:12 to 14:03:15; changes in
+  between are not shown." No value is read to fill the gap.
+- While the browser tab is hidden the page does not receive events (as D5, K9);
+  when it becomes visible again the same marker row shows the gap.
+- If the upgrade is rejected (`401` after one renewal of the token, `403`, `404`)
+  the page says "Live updates not available" with the reason, for example "The
+  gateway does not allow read-only live updates", and offers Retry; it does not
+  retry on its own and does not fall back to polling. A gateway older than the
+  correction [#138](https://github.com/Noschvie/semantic-knx-gateway/issues/138)
+  answers `403` to a read-only client (section 4.6).
+- An event for an ID the viewer does not know is shown with the group address
+  from `meta.ga`; an event without a usable value is shown as "Not available",
+  never as `0`.
+- Events pass to each browser through a bounded queue; a browser that cannot
+  keep up gets a marker "n events skipped" instead of blocking the others.
+
+The page never sends `write` and offers no control to write values.
+
 ## 4. API Contract and Project Findings
 
 ### 4.1 Existing Interfaces
@@ -737,6 +817,29 @@ describes the released state:
 | [#123](https://github.com/Noschvie/semantic-knx-gateway/issues/123) | `individualAddress` and further device attributes. Corrected with [#128](https://github.com/Noschvie/semantic-knx-gateway/pull/128) and [#130](https://github.com/Noschvie/semantic-knx-gateway/pull/130): `individualAddress` replaces `physAddr`, `core:mediaType` and `core:state` replace `mediaType` and `state`, and empty members are omitted | The viewer reads `individualAddress`, then `physAddr`; `mediaType` and `state` with or without the `core:` prefix. |
 | [#125](https://github.com/Noschvie/semantic-knx-gateway/issues/125) | nested spaces (a space in a room, rooms directly below a building with floors) are not read; devices and functions deleted in ETS remain. Corrected with [#127](https://github.com/Noschvie/semantic-knx-gateway/pull/127) | With an older gateway such locations are missing in the tree and their devices have no location; the viewer cannot detect this. With the correction, a room can contain rooms; the tree is not limited to three levels. |
 
+### 4.6 A7: WebSocket Subscription
+
+Verified on 2026-12-23 in the gateway's `development` branch (source and
+`SUBSCRIPTION-EXAMPLES.md`). The KNX IoT 3rd Party API names the endpoint
+`/messaging/ws` and the capability (subscribe to changes of value, read and
+write values) but does not define the message format; the OpenAPI file lists the
+scope `manage` for it. The gateway's behavior is a vendor definition.
+
+| Aspect | Behavior |
+|---|---|
+| Endpoint | `GET /messaging/ws` on the gateway host, **not** below `/api/v2`; `Sec-WebSocket-Protocol: gw.knx.org` is mandatory (`400` otherwise); `Authorization: Bearer` with a token of one of the scopes `read`, `write`, `manage` (`401` without a valid token, `403` otherwise). |
+| Scopes per action | `subscribe` and `read`: `read` (or `manage`); `write`: `write`. No scope includes another; a missing scope gives an `error` message with status `403` and the connection stays open. Corrected with [#138](https://github.com/Noschvie/semantic-knx-gateway/issues/138) ([#140](https://github.com/Noschvie/semantic-knx-gateway/pull/140)); before it, the upgrade needed `manage`. |
+| Subscribe | `{"action":"subscribe","items":[{"id":"<resource ID>","type":"datapoint"}]}`; answer `subscribed` with the newly subscribed IDs only; unknown and already subscribed IDs are skipped without a message, so the full list can be sent again. Only datapoints (no location, installation or node). There is no `unsubscribe`. |
+| Update | `{"type":"update","data":[{"id":"<resource ID>","type":"datapoint","attributes":{"value":…,"valueType":…,"timestamp":…},"meta":{"datapointId":…,"ga":…,"dpt":…}}]}`; the ID is the public resource ID of `GET /datapoints`. |
+| Heartbeat | a JSON message `{"type":"ping"}` every 30 seconds, no answer required. |
+| Token expiry | the server closes the connection with code `4401` ("Access token expired"); the client gets a new token, reconnects and subscribes again; values changed in between are available through `read` only. The access token lives 24 minutes by default (`OAUTH_ACCESS_TTL`). |
+| Lifetime | a subscription lasts as long as the connection and is not stored; it does not appear under `/subscriptions`. |
+
+The corrections are merged into `development` of the gateway and not part of a
+release yet (the latest is `v2026.12.18.2`). With such a gateway the upgrade of
+a `read`-only client answers `403`, and the Live page says it is not available
+(3.11). No version check is made; the answer decides.
+
 ## 5. Architecture, Security and Operation
 
 ```text
@@ -834,6 +937,13 @@ trust and rights concept.
   authorization leads to a visible error, not to an empty
   success state. Operating logs contain diagnostic information without
   credentials, tokens and unnecessary datapoint values.
+- The WebSocket connection to the gateway (D15) exists only on the server side
+  and uses the technical client with `read` scope; the code offers only the
+  actions `subscribe` and `read` and has no way to send `write`. The event
+  stream to the browser (`text/event-stream`) is behind the same session check
+  as every other page, is closed when the session ends and carries no token
+  and no gateway detail. Datapoint values on the Live page are not written to
+  the logs.
 
 Keycloak realm and client, authorized roles or groups, session and
 check intervals, optional reverse proxy, secret management and
@@ -847,7 +957,9 @@ The GUI is provided as the Docker container `ghcr.io/noschvie/semantic-knx-viewe
 `phylax-syslog-service` build images for `linux/amd64` and `linux/arm64`
 for `main`, `development`, feature branches and release tags. Operating configuration in addition to gateway and Keycloak: `TZ`
 (D6), cache duration of the metrics (D11) and threshold for
-`last-event` (section 3.3).
+`last-event` (section 3.3). The Live page (3.11) needs a reverse proxy that does
+not buffer or cut off a long response (`text/event-stream` with a heartbeat); a
+proxy in front of the gateway must allow WebSocket upgrades on `/messaging/ws`.
 
 ## 6. Quality Requirements and Acceptance Criteria
 
@@ -874,6 +986,8 @@ not yet a statement about the implementation status.
 | K16 | Devices, Locations and Functions show all entries of the gateway (in the reference installation 49 devices, 29 locations, 128 functions); a search finds a match on every page; a failed or partial read produces the incompleteness note, not "no matches". A relation that the gateway does not deliver shows "Assignment not available", never a guessed assignment, and leaves the rest of the page usable. |
 | K17 | The location tree shows building, floor and room as delivered by `childlocations`; two rooms with the same name on different floors are distinguishable; expanding, collapsing and the detail links work by keyboard with visible focus; the state of a node is not conveyed by an icon or color alone. A node whose children could not be read is marked, and none of its children appears as a root; a location that appears twice or in a cycle does not make the tree infinite. |
 | K18 | A function's datapoints, a device's datapoints and a datapoint's device and functions open the same resource ID on both sides; a function datapoint that is not in the datapoint set is marked as not resolved. With five concurrent sessions, the Go service reads each of the three sets at most once per cache duration. |
+| K19 | The Live page starts empty and shows a value change within a few seconds of its arrival at the gateway, newest first, with time, name, group address, value and DPT; the search and the DPT selection filter the shown and the arriving events and survive a reload through the URL. Pause, Resume and Clear work by keyboard with visible focus; the connection state is text, and only its changes are announced. A broken connection, a token expiry, a hidden tab and a skipped event each produce a marker row and no invented value; a gateway that rejects the read-only client produces "Live updates not available" with Retry, not polling and not an empty success state. |
+| K20 | With five sessions on the Live page the Go service holds one WebSocket connection to the gateway and subscribes each datapoint once; the connection closes after the last page has gone; the viewer sends no `write` action, and the gateway client token has the scope `read` only. |
 
 Performance targets for typical and large ETS projects, event rates and
 concretely supported browsers are to be defined before implementation planning
@@ -935,6 +1049,12 @@ based on real operating data.
    tree (D13). The viewer starts with what the gateway delivers today
    (functions, location tree, device list) and adds the relations when they
    are available.
+10. **Live page / A7:** Decided (2026-12-23): a Live page with the gateway's
+    WebSocket (D15), after the gateway accepted `read` for `subscribe` and
+    `read` ([#138](https://github.com/Noschvie/semantic-knx-gateway/issues/138)).
+    The page starts empty and shows changes only; there is no polling
+    fallback; no filter by location (the gateway cannot subscribe to a
+    location). A new gateway release is the prerequisite.
 
 ## 8. References
 

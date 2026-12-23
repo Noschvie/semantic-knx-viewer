@@ -220,6 +220,44 @@ Spec 3.8 to 3.10 and 4.5 (A6), decisions D12 to D14. Only routes of the KNX IoT 
 
 **Done when:** K16 and K17 are met after 8d, K18 after 8e.
 
+### Phase 9 — Live
+
+Spec 3.11 and 4.6 (A7), decision D15, criteria K19 and K20. A chronological list of value changes that starts empty; the only push feature of the viewer. One read-only WebSocket from the Go service to the gateway for all sessions, Server-Sent Events to the browsers, no polling fallback, no location filter. Every sub-phase adds its unit tests, fake-gateway cases, Playwright tests and visual snapshots (section 1). The new dependency is a Go WebSocket library (proposal: `github.com/coder/websocket`, checked for licence and maintenance before it is added) and `ws` as a dev dependency of the e2e mock.
+
+**9a — Gateway WebSocket client.**
+
+- [ ] New package `internal/live`: a client for `/messaging/ws` (subprotocol `gw.knx.org`, bearer token with scope `read`, `wss://` when the gateway URL is `https://`); the WebSocket URL is derived from the origin of `GATEWAY_URL`
+- [ ] Only the actions `subscribe` and `read` exist in the code; there is no `write`
+- [ ] Parsing of `welcome`, `subscribed`, `update`, `ping` and `error`; an update without a usable value becomes "Not available", never `0`
+- [ ] Token handling: a separate token source for the scope `read`; close code `4401` renews the token and reconnects at once; `401` after one renewal, `403` and `404` at the upgrade are permanent errors with a reason
+- [ ] Fake gateways (`gatewaytest`, `e2e/mock-gateway.js`) offer the endpoint, the scope check per action, updates triggered by the test, `4401` and a refusal of the upgrade
+
+**9b — Hub.**
+
+- [ ] One shared connection for all sessions, opened with the first page and closed 30 s after the last one (reference counting)
+- [ ] Subscribes to all datapoints of the datapoint set and repeats the subscribe after each refresh of the set (the gateway skips known IDs)
+- [ ] Reconnect with delays of 1 s doubling up to 30 s; gap marker with the times of the interruption; no value read to fill a gap
+- [ ] Distribution to subscribers through bounded queues; a slow subscriber gets "n events skipped" and never blocks the others
+- [ ] State of the connection (connecting, live since, reconnecting, not available with reason) for the page
+
+**9c — Page and event stream.**
+
+- [ ] Navigation: "Live" after Overview; check seven entries on small tablets (the top bar shows only the mark between 720 and 991 px)
+- [ ] SSE endpoint behind the session check (heartbeat comment about every 15 s, `X-Accel-Buffering: no`, closed when the session ends); works below a base path
+- [ ] Page: starts empty ("Waiting for events"), newest first, 500 events kept, row with time (ms, `TZ`), name by resource ID, group address, value as in spec 3.4, DPT and link to the detail
+- [ ] Filters `q` and `dpt` in the URL, applied to the buffer and to new events
+- [ ] Pause with a count of new events, Resume, Clear; a hidden tab closes the stream and shows the gap marker when visible again
+- [ ] Connection state as text and dot, only its changes announced; "new" marker without motion for `prefers-reduced-motion`
+
+**9d — Quality, documentation, release.**
+
+- [ ] Playwright: first event, filters, pause, reconnect marker, `4401`, rejected upgrade, hidden tab, base path, auth; contrast, keyboard and visual snapshots (light and dark, as for the other pages)
+- [ ] Load test: five sessions open on the Live page keep one connection to the mock gateway (K20) and the usual per-page request bound is unchanged
+- [ ] `docs/deployment.md`: no buffering and a long read timeout for `/live` events in the reverse proxy, WebSocket support for the gateway host (for Nginx Proxy Manager "Websockets Support"), the gateway release needed
+- [ ] README, CHANGELOG; release `v0.4.0`
+
+**Done when:** K19 and K20 are met. Phase 9 needs a gateway release that contains [gateway #138](https://github.com/Noschvie/semantic-knx-gateway/issues/138); it can be built and tested with the fakes before that, and against an older gateway the page says "Live updates not available".
+
 ## 5. Dependencies on the Gateway
 
 All gateway changes needed for phases 0 to 7 are released with [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18). Phase 8 works with that version and shows less where the gateway lacks relations (spec 4.5).
@@ -238,6 +276,8 @@ All gateway changes needed for phases 0 to 7 are released with [`v2026.12.18`](h
 | [gateway #121](https://github.com/Noschvie/semantic-knx-gateway/issues/121) standard relationship names, `/api/v2` links, OpenAPI base path | none (the viewer builds URLs itself) | merged ([#129](https://github.com/Noschvie/semantic-knx-gateway/pull/129)), not released yet |
 | [gateway #123](https://github.com/Noschvie/semantic-knx-gateway/issues/123) `individualAddress` and further device attributes | Phase 8d | merged ([#128](https://github.com/Noschvie/semantic-knx-gateway/pull/128), [#130](https://github.com/Noschvie/semantic-knx-gateway/pull/130) removes `physAddr`), not released yet; with older gateways the viewer falls back to `physAddr` |
 | [gateway #125](https://github.com/Noschvie/semantic-knx-gateway/issues/125) nested spaces, deleted devices and functions | Phase 8b to 8d: completeness of the tree and the lists | merged ([#127](https://github.com/Noschvie/semantic-knx-gateway/pull/127)), not released yet; not detectable by the viewer with older gateways |
+| [gateway #131](https://github.com/Noschvie/semantic-knx-gateway/issues/131) callbacks and WebSocket send the public resource ID | Phase 9: resolving an event to the datapoint | merged, not released yet |
+| [gateway #138](https://github.com/Noschvie/semantic-knx-gateway/issues/138) WebSocket scopes per action (`read` for `subscribe` and `read`), close with `4401` at token expiry ([#140](https://github.com/Noschvie/semantic-knx-gateway/pull/140), with [#139](https://github.com/Noschvie/semantic-knx-gateway/pull/139) scope validation) | Phase 9: read-only live updates (K19, K20) | merged, not released yet; with older gateways the upgrade of a `read` client is refused and the page says "Live updates not available" |
 
 None of these block 8a to 8d, but some limit what a phase can show with a gateway that lacks the correction. The limits are noted when the phase is closed:
 
@@ -271,6 +311,7 @@ The proposals below were reviewed and accepted on 2026-12-18. Items that change 
 | `v0.1.0` | Phases 0–5, 6a and 7: overview, service, datapoints, history of the last 24 hours (milestone `v0.1.0`: [#1](https://github.com/Noschvie/semantic-knx-viewer/issues/1)–[#7](https://github.com/Noschvie/semantic-knx-viewer/issues/7), [#9](https://github.com/Noschvie/semantic-knx-viewer/issues/9)) |
 | `v0.2.0` | Phase 6b: history ranges up to one calendar month (milestone `v0.2.0`: [#8](https://github.com/Noschvie/semantic-knx-viewer/issues/8)) |
 | `v0.3.0` | Phase 8: Devices, Locations (tree) and Functions; relations as far as the gateway delivers them |
+| `v0.4.0` | Phase 9: Live page (needs a gateway release with #138 for a working page) |
 
 `development` holds the current state and publishes the image tag `development`; releases are tagged on `main`.
 
@@ -285,3 +326,6 @@ The proposals below were reviewed and accepted on 2026-12-18. Items that change 
 | Daily aggregation from UTC hourly buckets | inexact days for some time zones | A5.4 or "approximate" marker |
 | Location tree needs one `childlocations` call per node (29 in the reference installation) | slow first load for large projects | shared cache with single-flight, partial result with a marked node instead of failing |
 | Gateway relation routes missing or wrong | structure pages show less than the standard allows | "Assignment not available" instead of guessed data, relations switched on per route (8e), issues at the gateway |
+| Gateway without the WebSocket scope correction (#138) | the Live page cannot connect with a `read` client | no fallback and no wider token: the page says "Live updates not available" with the reason and offers Retry; document the gateway release needed |
+| Reverse proxy buffers or cuts off long responses, or blocks WebSocket upgrades to the gateway | Live page stays silent or reconnects often | heartbeats on both legs, `X-Accel-Buffering: no`, notes in `docs/deployment.md` |
+| Gateway sends one event per telegram on a busy bus | load on the viewer and the browsers | bounded queues with "n events skipped", 500 rows in the page, one upstream connection |
