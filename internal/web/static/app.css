@@ -704,6 +704,16 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 .fact dt { color: var(--muted); font-size: var(--fs-small); }
 .fact dd { margin: 2px 0 0; font-size: var(--fs-body); overflow-wrap: anywhere; }
 
+/* Properties of the detail pages: the resource ID stays on one line, its 1fr
+   column grows to fit and the others share the rest. The path takes a whole
+   row. Phones keep the columns of .facts, where the ID may wrap. */
+.fact-wide { grid-column: 1 / -1; }
+@media (min-width: 45rem) {
+	.props { grid-template-columns: repeat(4, 1fr); }
+	.props .fact-id dd { white-space: nowrap; }
+}
+@media (min-width: 45rem) and (max-width: 61.99rem) { .props { grid-template-columns: repeat(3, 1fr); } }
+
 @media (max-width: 44.99rem) {
 	/* Dot, name and state on one line, the detail below the name. */
 	.check { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 2px; }

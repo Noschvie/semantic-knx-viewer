@@ -198,9 +198,9 @@ templ functionContent(v FunctionView) {
 	} else {
 		<section class="panel" aria-labelledby="fn-props-heading">
 			@panelHeading("Function", "fn-props-heading", "Properties")
-			<dl class="facts">
+			<dl class="facts props">
 				for _, fact := range v.Facts() {
-					<div class="fact"><dt>{ fact.Label }</dt><dd>{ fact.Value }</dd></div>
+					@propertyItem(fact)
 				}
 			</dl>
 		</section>

@@ -205,9 +205,9 @@ templ deviceContent(v DeviceView) {
 	} else {
 		<section class="panel" aria-labelledby="dev-props-heading">
 			@panelHeading("Device", "dev-props-heading", "Properties")
-			<dl class="facts">
+			<dl class="facts props">
 				for _, fact := range v.Facts() {
-					<div class="fact"><dt>{ fact.Label }</dt><dd>{ fact.Value }</dd></div>
+					@propertyItem(fact)
 				}
 			</dl>
 		</section>
