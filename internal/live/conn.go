@@ -252,3 +252,9 @@ func closeReason(err error) string {
 func (c *Conn) Close() error {
 	return c.ws.Close(websocket.StatusNormalClosure, "")
 }
+
+// CloseNow drops the connection without the closing handshake, for a
+// connection that is already broken or no longer wanted.
+func (c *Conn) CloseNow() error {
+	return c.ws.CloseNow()
+}
