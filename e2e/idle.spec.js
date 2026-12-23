@@ -6,6 +6,7 @@
 // live parts every 5 s. Reloads on the timer must not keep the session alive;
 // Retry is the user's own request and does.
 const { test, expect } = require('@playwright/test');
+const { emit } = require('./helpers');
 
 const gateway = 'http://127.0.0.1:4188';
 const idleTimeout = 60_000;
@@ -61,4 +62,42 @@ test('reloads on the timer do not keep the session alive, Retry does', async ({ 
   } finally {
     await request.post(`${gateway}/test/reset`);
   }
+});
+
+async function signInAt(page, path) {
+  await page.goto(path);
+  await page.getByRole('link', { name: 'Sign in with Keycloak' }).click();
+  await page.getByLabel('Username').fill('alice');
+  await page.getByLabel('Password').fill('test-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+test('an open Live page does not keep the session alive, also while events arrive', async ({ page, request }) => {
+  test.setTimeout(180_000);
+  await request.post(`${gateway}/test/reset`);
+  await signInAt(page, '/live?q=kitchen');
+  const signedIn = Date.now();
+  await expect(page.locator('[data-live-state]')).toContainText('Live since');
+
+  const heading = page.getByRole('heading', { name: 'Sign in', level: 1 });
+  for (let i = 0; i < 18 && !(await heading.isVisible()); i++) {
+    if (i < 10) await emit(request, { id: 'dp-120', value: String(i) });
+    await page.waitForTimeout(5000);
+  }
+  await expect(heading).toBeVisible();
+  expect(Date.now() - signedIn).toBeGreaterThanOrEqual(idleTimeout - 5_000);
+  await expect(page).toHaveURL(/\/live\?q=kitchen$/); // the sign-in returns here
+});
+
+test('signing out in another tab ends the Live page', async ({ page, context, request }) => {
+  await request.post(`${gateway}/test/reset`);
+  await signInAt(page, '/live');
+  await expect(page.locator('[data-live-state]')).toContainText('Live since');
+  const other = await context.newPage();
+  await other.goto('/service');
+  await other.locator('.usermenu > summary').click();
+  await other.locator('.usermenu').getByRole('button', { name: 'Sign out' }).click();
+  await expect(other.getByRole('heading', { name: 'Sign in', level: 1 })).toBeVisible();
+  // by the next event, the next reload of the status bar or the next heartbeat
+  await expect(page.getByRole('heading', { name: 'Sign in', level: 1 })).toBeVisible({ timeout: 20_000 });
 });

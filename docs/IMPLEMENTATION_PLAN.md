@@ -252,10 +252,11 @@ Spec 3.11 and 4.6 (A7), decision D15, criteria K19 and K20. A chronological list
 
 **9d — Quality, documentation, release.**
 
-- [ ] Playwright: first event, filters, pause, reconnect marker, `4401`, rejected upgrade, hidden tab, base path, auth; contrast, keyboard and visual snapshots (light and dark, as for the other pages)
-- [ ] Load test: five sessions open on the Live page keep one connection to the mock gateway (K20) and the usual per-page request bound is unchanged
-- [ ] `docs/deployment.md`: no buffering and a long read timeout for `/live` events in the reverse proxy, WebSocket support for the gateway host (for Nginx Proxy Manager "Websockets Support"), the gateway release needed
-- [ ] README, CHANGELOG; release `v0.4.0`
+- [x] Playwright: first event, filters, pause, reconnect marker, `4401`, rejected upgrade, hidden tab, base path, auth; contrast, keyboard and visual snapshots (light and dark, as for the other pages)
+- [x] Load test: five sessions open on the Live page keep one connection to the mock gateway (K20) and the usual per-page request bound is unchanged
+- [x] `docs/deployment.md`: no buffering for `/live/events` in the reverse proxy (the heartbeat of 15 s keeps the usual timeout of 60 s sufficient), WebSocket support for the gateway host (for Nginx Proxy Manager "Websockets Support"), the gateway release needed
+- [x] README, CHANGELOG
+- [ ] Release `v0.4.0`
 
 **Done when:** K19 and K20 are met. Phase 9 needs a gateway release that contains [gateway #138](https://github.com/Noschvie/semantic-knx-gateway/issues/138); it can be built and tested with the fakes before that, and against an older gateway the page says "Live updates not available".
 

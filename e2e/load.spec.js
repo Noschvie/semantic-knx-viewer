@@ -7,7 +7,7 @@
 // most once per cache period, however many sessions ask, and the viewer
 // must keep answering quickly.
 const { test, expect } = require('@playwright/test');
-const { watchConsole } = require('./helpers');
+const { emit, watchConsole } = require('./helpers');
 
 const gateway = 'http://127.0.0.1:4188';
 const ttlSeconds = 5;
@@ -68,5 +68,45 @@ test('five parallel sessions cost the gateway one request per path and cache per
   for (const [path, n] of Object.entries(counts)) {
     expect(n, `${path} within ${windowSeconds} s (${summary.join(', ')})`).toBeLessThanOrEqual(limits[path] ?? cap);
   }
+  expect(problems.flat()).toEqual([]);
+});
+
+// K20: the sessions on the Live page share one WebSocket of the viewer.
+test('five sessions on the Live page share one gateway connection', async ({ browser, request }, testInfo) => {
+  test.setTimeout(150_000);
+  const sockets = async () => (await request.get(`${gateway}/test/ws`)).json();
+  // connections of the viewers that earlier tests used close after 30 s
+  await expect.poll(async () => (await sockets()).clients, { timeout: 45_000, intervals: [1000] }).toBe(0);
+  await request.post(`${gateway}/test/reset`);
+
+  const contexts = await Promise.all(pages.map(() => browser.newContext({ baseURL: testInfo.project.use.baseURL })));
+  const sessions = await Promise.all(contexts.map((context) => context.newPage()));
+  const problems = sessions.map((page) => watchConsole(page));
+  await Promise.all(sessions.map((page) => page.goto('/live')));
+  for (const page of sessions) await expect(page.locator('[data-live-state]')).toContainText('Live since');
+  // one connection, each of the 130 datapoints subscribed once
+  await expect.poll(sockets).toMatchObject({ clients: 1, subscriptions: 130 });
+
+  for (let i = 0; i < windowSeconds; i++) {
+    await emit(request, { id: 'dp-120', value: String(20 + i), count: 5 });
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  for (const page of sessions) {
+    await expect(page.locator('[data-live-total]')).toHaveText(`${5 * windowSeconds} events since the page was opened`);
+    await expect(page.locator('.live-marker')).toHaveCount(0); // nothing skipped, nothing interrupted
+  }
+  expect(await sockets()).toMatchObject({ clients: 1, subscriptions: 130 });
+  const counts = await (await request.get(`${gateway}/test/requests`)).json();
+  const cap = Math.ceil(windowSeconds / ttlSeconds) + 2; // and the time to open five pages
+  expect(counts['/messaging/ws']).toBe(1);
+  for (const [path, n] of Object.entries(counts)) expect(n, path).toBeLessThanOrEqual(cap);
+
+  // four pages leave: the connection stays; the last one leaves: it closes
+  await Promise.all(contexts.slice(1).map((context) => context.close()));
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  expect((await sockets()).clients).toBe(1);
+  await contexts[0].close();
+  await expect.poll(async () => (await sockets()).clients, { timeout: 45_000, intervals: [1000] }).toBe(0);
+  expect(new Set((await sockets()).actions)).toEqual(new Set(['subscribe']));
   expect(problems.flat()).toEqual([]);
 });

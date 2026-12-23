@@ -11,19 +11,23 @@ Playwright tests of the viewer. `playwright.config.js` starts:
   `knx-viewer` and `bob` without it, password `test-password`), and a third
   viewer on `4187` with sign-in enabled against it, project `auth`;
 - `mock-gateway.js`, a mock semantic-knx-gateway (token, health, statistics, 130
-  datapoints, history events with ranges and paging) on
+  datapoints, history events with ranges and paging, value changes over a
+  WebSocket) on
   `4188` whose events are dated relative to now, and a fourth viewer on `4189`
   in front of it (`POLL_INTERVAL=5s`, `METRICS_CACHE_TTL=5s`), project
   `gateway`. `POST /test/scenario` with `{"fail": ["/api/v2/stats"]}` switches
-  endpoints to errors, `POST /test/reset` restores it;
+  endpoints to errors, `POST /test/reset` restores it. For the Live page,
+  `POST /test/emit` with `{"id": "dp-120", "value": "21.5"}` sends a value change,
+  `POST /test/ws-close` with `{"code": 4401}` closes the connections, the scenario
+  `{"refuseWs": 403}` refuses new ones and `GET /test/ws` counts them;
 - a fifth viewer on `4190` with sign-in, `SESSION_IDLE_TIMEOUT=1m` and the mock
-  gateway, project `auth-idle` (`idle.spec.js`, takes about 100 s): reloads on
-  the timer do not keep the session alive, Retry does;
+  gateway, project `auth-idle` (`idle.spec.js`, takes about 3 minutes): reloads on
+  the timer and an open Live page do not keep the session alive, Retry does;
 - further projects on the same servers: `contrast` (WCAG 2.2 AA contrast of text,
   control borders and focus rings, both themes, also on the sign-in viewer),
   `load` (five parallel sessions against `gateway`; gateway requests per cache
-  period and response times, K15), `webkit-ipad-portrait` and
-  `webkit-ipad-landscape` (the overview, datapoints and history flows in WebKit,
+  period and response times, K15; one gateway connection for the Live page, K20), `webkit-ipad-portrait` and
+  `webkit-ipad-landscape` (the overview, datapoints, history and Live flows in WebKit,
   touch), and the `visual-*` projects below. Keyboard operation and visible
   focus are in `keyboard.spec.js` (project `gateway`); the base path with data in
   `base-path.spec.js`.
@@ -125,7 +129,7 @@ The other projects:
 cd e2e
 npx playwright install chromium webkit   # once
 npx playwright test --project=contrast
-npx playwright test --project=load       # about 20 s
+npx playwright test --project=load       # about 2 minutes
 ```
 
 ## Load test
@@ -136,6 +140,10 @@ cache period and path (`/test/requests` of the mock gateway) and that 95 % of
 the fragments answer within one second. Two paths are allowed more on purpose:
 the single datapoint read of the detail page is not cached (one request per open
 page and poll), and the history of the two ranges are two cache entries.
+
+A second test opens the Live page in five sessions: the gateway sees one
+WebSocket with every datapoint subscribed once, every session gets every event,
+and the connection closes 30 seconds after the last page has gone.
 
 ```bash
 cd e2e
