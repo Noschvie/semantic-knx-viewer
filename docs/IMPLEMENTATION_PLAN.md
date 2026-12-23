@@ -243,12 +243,12 @@ Spec 3.11 and 4.6 (A7), decision D15, criteria K19 and K20. A chronological list
 
 **9c — Page and event stream.**
 
-- [ ] Navigation: "Live" after Overview; check seven entries on small tablets (the top bar shows only the mark between 720 and 991 px)
-- [ ] SSE endpoint behind the session check (heartbeat comment about every 15 s, `X-Accel-Buffering: no`, closed when the session ends); works below a base path
-- [ ] Page: starts empty ("Waiting for events"), newest first, 500 events kept, row with time (ms, `TZ`), name by resource ID, group address, value as in spec 3.4, DPT and link to the detail
-- [ ] Filters `q` and `dpt` in the URL, applied to the buffer and to new events
-- [ ] Pause with a count of new events, Resume, Clear; a hidden tab closes the stream and shows the gap marker when visible again
-- [ ] Connection state as text and dot, only its changes announced; "new" marker without motion for `prefers-reduced-motion`
+- [x] Navigation: "Live" after Overview; check seven entries on small tablets (the top bar shows only the mark between 720 and 991 px)
+- [x] SSE endpoint `/live/events` behind the session check (heartbeat event every 15 s with the viewer's time, so the page can tell a dead path and name the begin of a gap, `X-Accel-Buffering: no`, closed when the session ends); works below a base path
+- [x] Page: starts empty ("Waiting for events"), newest first, 500 events kept, row with time (ms, `TZ`), name by resource ID, group address, value as in spec 3.4, DPT and link to the detail
+- [x] Filters `q` and `dpt` in the URL, applied to the buffer and to new events
+- [x] Pause with a count of new events, Resume, Clear; a hidden tab closes the stream and shows the gap marker when visible again
+- [x] Connection state as text and dot, only its changes announced; "new" marker without motion for `prefers-reduced-motion`
 
 **9d — Quality, documentation, release.**
 

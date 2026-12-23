@@ -52,6 +52,9 @@ type Dependencies struct {
 	// Structure supplies devices, locations and functions; nil means no
 	// gateway is configured.
 	Structure Structure
+	// Live supplies the value changes of the Live page; nil means no gateway is
+	// configured.
+	Live LiveUpdates
 	// PollInterval is how often visible pages reload their live parts (D5);
 	// 30 seconds if zero.
 	PollInterval time.Duration
@@ -109,6 +112,9 @@ func NewHandler(deps Dependencies) http.Handler {
 	pages.HandleFunc("GET /datapoints", h.datapoints)
 	pages.HandleFunc("GET /datapoints/{id}", h.datapoint)
 	pages.HandleFunc("GET /service", h.service)
+	pages.HandleFunc("GET /live", h.live)
+	pages.HandleFunc("GET "+liveEventsPath, h.liveEvents)
+	pages.Handle("POST /live/retry", http.NewCrossOriginProtection().Handler(http.HandlerFunc(h.liveRetry)))
 	pages.HandleFunc("GET /devices", h.devices)
 	pages.HandleFunc("GET /devices/{id}", h.device)
 	pages.HandleFunc("GET /fragments/devices", h.devicesFragment)

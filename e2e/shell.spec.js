@@ -8,6 +8,7 @@ const { watchConsole, nav, expectTopBarFits } = require('./helpers');
 
 const pages = [
   { path: '/', name: 'Overview' },
+  { path: '/live', name: 'Live' },
   { path: '/datapoints', name: 'Datapoints' },
   { path: '/devices', name: 'Devices' },
   { path: '/locations', name: 'Locations' },
@@ -73,7 +74,7 @@ for (const width of [720, 768, 820, 960, 991, 992, 1180]) {
 test('desktop: the top bar lists the pages and marks the current one', async ({ page }) => {
   await page.goto('/datapoints');
   const links = page.getByRole('navigation', { name: 'Main' }).first().getByRole('link');
-  await expect(links).toHaveText(['Overview', 'Datapoints', 'Devices', 'Locations', 'Functions', 'Service']);
+  await expect(links).toHaveText(['Overview', 'Live', 'Datapoints', 'Devices', 'Locations', 'Functions', 'Service']);
   await expect(nav(page, 'Datapoints')).toHaveAttribute('aria-current', 'page');
   await expect(nav(page, 'Overview')).not.toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.ph')).toBeHidden();
@@ -110,7 +111,7 @@ test('keyboard: the skip link comes first and moves the focus to the content', a
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Semantic KNX Viewer home' })).toBeFocused();
-  for (const name of ['Overview', 'Datapoints', 'Devices', 'Locations', 'Functions', 'Service']) {
+  for (const name of ['Overview', 'Live', 'Datapoints', 'Devices', 'Locations', 'Functions', 'Service']) {
     await page.keyboard.press('Tab');
     await expect(nav(page, name)).toBeFocused();
   }
@@ -185,7 +186,7 @@ test.describe('phone header, drawer and account sheet', () => {
     const drawer = page.getByRole('dialog', { name: 'Navigation' });
     await burger.click();
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole('link')).toHaveText(['Overview', 'Datapoints', 'Devices', 'Locations', 'Functions', 'Service']);
+    await expect(drawer.getByRole('link')).toHaveText(['Overview', 'Live', 'Datapoints', 'Devices', 'Locations', 'Functions', 'Service']);
     await expect(drawer.getByRole('link', { name: 'Datapoints' })).toHaveAttribute('aria-current', 'page');
 
     // Escape closes it and gives the focus back to the menu button.

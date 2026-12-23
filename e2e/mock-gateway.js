@@ -9,7 +9,13 @@
 // midnight of Europe/Vienna, so a day that is cut at UTC instead of local time
 // shows on the wrong date. /test/scenario switches endpoints to errors or
 // slow answers, /test/requests lists the requests per path.
+// The WebSocket /messaging/ws (phase 9) follows the gateway: subprotocol, token,
+// subscribe with the newly subscribed IDs as answer, updates of subscribed
+// datapoints only. /test/emit sends an update, /test/ws-close closes the
+// connections with a code, /test/ws tells what was received, and the scenario
+// {"refuseWs": 403} refuses the upgrade.
 const http = require('node:http');
+const { WebSocketServer } = require('ws');
 
 const port = 4188;
 const clientId = 'semantic-knx-viewer';
@@ -340,6 +346,60 @@ function historyEvents(key, url, res) {
   });
 }
 
+const sockets = new WebSocketServer({ noServer: true, handleProtocols: (protocols) => (protocols.has('gw.knx.org') ? 'gw.knx.org' : false) });
+let wsActions = [];
+
+async function body(req) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  return JSON.parse(Buffer.concat(chunks).toString() || '{}');
+}
+
+function upgrade(req, socket, head) {
+  const path = new URL(req.url, `http://127.0.0.1:${port}`).pathname;
+  requests[path] = (requests[path] ?? 0) + 1;
+  const refuse = (status, text) => socket.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  if (path !== '/messaging/ws') return refuse(404, 'Not Found');
+  if (!(req.headers['sec-websocket-protocol'] ?? '').includes('gw.knx.org')) return refuse(400, 'Bad Request');
+  if (!tokens.has((req.headers.authorization ?? '').replace(/^Bearer /, ''))) return refuse(401, 'Unauthorized');
+  if (scenario.refuseWs) return refuse(scenario.refuseWs, 'Refused');
+  sockets.handleUpgrade(req, socket, head, (client) => {
+    client.subscribed = new Set();
+    client.send(JSON.stringify({ type: 'welcome', data: { protocol: 'gw.knx.org', path, scope: 'read' } }));
+    client.on('message', (data) => {
+      const { action, items = [] } = JSON.parse(data.toString());
+      wsActions.push(action);
+      if (action !== 'subscribe') return client.send(JSON.stringify({ type: 'error', errors: [{ status: '403', title: 'Forbidden' }] }));
+      const added = items.filter(({ id }) => datapointList.some((dp) => dp.id === id) && !client.subscribed.has(id));
+      for (const { id } of added) client.subscribed.add(id);
+      client.send(JSON.stringify({ type: 'subscribed', data: added }));
+    });
+  });
+}
+
+// Sends an update of a datapoint; count repeats it, dpt and value override the
+// mapped ones, unknown sends it for an ID that nobody knows.
+function emit({ id, value = '1', dpt, count = 1, unknown = false }) {
+  const dp = datapointList.find((d) => d.id === id);
+  let reached = 0;
+  for (const client of sockets.clients) {
+    if (!unknown && !client.subscribed.has(id)) continue;
+    reached++;
+    for (let i = 0; i < count; i++) {
+      client.send(JSON.stringify({
+        type: 'update',
+        data: [{
+          id,
+          type: 'datapoint',
+          attributes: { value, valueType: 'string', timestamp: new Date().toISOString() },
+          meta: { datapointId: dp?.meta.datapointId ?? 'GA-X', ga: dp?.meta.ga ?? '9/9/9', dpt: dpt ?? dp?.meta.dpt ?? '1.001' },
+        }],
+      }));
+    }
+  }
+  return reached;
+}
+
 async function route(req, res) {
   const url = new URL(req.url, `http://127.0.0.1:${port}`);
   const path = url.pathname;
@@ -349,6 +409,7 @@ async function route(req, res) {
   if (path === '/test/reset') {
     scenario = { fail: [], slowMs: 0 };
     requests = {};
+    wsActions = [];
     return json(res, 200, scenario);
   }
   if (path === '/test/scenario' && req.method === 'POST') {
@@ -356,6 +417,17 @@ async function route(req, res) {
     for await (const chunk of req) chunks.push(chunk);
     scenario = { fail: [], slowMs: 0, ...JSON.parse(Buffer.concat(chunks).toString() || '{}') };
     return json(res, 200, scenario);
+  }
+
+  if (path === '/test/emit' && req.method === 'POST') return json(res, 200, { reached: emit(await body(req)) });
+  if (path === '/test/ws-close' && req.method === 'POST') {
+    const { code } = await body(req);
+    for (const client of sockets.clients) client.close(code, 'test');
+    return json(res, 200, { ok: true });
+  }
+  if (path === '/test/ws') {
+    const clients = [...sockets.clients].filter((c) => c.readyState === c.OPEN);
+    return json(res, 200, { clients: clients.length, subscriptions: clients.reduce((n, c) => n + c.subscribed.size, 0), actions: wsActions });
   }
 
   requests[path] = (requests[path] ?? 0) + 1;
@@ -421,4 +493,5 @@ http
   .createServer((req, res) => {
     route(req, res).catch((error) => json(res, 500, { error: String(error) }));
   })
+  .on('upgrade', upgrade)
   .listen(port, '127.0.0.1');

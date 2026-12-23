@@ -76,6 +76,9 @@ type State struct {
 	// Reason is a text that is safe to show, for StateReconnecting and
 	// StateUnavailable, and while the hub waits for the datapoint list.
 	Reason string
+	// LostAt is when the changes stopped arriving, for StateReconnecting and
+	// StateUnavailable after a connection that was live; else zero.
+	LostAt time.Time
 }
 
 // ItemKind is the kind of an Item.
@@ -124,6 +127,7 @@ type Hub struct {
 	// everConnected and lostAt outlive a runner, so a gap is also marked when
 	// a refusal and Retry lie between the loss and the next connection.
 	everConnected bool
+	closed        bool
 	lostAt        time.Time // when an open connection was lost, until it is back
 }
 
@@ -179,6 +183,10 @@ func (h *Hub) Subscribe() *Subscription {
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.closed {
+		s.closeLocked()
+		return s
+	}
 	if h.grace != nil {
 		h.grace.Stop()
 		h.grace = nil
@@ -219,10 +227,12 @@ func (h *Hub) Retry() {
 	h.startLocked()
 }
 
-// Close stops the connection at once and closes all subscriptions.
+// Close stops the connection at once and closes all subscriptions; one opened
+// later is closed from the start.
 func (h *Hub) Close() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.closed = true
 	if h.grace != nil {
 		h.grace.Stop()
 		h.grace = nil
@@ -293,6 +303,9 @@ func (h *Hub) setState(r *runner, st State) {
 // setStateLocked passes a new state on. Since stays the begin of the state when
 // only the reason changes, as for a further failed attempt to reconnect.
 func (h *Hub) setStateLocked(st State) {
+	if st.Kind != StateConnected {
+		st.LostAt = h.lostAt
+	}
 	if st.Kind == h.state.Kind {
 		st.Since = h.state.Since
 		if st == h.state {

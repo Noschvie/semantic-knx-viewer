@@ -20,6 +20,7 @@ internal/gateway/          API client, token source, JSON:API decoding (gatewayt
 internal/dashboard/        shared statistics cache, daily aggregation, health derivation
 internal/datapoints/       full scan, search, paging, value formatting
 internal/history/          time ranges, history traversal, per-range cache
+internal/live/             WebSocket client of the gateway and the hub all Live pages share
 internal/structure/        cached lists of devices, locations and functions
 internal/web/              handlers, templ components, SVG charts, static files
 e2e/                       Playwright tests with mock gateway and mock OIDC provider
