@@ -21,6 +21,10 @@ Unreleased
 - The visual snapshots of the Service page no longer depend on the current date: "Oldest event" and "Most recent event" are masked. The tests of the phone size failed a few days after the images were created.
 - The visual snapshots of a function no longer depend on the time of day: the time of the datapoint list is a `<time>` element, which the snapshots hide.
 - A failed browser test no longer blocks the run for 30 seconds: CI uses Node.js 24 for the browser tests, because Playwright 1.56.1 hangs with Node.js 26 while it writes the trace.
+- The datapoints of a device show their name and group address in the right columns when the datapoint list is not available or does not contain them; the name was shown as the group address.
+- The Devices section of a location keeps loading when the location list is renewed during the check of the relation; it showed "Assignment not available" until the next regular refresh.
+- A location or device that could not be read as a relation offers Retry, like the lists.
+- The semantic context of a datapoint no longer says twice that nothing is derived from group addresses or names.
 
 0.2.0 (2026-12-19)
 ------------------

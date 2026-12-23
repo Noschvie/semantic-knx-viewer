@@ -70,7 +70,7 @@ func TestFunctionDatapointsListsWhatTheGatewayNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := gw.DatapointIDs()
-	if len(list) != 3 || list[0].ID != ids[0] || list[0].Title != "GA-1" || list[2].ID != gatewaytest.UnresolvedDatapointID {
+	if len(list) != 3 || list[0].ID != ids[0] || list[0].GA != "GA-1" || list[0].Name != "" || list[2].ID != gatewaytest.UnresolvedDatapointID {
 		t.Errorf("datapoints = %+v", list)
 	}
 	route := "GET /api/v2/functions/" + first.ID + "/datapoints"

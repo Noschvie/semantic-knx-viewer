@@ -57,6 +57,9 @@ func newRelatedLocation(e *structure.Entry, err error) RelatedLocation {
 	return RelatedLocation{Entry: e, Err: err}
 }
 
+// CanRetry reports that reading the location again can help.
+func (r RelatedLocation) CanRetry() bool { return failureCanRetry(r.Err) }
+
 // withTree sets the path of the location.
 func (r RelatedLocation) withTree(ts structure.TreeSnapshot) RelatedLocation {
 	if r.Entry != nil {
@@ -118,6 +121,9 @@ type RelatedOne struct {
 	Err   error
 }
 
+// CanRetry reports that reading the device again can help.
+func (r RelatedOne) CanRetry() bool { return failureCanRetry(r.Err) }
+
 // MemberList is the datapoints of a device or a function: what the gateway
 // lists, and the datapoint itself where the datapoint list has it.
 type MemberList struct {
@@ -133,8 +139,9 @@ type MemberList struct {
 // Member is a datapoint of a device or a function.
 type Member struct {
 	ID string
-	// GA is the title the gateway delivers, the group address.
-	GA       string
+	// Name and GA are what the relation itself delivers; the name is empty
+	// for the datapoints of a function.
+	Name, GA string
 	Resolved bool
 	DP       datapoints.Datapoint
 	Value    datapoints.Display
@@ -153,7 +160,7 @@ func newMemberList(list []structure.DatapointRef, err error, catalog datapoints.
 		}
 	}
 	for _, ref := range list {
-		member := Member{ID: ref.ID, GA: ref.Title}
+		member := Member{ID: ref.ID, Name: ref.Name, GA: ref.GA}
 		if dp, ok := byID[ref.ID]; ok {
 			member.Resolved, member.DP, member.Value = true, dp, dp.Display()
 		}

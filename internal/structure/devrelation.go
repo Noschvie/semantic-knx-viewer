@@ -117,7 +117,9 @@ func (d *devicesRelation) check(ctx context.Context) (devicesVerdict, bool) {
 	if d.key != snap.Fetched {
 		return verdictUnknown, true
 	}
-	return d.verdict, d.cur != nil
+	// Unknown means the probe is still running, or the one waited for belonged
+	// to an older location list: ask again.
+	return d.verdict, d.verdict == verdictUnknown
 }
 
 // probe reads the devices of the locations until one returns a device.

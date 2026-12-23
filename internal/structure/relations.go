@@ -18,10 +18,24 @@ import (
 var ErrNotAvailable = errors.New("structure: the assignment is not available")
 
 // DatapointRef is a datapoint as the list of a function or a device names it.
-// The gateway delivers the resource ID and, as title, only the group address.
 type DatapointRef struct {
-	ID    string
-	Title string
+	ID string
+	// Name is empty for the datapoints of a function: there the gateway
+	// delivers only the group address, as title.
+	Name string
+	GA   string
+}
+
+// decodeRef reads a datapoint of a relation. A device lists complete
+// datapoints with the name as title and the group address in the meta.
+func decodeRef(r gateway.Resource) DatapointRef {
+	title := clean(attributeTitle(r.Attributes), maxTextRunes)
+	var meta map[string]json.RawMessage
+	_ = json.Unmarshal(r.Meta, &meta)
+	if ga := clean(str(meta["ga"]), maxTextRunes); ga != "" {
+		return DatapointRef{ID: r.ID, Name: title, GA: ga}
+	}
+	return DatapointRef{ID: r.ID, GA: title}
 }
 
 // readOne reads the resource on the other end of a single-valued relation
@@ -97,11 +111,11 @@ func (s *Service) readRefs(ctx context.Context, kind, id, relation string) ([]Da
 	seen := map[string]bool{}
 	err := s.src.EachPage(ctx, gateway.Path(kind, id, relation), nil, gateway.MaxPageSize, func(col *gateway.Collection) error {
 		for _, r := range col.Data {
-			if seen[r.ID] {
+			if r.ID == "" || seen[r.ID] {
 				continue
 			}
 			seen[r.ID] = true
-			out = append(out, DatapointRef{ID: r.ID, Title: clean(attributeTitle(r.Attributes), maxTextRunes)})
+			out = append(out, decodeRef(r))
 		}
 		return nil
 	})
