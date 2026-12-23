@@ -443,6 +443,20 @@ func TestHubCloseEndsSubscriptions(t *testing.T) {
 	s.Close()
 }
 
+// A gateway that accepts the connection but never answers a subscribe: the
+// state says what is missing instead of "connecting" alone.
+func TestHubSaysThatTheGatewayDoesNotConfirm(t *testing.T) {
+	fake := gatewaytest.New(t, gatewaytest.WithDatapoints(2), gatewaytest.WithSilentWebSocket())
+	ids := &idSet{ids: fake.DatapointIDs()}
+	h := newHub(t, fake, ids, func(c *HubConfig) { c.AnswerWait = 30 * time.Millisecond })
+	s := h.Subscribe()
+	defer s.Close()
+	waitFor(t, "the reason", func() bool { return h.State().Reason != "" })
+	if st := h.State(); st.Kind != StateConnecting || st.Reason != "Waiting for the gateway to confirm the subscription." {
+		t.Errorf("state = %+v", st)
+	}
+}
+
 // eventAfterGap fails unless a gap comes before the next event.
 func eventAfterGap(t *testing.T, s *Subscription) Item {
 	t.Helper()

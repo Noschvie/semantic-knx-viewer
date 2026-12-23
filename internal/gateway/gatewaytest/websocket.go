@@ -25,6 +25,9 @@ const (
 // the read scope is refused with 403.
 func WithManageOnlyWebSocket() Option { return func(s *Server) { s.ws.manageOnly = true } }
 
+// WithSilentWebSocket makes the fake never answer a subscribe.
+func WithSilentWebSocket() Option { return func(s *Server) { s.ws.silent = true } }
+
 // WithWebSocketPing sets the interval of the heartbeat message, default 30s
 // as the gateway's.
 func WithWebSocketPing(d time.Duration) Option { return func(s *Server) { s.ws.ping = d } }
@@ -32,6 +35,7 @@ func WithWebSocketPing(d time.Duration) Option { return func(s *Server) { s.ws.p
 // wsState is the state of the WebSocket endpoint; its zero value works.
 type wsState struct {
 	manageOnly bool
+	silent     bool
 	ping       time.Duration
 
 	mu      sync.Mutex
@@ -243,6 +247,9 @@ func (s *Server) websocket(w http.ResponseWriter, r *http.Request, rec Request) 
 		s.ws.actions = append(s.ws.actions, msg.Action)
 		s.ws.mu.Unlock()
 
+		if s.ws.silent {
+			continue
+		}
 		switch msg.Action {
 		case "subscribe":
 			if len(msg.Items) == 0 {

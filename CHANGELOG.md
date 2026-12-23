@@ -25,6 +25,8 @@ Unreleased
 - The properties of a location, device, function or datapoint show the resource ID on one line, and the path of a location takes the full width of the panel (#49). Phones keep the wrapping, so the page does not scroll sideways. The visual snapshots of these pages change; new reference images are needed: run the workflow `Visual baselines` on the branch.
 
 ### Fixed
+- A tab that was open while the viewer was updated kept its old scripts and styles, because the navigation replaces only the content of the page. The Live page then stayed on "Connecting" for good. The next navigation of such a tab now loads the page in full.
+- "Connecting" on the Live page names the reason after five seconds: the gateway has not confirmed the subscription, or nothing arrives from the viewer (for example a proxy that buffers).
 - The visual snapshots of the Service page no longer depend on the current date: "Oldest event" and "Most recent event" are masked. The tests of the phone size failed a few days after the images were created.
 - The visual snapshots of a function no longer depend on the time of day: the time of the datapoint list is a `<time>` element, which the snapshots hide.
 - A failed browser test no longer blocks the run for 30 seconds: CI uses Node.js 24 for the browser tests, because Playwright 1.56.1 hangs with Node.js 26 while it writes the trace.
