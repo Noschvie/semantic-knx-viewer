@@ -29,6 +29,7 @@ Identifiers such as D6, A1 or K12 refer to the spec's design decisions (D), inte
 | Charts | Server-side SVG, no chart library, table alternative for every chart | D11 |
 | Sign-in | `coreos/go-oidc/v3`, `golang.org/x/oauth2` (Authorization Code with PKCE) | D3 |
 | Gateway token | `golang.org/x/oauth2/clientcredentials` | D2 |
+| Live updates | `github.com/coder/websocket` (ISC licence, no further dependencies) for the gateway WebSocket; Server-Sent Events to the browser with the standard library | D15 |
 | Storage | none; sessions and caches in memory | spec 5.2 |
 | Container | multi-stage build, `distroless/static:nonroot`, `healthcheck` subcommand | D9 |
 | Tests | Go tests with a fake gateway (`httptest`), Playwright for flows, visual snapshots, contrast and responsive layout | as `phylax-syslog-viewer` |
@@ -226,11 +227,11 @@ Spec 3.11 and 4.6 (A7), decision D15, criteria K19 and K20. A chronological list
 
 **9a — Gateway WebSocket client.**
 
-- [ ] New package `internal/live`: a client for `/messaging/ws` (subprotocol `gw.knx.org`, bearer token with scope `read`, `wss://` when the gateway URL is `https://`); the WebSocket URL is derived from the origin of `GATEWAY_URL`
-- [ ] Only the actions `subscribe` and `read` exist in the code; there is no `write`
-- [ ] Parsing of `welcome`, `subscribed`, `update`, `ping` and `error`; an update without a usable value becomes "Not available", never `0`
-- [ ] Token handling: a separate token source for the scope `read`; close code `4401` renews the token and reconnects at once; `401` after one renewal, `403` and `404` at the upgrade are permanent errors with a reason
-- [ ] Fake gateways (`gatewaytest`, `e2e/mock-gateway.js`) offer the endpoint, the scope check per action, updates triggered by the test, `4401` and a refusal of the upgrade
+- [x] New package `internal/live`: a client for `/messaging/ws` (subprotocol `gw.knx.org`, bearer token with scope `read`, `wss://` when the gateway URL is `https://`); the WebSocket URL is the gateway URL with its path prefix (`gateway.Client.WebSocketURL`)
+- [x] Only the action `subscribe` exists in the code; there is no `write`, and no `read` since no gap is filled
+- [x] Parsing of `welcome`, `subscribed`, `update` and `error`; heartbeats and other types are skipped; an event without a value is `HasValue() == false`, never `0`
+- [x] Token handling: the REST token (scope `read`) is shared through `gateway.Client.Token` and `RenewToken`; `401` at the upgrade renews once; close code `4401` is `ErrTokenExpired`; `401` after the renewal, `403` and `404` are permanent errors (`Retryable` is false); no message for 90 s is `ErrIdle`
+- [x] Fake gateway `gatewaytest`: endpoint with protocol, token and scope checks, `subscribe` as the gateway does it, `Emit`, closing with a code, token expiry, heartbeat, and a gateway before #138 (`WithManageOnlyWebSocket`). The Playwright mock `e2e/mock-gateway.js` and the `ws` dev dependency follow with 9c, where the first page uses them
 
 **9b — Hub.**
 
