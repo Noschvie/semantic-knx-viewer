@@ -6,7 +6,7 @@
 // focus shows it. The contrast of the focus ring is measured in
 // contrast.spec.js.
 const { test, expect } = require('@playwright/test');
-const { watchConsole } = require('./helpers');
+const { emit, watchConsole } = require('./helpers');
 
 const gateway = 'http://127.0.0.1:4188';
 
@@ -109,4 +109,40 @@ test('Retry of a failed history is operated with the keyboard', async ({ page, r
   await tabTo(page, retry);
   await page.keyboard.press('Space');
   await expect(page.locator('.hist-table tbody tr').first()).toBeVisible();
+});
+
+test('the Live page works with the keyboard', async ({ page, request }) => {
+  await page.goto('/live');
+  await expect(page.locator('[data-live-state]')).toContainText('Live since');
+  await emit(request, { id: 'dp-120', value: '20' });
+  const events = page.locator('.live-table tbody th');
+  await expect(events).toHaveCount(1);
+
+  await tabTo(page, page.getByRole('button', { name: 'Pause' }));
+  await page.keyboard.press('Space');
+  await emit(request, { id: 'dp-1', value: '1' });
+  await expect(page.locator('[data-live-info]')).toHaveText('Paused, 1 new event.');
+  await page.keyboard.press('Enter'); // the button keeps the focus as Resume
+  await expect(events).toHaveCount(2);
+
+  await tabTo(page, page.getByRole('searchbox', { name: 'Filter events' }));
+  await page.keyboard.type('living');
+  await expect(events).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Delete');
+  await tabTo(page, page.locator('#live-dpt summary'));
+  await page.keyboard.press('Enter');
+  await tabTo(page, page.getByRole('checkbox', { name: /^9\.001/ }));
+  await page.keyboard.press('Space');
+  await expect(events).toHaveText([/Kitchen temperature/]);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#live-dpt summary')).toBeFocused();
+
+  // new rows do not take the focus from a link in the list
+  await tabTo(page, events.getByRole('link', { name: 'Kitchen temperature' }));
+  await emit(request, { id: 'dp-120', value: '21' });
+  await expect(events).toHaveCount(2);
+  await expect(events.nth(1).getByRole('link')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/datapoints/dp-120');
 });

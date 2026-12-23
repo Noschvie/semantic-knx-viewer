@@ -5,7 +5,7 @@ The viewer runs as the Docker image `ghcr.io/noschvie/semantic-knx-viewer` for `
 ## Requirements
 
 - Docker with the Compose plugin.
-- [semantic-knx-gateway](https://github.com/Noschvie/semantic-knx-gateway) `v2026.12.18` or later, reachable from the container.
+- [semantic-knx-gateway](https://github.com/Noschvie/semantic-knx-gateway) `v2026.12.18` or later, reachable from the container. The Live page needs a release with [#138](https://github.com/Noschvie/semantic-knx-gateway/issues/138) and [#131](https://github.com/Noschvie/semantic-knx-gateway/issues/131); with an older one it says "Live updates not available", and the rest of the viewer works.
 - A Keycloak realm. The viewer is not meant to be published without sign-in.
 - Optional, for access from the internet or with a host name: a reverse proxy with TLS, for example Nginx Proxy Manager. Keycloak requires `https` for real installations, and the session cookies are `Secure`.
 
@@ -112,7 +112,7 @@ Example: `https://home.example.com/knx/`, where `home.example.com` already serve
 - The viewer sets its own security headers (Content-Security-Policy, `X-Frame-Options: DENY` and others). Do not add conflicting ones.
 - Pages answer with `Cache-Control: no-store`; static files are cached by the browser, and their URLs change with every release. Do not add a proxy cache for the viewer.
 - Pages reload parts of themselves every `POLL_INTERVAL`; a proxy timeout of the usual 60 seconds is enough. The Live page keeps one response open (`/live/events`); it sends a heartbeat every 15 seconds, so the same timeout is enough, and `X-Accel-Buffering: no`, so Nginx passes events on at once. A proxy that ignores this header must not buffer that path.
-- The viewer itself opens a WebSocket to the gateway (`GATEWAY_URL`, path `/messaging/ws`) while a Live page is open. If a proxy stands between them, it must support WebSockets for the gateway host.
+- The viewer itself opens a WebSocket to the gateway (`GATEWAY_URL`, path `/messaging/ws`) while a Live page is open. If a proxy stands between them, it must support WebSockets for the gateway host (Nginx Proxy Manager: switch on **Websockets Support** in the Proxy Host of the gateway) and keep the connection open for more than 30 seconds without traffic; the gateway sends a heartbeat every 30 seconds.
 - The health check always uses `http://<HTTP_ADDR>/healthz` inside the container, also with a base path.
 
 ## Operation
@@ -136,6 +136,9 @@ Example: `https://home.example.com/knx/`, where `home.example.com` already serve
 | The container restarts while long histories are open, `docker inspect` shows `OOMKilled` | The memory limit is too small for the history cache. Keep the 384 MB of `docker-compose.yml`, with `GOMEMLIMIT` about 80 MB below it. |
 | Everything reads "Not available", the status is "Unknown" | `GATEWAY_URL` is empty, or the gateway is unreachable, or `GATEWAY_CLIENT_ID` / `GATEWAY_CLIENT_SECRET` do not match the gateway's `OAUTH_CLIENTS`. The reason is shown with each figure and in the log (without secrets). |
 | Links or the style sheet fail below a path (404) | `BASE_PATH` and the proxy disagree: the proxy strips the prefix, or `BASE_PATH` is missing. The proxy must keep `/knx`. |
+| The Live page says "Live updates not available" | The gateway refused the WebSocket. "does not allow read-only live updates": it is older than #138, or the client in `OAUTH_CLIENTS` lacks the scope `read`. "does not offer live updates": `/messaging/ws` is not reachable at `GATEWAY_URL`, for example because a proxy passes only `/api` and `/oauth`. Another reason: a proxy between viewer and gateway does not support WebSockets. Press Retry after the change. |
+| The Live page stays on "Reconnecting", the rest works | The WebSocket to the gateway cannot be opened or breaks again and again: a proxy in between answers with an error or closes the connection. The log of the viewer says which (`live connection failed` or `live connection lost`). Point `GATEWAY_URL` at the gateway directly to rule the proxy out. |
+| The Live page is "Live" but events arrive late, in batches | A proxy in front of the viewer buffers `/live/events`. Switch off buffering for that path. |
 | Times are one or two hours off | `TZ` is not set; the default is `UTC`. |
 | The history is cut off or says it may be incomplete | The gateway answered with errors part way, or the range holds more than 1,000,000 events. The table shows what was read. |
 | "Not available" for the 31-day chart only | The gateway failed on that request, or took longer than 30 seconds (or `GATEWAY_TIMEOUT`, if longer) to count the events of the month; it is retried after one minute at the earliest. With a gateway before `v2026.12.18.1` the request also runs the expensive summary queries; update the gateway. |
