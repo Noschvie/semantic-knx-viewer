@@ -235,11 +235,11 @@ Spec 3.11 and 4.6 (A7), decision D15, criteria K19 and K20. A chronological list
 
 **9b — Hub.**
 
-- [ ] One shared connection for all sessions, opened with the first page and closed 30 s after the last one (reference counting)
-- [ ] Subscribes to all datapoints of the datapoint set and repeats the subscribe after each refresh of the set (the gateway skips known IDs)
-- [ ] Reconnect with delays of 1 s doubling up to 30 s; gap marker with the times of the interruption; no value read to fill a gap
-- [ ] Distribution to subscribers through bounded queues; a slow subscriber gets "n events skipped" and never blocks the others
-- [ ] State of the connection (connecting, live since, reconnecting, not available with reason) for the page
+- [x] One shared connection for all sessions, opened with the first page and closed 30 s after the last one (reference counting)
+- [x] Subscribes to all datapoints of the datapoint set and repeats the subscribe after each refresh of the set (the gateway skips known IDs)
+- [x] Reconnect with delays of 1 s doubling up to 30 s; gap marker with the times of the interruption; no value read to fill a gap
+- [x] Distribution to subscribers through bounded queues; a slow subscriber gets "n events skipped" and never blocks the others
+- [x] State of the connection (connecting, live since, reconnecting, not available with reason) for the page
 
 **9c — Page and event stream.**
 

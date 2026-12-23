@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -71,6 +72,7 @@ type Config struct {
 type Conn struct {
 	ws          *websocket.Conn
 	idleTimeout time.Duration
+	lastRead    atomic.Int64 // Unix nanoseconds
 }
 
 // Dial opens the connection. A failure is a *gateway.Error: unauthorized,
@@ -112,7 +114,9 @@ func Dial(ctx context.Context, cfg Config) (*Conn, error) {
 		return nil, &gateway.Error{Kind: gateway.KindInvalid}
 	}
 	ws.SetReadLimit(readLimit)
-	return &Conn{ws: ws, idleTimeout: idle}, nil
+	c := &Conn{ws: ws, idleTimeout: idle}
+	c.lastRead.Store(time.Now().UnixNano())
+	return c, nil
 }
 
 // dialOnce sends one upgrade request. status is the HTTP status of a refused
@@ -224,10 +228,16 @@ func (c *Conn) Next(ctx context.Context) (Message, error) {
 			}
 			return Message{}, c.readError(ctx, err)
 		}
+		c.lastRead.Store(time.Now().UnixNano())
 		if msg, ok := decodeMessage(data); ok {
 			return msg, nil
 		}
 	}
+}
+
+// Quiet returns how long ago the last message, heartbeats included, arrived.
+func (c *Conn) Quiet() time.Duration {
+	return time.Since(time.Unix(0, c.lastRead.Load()))
 }
 
 func (c *Conn) readError(ctx context.Context, err error) error {
@@ -251,4 +261,10 @@ func closeReason(err error) string {
 // Close ends the connection and releases it.
 func (c *Conn) Close() error {
 	return c.ws.Close(websocket.StatusNormalClosure, "")
+}
+
+// CloseNow drops the connection without the closing handshake, for a
+// connection that is already broken or no longer wanted.
+func (c *Conn) CloseNow() error {
+	return c.ws.CloseNow()
 }

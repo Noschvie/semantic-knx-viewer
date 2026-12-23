@@ -16,7 +16,11 @@ import (
 
 func newGateway(t *testing.T, opts ...gatewaytest.Option) (*gatewaytest.Server, *gateway.Client) {
 	t.Helper()
-	fake := gatewaytest.New(t, opts...)
+	return newGatewayFor(t, gatewaytest.New(t, opts...))
+}
+
+func newGatewayFor(t *testing.T, fake *gatewaytest.Server) (*gatewaytest.Server, *gateway.Client) {
+	t.Helper()
 	gw, err := gateway.New(gateway.Config{
 		BaseURL:      fake.URL,
 		ClientID:     gatewaytest.ClientID,
