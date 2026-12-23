@@ -3,7 +3,7 @@
 
 // Package gatewaytest is a fake semantic-knx-gateway for tests. It speaks the
 // parts of the REST API the viewer uses (token endpoint, datapoints, devices,
-// locations, functions, health)
+// locations, functions, health) and the WebSocket for value changes (Emit),
 // with answers shaped like the real gateway's, and can be scripted to fail,
 // answer slowly or drop connections.
 //
@@ -119,6 +119,7 @@ type Server struct {
 	locations  []map[string]any
 	functions  []map[string]any
 	history    map[string][]HistoryEvent
+	ws         wsState
 	tokenTTL   int
 	tokens     map[string]time.Time
 	issued     int
@@ -256,6 +257,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case route == tokenRoute:
 		s.token(w, r, rec)
+	case r.URL.Path == websocketPath:
+		s.websocket(w, r, rec)
 	case !rec.Authorized:
 		w.Header().Set("WWW-Authenticate", `Bearer realm="KNX IoT", error="invalid_token"`)
 		writeJSON(w, http.StatusUnauthorized, "application/vnd.api+json", errorBody(401, "Unauthorized", "The provided Bearer token is invalid or has expired."))

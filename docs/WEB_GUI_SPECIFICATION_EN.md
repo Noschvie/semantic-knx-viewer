@@ -939,7 +939,7 @@ trust and rights concept.
   credentials, tokens and unnecessary datapoint values.
 - The WebSocket connection to the gateway (D15) exists only on the server side
   and uses the technical client with `read` scope; the code offers only the
-  actions `subscribe` and `read` and has no way to send `write`. The event
+  action `subscribe` and has no way to send `write` or `read`. The event
   stream to the browser (`text/event-stream`) is behind the same session check
   as every other page, is closed when the session ends and carries no token
   and no gateway detail. Datapoint values on the Live page are not written to
