@@ -213,7 +213,7 @@ templ deviceContent(v DeviceView) {
 		</section>
 		<section class="panel" aria-labelledby="dev-loc-heading">
 			@panelHeading("Location", "dev-loc-heading", "Location of the device")
-			@placeBody(v.Place)
+			@placeBody(v.Place, "device")
 		</section>
 		<section class="panel" aria-labelledby="dev-dps-heading">
 			@panelHeading("Datapoints", "dev-dps-heading", "Datapoints of the device")

@@ -4,6 +4,7 @@
 package web
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -68,6 +69,30 @@ func TestDevicePageKeepsTheRestWhenARelationFails(t *testing.T) {
 		t.Errorf("status = %s", resp.Status)
 	}
 	assertContains(t, body, `<h1>Dimmaktor 1</h1>`, `Not available`, `Wohnen`, `data-refresh-now="device"`)
+}
+
+// The datapoints of a device come with their name and group address, so both
+// are shown in their own column when the datapoint list is not available.
+func TestDeviceDatapointsWithoutTheDatapointList(t *testing.T) {
+	gw := gatewaytest.New(t, gatewaytest.WithRelations())
+	gw.Always("GET /api/v2/datapoints", gatewaytest.Respond(503))
+	_, body := get(t, dpHandler(t, gw, ""), "/devices/"+dimmerID)
+	ga := regexp.MustCompile(`data-label="Group address" class="mono">([^<]*)<`).FindAllStringSubmatch(body, -1)
+	if len(ga) != 2 {
+		t.Fatalf("group addresses = %v, want 2", ga)
+	}
+	for _, m := range ga {
+		if !regexp.MustCompile(`^\d+/\d+/\d+$`).MatchString(m[1]) {
+			t.Errorf("group address column = %q", m[1])
+		}
+	}
+}
+
+func TestAFailedSingleRelationOffersRetry(t *testing.T) {
+	gw := gatewaytest.New(t, gatewaytest.WithRelations())
+	gw.Always("GET /api/v2/devices/"+dimmerID+"/location", gatewaytest.Respond(503))
+	_, body := get(t, dpHandler(t, gw, ""), "/devices/"+dimmerID)
+	assertContains(t, body, `The location could not be read.`, `data-refresh-now="device">Retry`)
 }
 
 func TestRelationsOnTheFunctionPage(t *testing.T) {

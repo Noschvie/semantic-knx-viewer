@@ -13,11 +13,14 @@ templ notAssigned() {
 }
 
 // placeBody is the location of a device or a function: its path in the
-// hierarchy, every part linked.
-templ placeBody(p RelatedLocation) {
+// hierarchy, every part linked. key names the Retry button of a failure.
+templ placeBody(p RelatedLocation, key string) {
 	if p.Err != nil {
 		<p class="dp-none">The location could not be read.</p>
 		<p class="retrieved">{ failureMessage(p.Err) }</p>
+		if p.CanRetry() {
+			<button type="button" class="button secondary" data-refresh-now={ key }>Retry</button>
+		}
 	} else if p.Entry == nil {
 		@notAssigned()
 	} else if len(p.Path) > 0 {
@@ -65,6 +68,9 @@ templ relatedDeviceBody(r RelatedOne) {
 	if r.Err != nil {
 		<p class="dp-none">The device could not be read.</p>
 		<p class="retrieved">{ failureMessage(r.Err) }</p>
+		if r.CanRetry() {
+			<button type="button" class="button secondary" data-refresh-now="datapoint">Retry</button>
+		}
 	} else if r.Entry == nil {
 		@notAssigned()
 	} else {
@@ -135,14 +141,22 @@ templ memberRow(m MemberList, item Member) {
 			</td>
 		} else {
 			<th scope="row" data-label="Name">
-				if m.Ready() {
+				if item.Name != "" {
+					{ item.Name }
+				} else if m.Ready() {
 					<span class="dp-none">Not in the datapoint list</span>
 				} else {
 					<span class="dp-none">Name not available yet</span>
 				}
 			</th>
 			<td data-label="Group address" class="mono">{ item.GA }</td>
-			<td data-label="Type"><span class="dp-none">Not available</span></td>
+			<td data-label="Type">
+				if m.Ready() && item.Name != "" {
+					<span class="dp-none">Not in the datapoint list</span>
+				} else {
+					<span class="dp-none">Not available</span>
+				}
+			</td>
 			<td data-label="Current value"><span class="dp-none">Not available</span></td>
 		}
 	</tr>

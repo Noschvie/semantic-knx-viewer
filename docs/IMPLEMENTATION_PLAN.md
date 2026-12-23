@@ -176,15 +176,13 @@ Issue: [#9](https://github.com/Noschvie/semantic-knx-viewer/issues/9)
 - [x] Visual snapshots of all pages in both themes (reference images `*-linux.png` from the `Visual baselines` workflow; `test.yml` fails without them)
 - [x] Load test with five parallel sessions against the fake gateway: number of gateway requests per cache period (K15) and response times
 - [x] Documentation: `docs/configuration.md`, `docs/deployment.md` (including Nginx Proxy Manager and Keycloak client), `docs/development.md`
-- [ ] Release `v0.1.0` with images for both architectures
+- [x] First release with images for both architectures: `v0.2.0` (`v0.1.0` was skipped)
 
 **Done when:** all acceptance criteria planned for the release are met and documented.
 
 ### Phase 8 — Devices, Locations and Functions
 
 Spec 3.8 to 3.10 and 4.5 (A6), decisions D12 to D14. Only routes of the KNX IoT 3rd Party API are used; no `/semantic/*` and no vendor filters. Every sub-phase adds its unit tests, fake-gateway cases, Playwright tests and visual snapshots (section 1).
-
-- [ ] Create one tracking issue per sub-phase (8a to 8e, milestone `v0.3.0`) and link it at the sub-phase
 
 **8a — Foundation.**
 
