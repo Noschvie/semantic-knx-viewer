@@ -170,6 +170,37 @@ test('the detail page shows properties, child locations, devices and functions',
   expect(problems).toEqual([]);
 });
 
+// Whether the text of an element is on one line, by the vertical middle of its
+// parts: links and separators on one line differ in height.
+const onOneLine = (locator) => locator.evaluate((el) => {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const middles = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => (r.top + r.bottom) / 2);
+  return middles.length > 0 && Math.max(...middles) - Math.min(...middles) < 6;
+});
+
+test('resource ID and path stay on one line, phones do not scroll sideways', async ({ page }) => {
+  const paths = [
+    `/locations/${locationId(ids.pantryGround)}`,
+    '/devices/d0000000-0003-4000-8000-000000000003',
+    '/functions/f0000000-0001-4000-8000-000000000001',
+  ];
+  for (const width of [1440, 1080, 992, 768, 720, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of paths) {
+      await page.goto(path);
+      const id = page.locator('.fact-id dd');
+      await expect(id).toHaveText(path.split('/').pop());
+      if (width >= 720) expect(await onOneLine(id), `${path} at ${width}`).toBe(true);
+      if (width >= 720 && path.startsWith('/locations')) {
+        expect(await onOneLine(page.locator('.loc-path')), `path at ${width}`).toBe(true);
+      }
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `${path} at ${width}`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
 test('an unknown location is a 404 with a way back', async ({ page }) => {
   const response = await page.goto('/locations/does-not-exist?q=bath');
   expect(response.status()).toBe(404);

@@ -17,6 +17,9 @@ Unreleased
 - **Visual snapshots of the shell** (#38): the top bar (or the phone header), the open drawer on the phone and the status bar are compared on their own, in both themes and at every reference size, with a strict limit of 30 pixels (`shell-*` images; the time zone of the status bar is masked because its UTC offset follows daylight saving time). The full-page comparison now uses an absolute limit of 100 pixels instead of a ratio of 0.2 %, which allowed about 4,100 pixels at 1920×1080, so a changed link or a covered brand name no longer hides in a tall page. New reference images are needed: run the workflow `Visual baselines` on the branch.
 - **Dependabot**: weekly pull requests for Go modules, Docker base images and GitHub Actions. Playwright and templ are updated by hand (`docs/development.md`, "Dependency updates").
 
+### Changed
+- The properties of a location, device, function or datapoint show the resource ID on one line, and the path of a location takes the full width of the panel (#49). Phones keep the wrapping, so the page does not scroll sideways. The visual snapshots of these pages change; new reference images are needed: run the workflow `Visual baselines` on the branch.
+
 ### Fixed
 - The visual snapshots of the Service page no longer depend on the current date: "Oldest event" and "Most recent event" are masked. The tests of the phone size failed a few days after the images were created.
 - The visual snapshots of a function no longer depend on the time of day: the time of the datapoint list is a `<time>` element, which the snapshots hide.

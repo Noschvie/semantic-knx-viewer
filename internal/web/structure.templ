@@ -15,3 +15,9 @@ templ structureProgress(v StructureView) {
 		}
 	</div>
 }
+
+// propertyItem is one property of a detail page. A resource ID is marked, so
+// the style sheet can keep it on one line.
+templ propertyItem(fact Fact) {
+	<div class={ "fact", templ.KV("fact-id", fact.Label == "Resource ID") }><dt>{ fact.Label }</dt><dd>{ fact.Value }</dd></div>
+}

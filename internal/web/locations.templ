@@ -234,11 +234,11 @@ templ locationContent(v LocationView) {
 	} else {
 		<section class="panel" aria-labelledby="loc-props-heading">
 			@panelHeading("Location", "loc-props-heading", "Properties")
-			<dl class="facts">
+			<dl class="facts props">
 				for _, fact := range v.Facts() {
-					<div class="fact"><dt>{ fact.Label }</dt><dd>{ fact.Value }</dd></div>
+					@propertyItem(fact)
 				}
-				<div class="fact">
+				<div class="fact fact-wide">
 					<dt>Path</dt>
 					<dd>
 						switch {

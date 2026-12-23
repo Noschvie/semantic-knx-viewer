@@ -215,9 +215,9 @@ templ datapointContent(v DatapointView) {
 		</section>
 		<section class="panel" aria-labelledby="dp-props-heading">
 			@panelHeading("Datapoint", "dp-props-heading", "Properties")
-			<dl class="facts">
+			<dl class="facts props">
 				for _, fact := range v.Facts() {
-					<div class="fact"><dt>{ fact.Label }</dt><dd>{ fact.Value }</dd></div>
+					@propertyItem(fact)
 				}
 			</dl>
 			<p class="retrieved">“Writable” is a property reported by the gateway. This viewer never writes.</p>
