@@ -1,0 +1,77 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+// LivePage is the list of value changes since the page was opened (spec
+// 3.11). It starts empty; app.js opens the stream and draws the rows. Only the
+// state of the connection is announced, not the rows.
+templ LivePage(meta PageMeta, v LiveView) {
+	@Layout(meta) {
+		@pageHeading("", "Live", "Value changes as the gateway reports them, newest first.")
+		if !v.Configured {
+			<section class="panel" aria-label="Live">
+				<p class="live-state"><span class="status-indicator unknown" aria-hidden="true"></span><strong>Live updates not available</strong></p>
+				<p class="empty-hint">No gateway is configured.</p>
+			</section>
+		} else {
+			<noscript>
+				<div class="dp-note"><p>The Live page needs JavaScript.</p></div>
+			</noscript>
+			<div
+				id="live"
+				data-live-url={ appURL(ctx, liveEventsPath) }
+				data-live-retry-url={ appURL(ctx, "/live/retry") }
+				data-live-check-url={ appURL(ctx, "/fragments/status") }
+			>
+				<div class="live-head">
+					<p class="live-state" role="status">
+						<span class="status-indicator muted" data-live-dot aria-hidden="true"></span>
+						<strong data-live-state>Connecting</strong>
+						<span data-live-reason></span>
+					</p>
+					<p class="live-total" data-live-total>0 events since the page was opened</p>
+					<div class="live-actions">
+						<button type="button" class="button secondary" data-live-retry hidden>Retry</button>
+						<button type="button" class="button secondary" data-live-pause>Pause</button>
+						<button type="button" class="button secondary" data-live-clear>Clear</button>
+					</div>
+				</div>
+				<form class="dp-search live-filter" role="search" action={ appURL(ctx, "/live") } hx-boost="false" data-live-filter>
+					<label class="sr-only" for="live-q">Filter events</label>
+					<input id="live-q" class="dp-search-input" type="search" name="q" value={ v.Query } maxlength="100" placeholder="Filter by name, group address or ID" autocomplete="off"/>
+					<details id="live-dpt" class="live-dpt" data-menu>
+						<summary class="button secondary" data-live-dpt-label>DPT: all</summary>
+						<fieldset class="live-dpt-menu">
+							<legend>Show only these DPTs</legend>
+							<div class="live-dpt-list" data-live-dpts>
+								<p class="empty-hint">The datapoints are being read.</p>
+							</div>
+						</fieldset>
+					</details>
+					<button type="button" class="button secondary" data-live-reset hidden>Clear filter</button>
+				</form>
+				<p class="dp-count" data-live-info hidden></p>
+				<table class="dp-table live-table" data-live-table hidden>
+					<caption class="sr-only">Value changes, newest first</caption>
+					<thead>
+						<tr>
+							<th scope="col">Time</th>
+							<th scope="col">Name</th>
+							<th scope="col">Value</th>
+							<th scope="col">Type</th>
+							<th scope="col">Group address</th>
+						</tr>
+					</thead>
+					<tbody data-live-rows></tbody>
+				</table>
+				<section class="panel live-empty" data-live-empty>
+					<p class="empty-hint" data-live-empty-text>Waiting for events</p>
+				</section>
+			</div>
+			<p class="retrieved">
+				This list starts empty and shows only what changes while the page is open. The current values are on the page <a class="live-link" href={ appURL(ctx, "/datapoints") }>Datapoints</a>.
+			</p>
+		}
+	}
+}

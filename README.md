@@ -19,6 +19,7 @@ Implemented:
   - Events per hour (last 24 hours) and events per day (last 31 days) as server-rendered SVG charts, each also available as a table
   - The five most active datapoints of the last 24 hours, linked to their detail page
 - **Service page** with the gateway's individual health checks (API, database, KNX connection, semantic layer, age of the last event)
+- **Live**: the value changes since the page was opened, newest first, with search, DPT selection and pause; pushed by the gateway over one read-only connection for all sessions (needs a gateway with [#138](https://github.com/Noschvie/semantic-knx-gateway/issues/138))
 - **Datapoints**: list with search across name, group address, DPT and ID, and a detail page with the current value and properties
 - **History** on the detail page for 24 hours, 7 days, 1 month or a custom range up to one calendar month (entered in `TZ`; ambiguous or non-existent local times at daylight saving changes are rejected): a step chart where the type allows it (reduced to time slices for very many events, the table stays complete) and an event table, newest first, with imported events and DPT changes marked
 - **Sign-in with Keycloak** (OIDC Authorization Code with PKCE, client role check, session timeouts, Keycloak sign-out); the gateway is accessed with a dedicated client that has `read` scope only

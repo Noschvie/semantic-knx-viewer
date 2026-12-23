@@ -39,6 +39,7 @@ func (h *handler) requireSession(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		pollRequest(r)
 		session := h.Auth.Session(r)
 		if session == nil {
 			if h.Auth.HasSessionCookie(r) {

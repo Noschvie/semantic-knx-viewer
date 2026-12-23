@@ -10,7 +10,7 @@
 // chart and a table), the failed states with Retry, the user
 // menu, the drawer and the account sheet; sign-in and access denied.
 const { test, expect } = require('@playwright/test');
-const { failing, watchConsole } = require('./helpers');
+const { emit, failing, watchConsole } = require('./helpers');
 const { boundaries, focusRings, lowContrast, textRuns, weakBoundaries, weakRings } = require('./contrast');
 
 const gateway = 'http://127.0.0.1:4188';
@@ -39,7 +39,9 @@ async function measure(page, label) {
 
 // Waits until the live parts of the page have loaded their data.
 async function settled(page) {
-  await page.waitForLoadState('networkidle');
+  // the Live page keeps its stream open, so its network is never idle
+  if (new URL(page.url()).pathname === '/live') await expect(page.locator('[data-live-state]')).toContainText('Live since');
+  else await page.waitForLoadState('networkidle');
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -92,8 +94,8 @@ for (const scheme of ['light', 'dark']) {
         expect(console).toEqual([]);
       });
 
-      test('failed states, history ranges and the menus', async ({ page, request }) => {
-        test.setTimeout(90_000);
+      test('failed states, history ranges, Live and the menus', async ({ page, request }) => {
+        test.setTimeout(120_000);
         const problems = [];
 
         // Not available, with Retry (the failures are in the viewer's cache before the pages load)
@@ -145,6 +147,21 @@ for (const scheme of ['light', 'dark']) {
         await expect(page.locator('[data-chart-reduced]')).toBeVisible();
         problems.push(...(await measure(page, 'history, reduced chart')));
 
+        // Live: events, a marker, the DPT selection, and refused by the gateway
+        await page.goto('/live');
+        await expect(page.locator('[data-live-state]')).toContainText('Live since');
+        await emit(request, { id: 'dp-120', value: '21.4' });
+        await emit(request, { id: 'dp-6', value: '1', dpt: '1.018' });
+        await expect(page.locator('.live-new').first()).toBeVisible();
+        await request.post(`${gateway}/test/ws-close`, { data: { code: 1011 } });
+        await expect(page.locator('.live-marker')).toBeVisible({ timeout: 35_000 });
+        await emit(request, { id: 'dp-120', value: '21.6' });
+        await expect(page.locator('.live-new').first()).toBeVisible();
+        problems.push(...(await measure(page, 'live')));
+        await page.locator('#live-dpt summary').click();
+        await expect(page.locator('.live-dpt-list label').first()).toBeVisible();
+        problems.push(...(await measure(page, 'live, DPT selection')));
+
         // user menu, or drawer and account sheet on the phone
         await page.goto('/datapoints');
         if (page.viewportSize().width >= 720) {
@@ -181,7 +198,7 @@ for (const scheme of ['light', 'dark']) {
       test('focus ring of every Tab stop', async ({ page }) => {
         test.setTimeout(90_000);
         const problems = [];
-        for (const path of ['/', '/service', '/datapoints', '/datapoints/dp-120', '/devices', '/devices/d0000000-0003-4000-8000-000000000003', '/locations', '/locations?q=pantry', '/locations/10c00000-0002-4000-8000-000000000002', '/functions', '/functions/f0000000-0001-4000-8000-000000000001']) {
+        for (const path of ['/', '/live', '/service', '/datapoints', '/datapoints/dp-120', '/devices', '/devices/d0000000-0003-4000-8000-000000000003', '/locations', '/locations?q=pantry', '/locations/10c00000-0002-4000-8000-000000000002', '/functions', '/functions/f0000000-0001-4000-8000-000000000001']) {
           await page.goto(path);
           await settled(page);
           const rings = weakRings(await focusRings(page));

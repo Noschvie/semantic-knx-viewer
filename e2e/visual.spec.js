@@ -9,7 +9,7 @@
 // Update the baselines with the "Visual baselines" workflow (README.md).
 const path = require('path');
 const { test, expect } = require('@playwright/test');
-const { healthy } = require('./helpers');
+const { emit, healthy } = require('./helpers');
 
 const enabled = process.env.E2E_VISUAL_CONTAINER === '1';
 const gateway = 'http://127.0.0.1:4188';
@@ -36,7 +36,8 @@ const pageDiffPixels = 100;
 const shellDiffPixels = 30;
 
 async function shot(page, name) {
-  await page.waitForLoadState('networkidle');
+  // the Live page keeps its stream open, so its network is never idle
+  if (new URL(page.url()).pathname !== '/live') await page.waitForLoadState('networkidle');
   await page.evaluate(() => document.fonts.ready);
   const { width } = page.viewportSize();
   let height = 0;
@@ -57,6 +58,7 @@ async function shot(page, name) {
     // event (Overview) and the dates of the oldest and the newest one (Service)
     mask: [
       page.locator('.tile-note', { hasText: 'oldest event' }),
+      page.locator('[data-live-state]'),
       page.locator('.fact', { hasText: /Oldest event|Most recent event/ }).locator('dd'),
     ],
     maxDiffPixels: pageDiffPixels,
@@ -96,6 +98,19 @@ for (const scheme of ['light', 'dark']) {
       await page.goto('/service');
       await expect(page.locator('.checks')).toBeVisible();
       await shot(page, `service-${scheme}`);
+    });
+
+    test('live', async ({ page, request }) => {
+      await page.goto('/live');
+      await expect(page.locator('[data-live-state]')).toContainText('Live since');
+      // the row of an unknown ID, a changed DPT and a missing value
+      await emit(request, { id: 'dp-120', value: '21.4' });
+      await emit(request, { id: 'dp-6', value: '1', dpt: '1.018' });
+      await emit(request, { id: 'dp-3', value: null });
+      await emit(request, { id: 'dp-x', value: '1', unknown: true });
+      await expect(page.locator('.live-table tbody tr')).toHaveCount(4);
+      await expect(page.locator('.live-new')).toHaveCount(0, { timeout: 10_000 });
+      await shot(page, `live-${scheme}`);
     });
 
     test('datapoints', async ({ page }) => {

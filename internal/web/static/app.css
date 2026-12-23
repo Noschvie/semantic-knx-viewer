@@ -413,14 +413,14 @@ dialog.sheet {
 	.crumbs a { display: inline-flex; min-height: 44px; align-items: center; }
 }
 
-/* Small tablet: six pages and the user menu leave no room for the name next to
+/* Small tablet: seven pages and the user menu leave no room for the name next to
    the mark; the link keeps its accessible name. Pages without the navigation
    (sign-in, access denied) keep it. */
 @media (min-width: 45rem) and (max-width: 61.99rem) {
-	.tb-in:has(.tb-groups) { gap: 12px; }
+	.tb-in:has(.tb-groups) { gap: 8px; }
 	.tb-in:has(.tb-groups) .brand-name { display: none; }
-	.tb-group { padding: 0 8px; }
-	.um-first { max-width: 10ch; }
+	.tb-group { padding: 0 6px; }
+	.um-first { max-width: 8ch; }
 }
 
 /* Phone: brand and user menu on the first line, the pages in a second row
@@ -844,6 +844,43 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 .loc-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: var(--ctl); font-size: var(--fs-body); }
 .loc-list a { display: inline-flex; align-items: center; min-height: var(--ctl); color: var(--ink); font-weight: 600; }
 
+/* Live (phase 9c) */
+.live-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-bottom: 14px; }
+.live-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 0; color: var(--muted); font-size: var(--fs-body); }
+.live-state strong { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; }
+.live-total { margin: 0; color: var(--muted); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; }
+.live-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.button[hidden] { display: none; }
+/* The menu hangs below its button (after the 32rem search field) but never
+   past the right edge of the form. */
+.live-filter { position: relative; }
+.live-dpt summary { list-style: none; }
+.live-dpt summary::-webkit-details-marker { display: none; }
+.live-dpt summary::after { margin-left: 7px; content: "▾" / ""; }
+.live-dpt-menu {
+	position: absolute;
+	z-index: 10;
+	top: calc(100% + 6px);
+	left: min(calc(32rem + 8px), calc(100% - 260px));
+	width: 260px;
+	margin: 0;
+	padding: 10px 12px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius);
+	background: var(--surface);
+	box-shadow: var(--shadow-lg);
+}
+.live-dpt-menu legend { float: left; width: 100%; margin-bottom: 6px; padding: 0; color: var(--muted); font-size: var(--fs-small); }
+.live-dpt-list { clear: both; max-height: 18rem; overflow-y: auto; }
+.live-dpt-list label { display: flex; min-height: var(--ctl); align-items: center; gap: 9px; padding: 0 4px; font-size: var(--fs-meta); cursor: pointer; }
+.live-dpt-list input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.live-dpt-count { margin-left: auto; color: var(--subtle); font-size: var(--fs-small); }
+.live-time { white-space: nowrap; }
+.live-new { display: inline-block; margin-left: 4px; padding: 0 7px; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: var(--fs-badge); font-weight: 600; }
+.dp-table .live-marker td { background: var(--warn-soft); color: var(--warn); font-size: var(--fs-meta); }
+.live-empty .empty-hint { margin: 0; }
+.live-link { color: var(--accent); text-decoration: underline; }
+
 @media (max-width: 44.99rem) {
 	.tree-children { margin-left: 12px; padding-left: 2px; }
 	.dp-table, .dp-table tbody { display: block; border: 0; background: none; }
@@ -853,4 +890,8 @@ a.status-segment:focus-visible { outline: 2px solid var(--accent); outline-offse
 	.dp-table tbody th { font-size: var(--fs-h2-lg); }
 	.dp-table td::before { content: attr(data-label) ": "; color: var(--muted); font-size: var(--fs-small); }
 	.dp-search-input { max-width: none; }
+	.live-actions { margin-left: 0; }
+	.live-table tbody th { order: -1; }
+	.dp-table .live-marker { background: var(--warn-soft); border-color: var(--warn); }
+	.live-marker td::before { content: none; }
 }

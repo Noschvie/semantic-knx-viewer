@@ -90,7 +90,7 @@ Example: `https://knx.example.com`.
 1. **Proxy Hosts, Add Proxy Host.**
    - Domain Names: `knx.example.com`.
    - Scheme `http`, Forward Hostname / IP: the Docker host, or the container name when Nginx Proxy Manager shares a Docker network with the viewer, Forward Port `8091`.
-   - Block Common Exploits: on. Websockets Support: not needed.
+   - Block Common Exploits: on. Websockets Support: not needed (the browser receives the Live page as Server-Sent Events over plain HTTP).
 2. **SSL:** request or select a certificate, switch on Force SSL and HTTP/2. HSTS is optional.
 3. Leave `BASE_PATH` empty and set `OIDC_CALLBACK_URL=https://knx.example.com/auth/callback`.
 4. Add `https://knx.example.com/auth/callback` and `https://knx.example.com/` to the Keycloak client as above.
@@ -111,7 +111,8 @@ Example: `https://home.example.com/knx/`, where `home.example.com` already serve
 - The viewer ignores `X-Forwarded-*` headers and never takes user identity or permissions from headers. Access is decided only by the sign-in, so a proxy cannot bypass it, but also cannot add to it. Do not publish port `8091` directly; if the proxy runs on the same host, change the `ports` entry of `docker-compose.yml` to `"127.0.0.1:${VIEWER_PORT:-8091}:8091"` so only the host can reach it (the default publishes on all interfaces).
 - The viewer sets its own security headers (Content-Security-Policy, `X-Frame-Options: DENY` and others). Do not add conflicting ones.
 - Pages answer with `Cache-Control: no-store`; static files are cached by the browser, and their URLs change with every release. Do not add a proxy cache for the viewer.
-- Pages reload parts of themselves every `POLL_INTERVAL`; a proxy timeout of the usual 60 seconds is enough. Websockets and long-lived connections are not used.
+- Pages reload parts of themselves every `POLL_INTERVAL`; a proxy timeout of the usual 60 seconds is enough. The Live page keeps one response open (`/live/events`); it sends a heartbeat every 15 seconds, so the same timeout is enough, and `X-Accel-Buffering: no`, so Nginx passes events on at once. A proxy that ignores this header must not buffer that path.
+- The viewer itself opens a WebSocket to the gateway (`GATEWAY_URL`, path `/messaging/ws`) while a Live page is open. If a proxy stands between them, it must support WebSockets for the gateway host.
 - The health check always uses `http://<HTTP_ADDR>/healthz` inside the container, also with a base path.
 
 ## Operation

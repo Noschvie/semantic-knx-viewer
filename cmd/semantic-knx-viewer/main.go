@@ -27,6 +27,7 @@ import (
 	"github.com/noschvie/semantic-knx-viewer/internal/datapoints"
 	"github.com/noschvie/semantic-knx-viewer/internal/gateway"
 	"github.com/noschvie/semantic-knx-viewer/internal/history"
+	"github.com/noschvie/semantic-knx-viewer/internal/live"
 	"github.com/noschvie/semantic-knx-viewer/internal/structure"
 	"github.com/noschvie/semantic-knx-viewer/internal/web"
 )
@@ -85,7 +86,7 @@ func serve(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.HTTPAddr, err)
 	}
-	board, catalog, events, structures, err := newServices(cfg)
+	services, err := newServices(cfg)
 	if err != nil {
 		listener.Close()
 		return err
@@ -97,10 +98,11 @@ func serve(ctx context.Context, cfg config.Config) error {
 			BasePath:     cfg.BasePath,
 			Location:     cfg.Location,
 			Auth:         auth.New(cfg.OIDC),
-			Dashboard:    board,
-			Datapoints:   catalog,
-			History:      events,
-			Structure:    structures,
+			Dashboard:    services.board,
+			Datapoints:   services.catalog,
+			History:      services.events,
+			Structure:    services.structures,
+			Live:         services.live,
 			PollInterval: cfg.PollInterval,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
@@ -109,6 +111,11 @@ func serve(ctx context.Context, cfg config.Config) error {
 		WriteTimeout: 30 * time.Second,
 		// Closes idle keep-alive connections, so clients cannot hold sockets open.
 		IdleTimeout: 60 * time.Second,
+	}
+	if services.hub != nil {
+		// Shutdown waits for running requests; the streams of open Live pages
+		// end only with the hub.
+		srv.RegisterOnShutdown(services.hub.Close)
 	}
 	slog.Info("viewer started", "addr", listener.Addr().String(), "version", version,
 		"base_path", cfg.BasePath, "time_zone", cfg.Location.String(), "sign_in", cfg.OIDC.Enabled(),
@@ -140,10 +147,23 @@ func serve(ctx context.Context, cfg config.Config) error {
 	return nil
 }
 
+// services are the sources of the pages.
+type services struct {
+	board      web.Dashboard
+	catalog    web.Catalog
+	events     web.History
+	structures web.Structure
+	// live is hub, or a nil interface without a gateway.
+	live web.LiveUpdates
+	hub  *live.Hub
+}
+
 // newServices connects the pages to the gateway. Without GATEWAY_URL the
 // source stays a nil interface (not a nil *gateway.Client), so every figure
 // reads "Not available" and the status "Unknown".
-func newServices(cfg config.Config) (web.Dashboard, web.Catalog, web.History, web.Structure, error) {
+func newServices(cfg config.Config) (services, error) {
+	var out services
+	var client *gateway.Client
 	var source interface {
 		dashboard.Source
 		datapoints.Source
@@ -151,7 +171,8 @@ func newServices(cfg config.Config) (web.Dashboard, web.Catalog, web.History, we
 		structure.Source
 	}
 	if cfg.GatewayURL != "" {
-		client, err := gateway.New(gateway.Config{
+		var err error
+		client, err = gateway.New(gateway.Config{
 			BaseURL:      cfg.GatewayURL,
 			ClientID:     cfg.GatewayClientID,
 			ClientSecret: cfg.GatewayClientSecret,
@@ -159,7 +180,7 @@ func newServices(cfg config.Config) (web.Dashboard, web.Catalog, web.History, we
 			Logger:       slog.Default(),
 		})
 		if err != nil {
-			return nil, nil, nil, nil, fmt.Errorf("gateway client: %w", err)
+			return services{}, fmt.Errorf("gateway client: %w", err)
 		}
 		source = client
 	}
@@ -186,7 +207,23 @@ func newServices(cfg config.Config) (web.Dashboard, web.Catalog, web.History, we
 	list := datapoints.New(listSource, datapoints.Config{TTL: cfg.MetricsTTL, Logger: slog.Default()})
 	events := history.New(eventSource, history.Config{TTL: cfg.MetricsTTL, Location: cfg.Location, Logger: slog.Default()})
 	structures := structure.New(structureSource, structure.Config{TTL: cfg.StructureTTL, Logger: slog.Default()})
-	return board, list, events, structures, nil
+	if client != nil {
+		out.hub = live.NewHub(live.HubConfig{
+			Gateway: client,
+			IDs: func(ctx context.Context) []string {
+				items := list.Snapshot(ctx, false).Items
+				ids := make([]string, len(items))
+				for i, dp := range items {
+					ids[i] = dp.ID
+				}
+				return ids
+			},
+			Logger: slog.Default(),
+		})
+		out.live = out.hub
+	}
+	out.board, out.catalog, out.events, out.structures = board, list, events, structures
+	return out, nil
 }
 
 // healthcheck is the Docker health check: the distroless image has no curl,

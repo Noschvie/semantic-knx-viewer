@@ -76,4 +76,13 @@ async function expectTopBarFits(page) {
   expect(right).toBeLessThanOrEqual(width);
 }
 
-module.exports = { watchConsole, nav, healthy, failing, expectTopBarFits };
+// Sends a value change through the mock gateway once the viewer has subscribed
+// to its datapoints; see emit in mock-gateway.js.
+async function emit(request, change) {
+  await expect(async () => {
+    const answer = await request.post('http://127.0.0.1:4188/test/emit', { data: change });
+    expect((await answer.json()).reached).toBeGreaterThan(0);
+  }).toPass({ timeout: 10_000 });
+}
+
+module.exports = { emit, watchConsole, nav, healthy, failing, expectTopBarFits };

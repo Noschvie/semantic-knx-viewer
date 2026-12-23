@@ -51,8 +51,8 @@ module.exports = defineConfig({
     { name: 'base-path', testMatch: '**/base-path.spec.js', use: { baseURL: `http://127.0.0.1:${proxyPort}` } },
     // The viewer with Keycloak sign-in (mock-oidc.js).
     { name: 'auth', testMatch: '**/auth.spec.js', use: { baseURL: `http://127.0.0.1:${authPort}` } },
-    // The viewer with a gateway (mock-gateway.js): Overview, Service, Datapoints, Devices, Locations and Functions.
-    { name: 'gateway', testMatch: ['**/overview.spec.js', '**/datapoints.spec.js', '**/history.spec.js', '**/structure.spec.js', '**/functions.spec.js', '**/locations.spec.js', '**/devices.spec.js', '**/keyboard.spec.js'], use: { baseURL: `http://127.0.0.1:${livePort}` } },
+    // The viewer with a gateway (mock-gateway.js): Overview, Service, Live, Datapoints, Devices, Locations and Functions.
+    { name: 'gateway', testMatch: ['**/overview.spec.js', '**/datapoints.spec.js', '**/history.spec.js', '**/structure.spec.js', '**/functions.spec.js', '**/locations.spec.js', '**/devices.spec.js', '**/keyboard.spec.js', '**/live.spec.js'], use: { baseURL: `http://127.0.0.1:${livePort}` } },
     // Sign-in with a short idle timeout in front of the mock gateway (about 100 s).
     { name: 'auth-idle', testMatch: '**/idle.spec.js', use: { baseURL: `http://127.0.0.1:${authIdlePort}` } },
     // WCAG contrast and focus rings of every page (also uses the sign-in viewer on 4187).
@@ -63,7 +63,7 @@ module.exports = defineConfig({
     // Without keyboard.spec.js: WebKit's Tab skips links by default (a Safari setting).
     ...['portrait', 'landscape'].map((orientation) => ({
       name: `webkit-ipad-${orientation}`,
-      testMatch: ['**/overview.spec.js', '**/datapoints.spec.js', '**/history.spec.js'],
+      testMatch: ['**/overview.spec.js', '**/datapoints.spec.js', '**/history.spec.js', '**/live.spec.js'],
       use: {
         baseURL: `http://127.0.0.1:${livePort}`,
         browserName: 'webkit',
