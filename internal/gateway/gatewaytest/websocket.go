@@ -47,6 +47,9 @@ type wsState struct {
 type wsClient struct {
 	conn *websocket.Conn
 	subs map[string]bool
+	// order keeps an update from overtaking the answer to the subscribe it
+	// belongs to: the gateway always sends the answer first.
+	order sync.Mutex
 }
 
 // WebSocketClients returns the number of open WebSocket connections.
@@ -129,22 +132,26 @@ func (s *Server) send(payload, id string) int {
 	n := 0
 	for _, c := range targets {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		c.order.Lock()
 		if c.conn.Write(ctx, websocket.MessageText, []byte(payload)) == nil {
 			n++
 		}
+		c.order.Unlock()
 		cancel()
 	}
 	return n
 }
 
 // CloseWebSockets closes every open connection with the code, as the gateway
-// closes one whose token expired (4401).
+// closes one whose token expired (4401). The connections count as closed at once,
+// so a test that waits for the next one does not see their subscriptions.
 func (s *Server) CloseWebSockets(code int, reason string) {
 	s.ws.mu.Lock()
 	var targets []*wsClient
 	for c := range s.ws.clients {
 		targets = append(targets, c)
 	}
+	clear(s.ws.clients)
 	s.ws.mu.Unlock()
 	for _, c := range targets {
 		// Close waits for the peer's answer, which only comes when it reads.
@@ -261,6 +268,7 @@ func (s *Server) websocket(w http.ResponseWriter, r *http.Request, rec Request) 
 				known[id] = true
 			}
 			subscribed := []map[string]string{}
+			client.order.Lock()
 			s.ws.mu.Lock()
 			for _, item := range msg.Items {
 				if item.Type != "datapoint" || !known[item.ID] || client.subs[item.ID] {
@@ -271,6 +279,7 @@ func (s *Server) websocket(w http.ResponseWriter, r *http.Request, rec Request) 
 			}
 			s.ws.mu.Unlock()
 			write(map[string]any{"type": "subscribed", "data": subscribed})
+			client.order.Unlock()
 		case "write":
 			write(wsError("403", "Insufficient scope. Required: write"))
 		default:

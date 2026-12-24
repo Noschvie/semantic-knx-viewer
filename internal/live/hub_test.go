@@ -406,6 +406,10 @@ func TestHubSkipsForASlowSubscriberOnly(t *testing.T) {
 		}
 	}
 
+	// The hub may pass the last event to the fast subscriber first. It holds its
+	// lock until every subscriber has the event, so State waits for the slow one.
+	h.State()
+
 	// The state item is delivered first and does not count against the queue.
 	nextItem(t, slow, ItemState)
 	events, skipped := 0, 0
