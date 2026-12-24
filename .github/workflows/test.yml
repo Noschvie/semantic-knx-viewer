@@ -53,6 +53,9 @@ jobs:
       - name: Build
         run: go build -o /dev/null ./cmd/semantic-knx-viewer
 
+      - name: Test release scripts
+        run: node --test scripts/*.test.mjs
+
   # Playwright flows against the viewer binary, the fake gateway and the mock
   # OIDC provider in e2e/.
   viewer-e2e:
