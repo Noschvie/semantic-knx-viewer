@@ -1,9 +1,9 @@
 # Implementation Plan
 
 **Status:** Draft (decisions in section 6 accepted)  
-**Date:** 2026-12-22  
+**Date:** 2026-12-24  
 **Basis:** [Web GUI specification v0.4](WEB_GUI_SPECIFICATION_EN.md) (referred to below as "spec"; the German original is frozen and no longer updated)  
-**Gateway:** semantic-knx-gateway [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18) or later
+**Gateway:** semantic-knx-gateway [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18) or later; [`v2026.12.24`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.24) or later for the relations (phase 8e) and the Live page (phase 9)
 
 This plan splits the first version of the viewer into phases that can each be reviewed, tested and released on their own. Requirements are defined in the spec; this document only says in which order they are built, what each phase delivers and when it counts as done. Where this plan and the spec disagree, the spec wins.
 
@@ -17,7 +17,7 @@ Identifiers such as D6, A1 or K12 refer to the spec's design decisions (D), inte
 - **Reuse before inventing.** App shell, styles, theme handling, sign-in and test setup are taken from `phylax-syslog-viewer` (D7) and adapted. Deviations are noted in the pull request.
 - **Tests belong to every phase.** Each phase adds unit tests for the code it introduces (table-driven Go tests, fake gateway and mock OIDC instead of real services) and, from phase 1 on, Playwright tests for the pages it touches. A pull request is merged only when all CI jobs pass; no test is skipped or disabled to get a green build. Phase 7 completes the suite (all viewports, visual snapshots, load test) but does not replace the tests of earlier phases.
 - **CI as in `phylax-syslog-service`.** The workflows are taken from there and adapted, because they have proven themselves: `test.yml`, `docker-build.yml`, `create-release.yml`, `cleanup-ghcr.yml`.
-- **Gateway requirement is explicit.** The viewer needs semantic-knx-gateway `v2026.12.18` or later, which provides all endpoints of the spec (section 5). It does not emulate missing endpoints of older gateways; where one is missing, the affected status shows "Unknown".
+- **Gateway requirement is explicit.** The viewer needs semantic-knx-gateway `v2026.12.18` or later, and `v2026.12.24` or later for the relations of phase 8e and the Live page (section 5). It does not emulate missing endpoints of older gateways; where one is missing, the affected status shows "Unknown", the relation "Assignment not available" or the Live page "Live updates not available".
 
 ## 2. Technology
 
@@ -258,11 +258,11 @@ Spec 3.11 and 4.6 (A7), decision D15, criteria K19 and K20. A chronological list
 - [x] README, CHANGELOG
 - [ ] Release `v0.4.0`
 
-**Done when:** K19 and K20 are met. Phase 9 needs a gateway release that contains [gateway #138](https://github.com/Noschvie/semantic-knx-gateway/issues/138); it can be built and tested with the fakes before that, and against an older gateway the page says "Live updates not available".
+**Done when:** K19 and K20 are met. Phase 9 needs the gateway `v2026.12.24` or later ([gateway #138](https://github.com/Noschvie/semantic-knx-gateway/issues/138)); against an older gateway the page says "Live updates not available".
 
 ## 5. Dependencies on the Gateway
 
-All gateway changes needed for phases 0 to 7 are released with [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18). Phase 8 works with that version and shows less where the gateway lacks relations (spec 4.5).
+All gateway changes needed for phases 0 to 7 are released with [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18). The changes for phases 8 and 9 are released with [`v2026.12.24`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.24). Phase 8 also works with older versions and shows less where the gateway lacks relations (spec 4.5).
 
 | Gateway change | Needed for | Status |
 |---|---|---|
@@ -271,22 +271,22 @@ All gateway changes needed for phases 0 to 7 are released with [`v2026.12.18`](h
 | [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.2 errors instead of zeros | Phase 4: reliable figures (K12) | ✅ released in `v2026.12.18` |
 | [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.3 top-active with resource ID | Phase 4: links in the top 5 | ✅ released in `v2026.12.18` |
 | [gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98) A5.4 daily buckets (optional) | exact days for non-whole-hour time zones | not implemented; "approximate" marker |
-| [gateway #101](https://github.com/Noschvie/semantic-knx-gateway/issues/101) OAuth and health without semantic layer | better diagnosis of a gateway without TTL file | open; until then such a gateway shows as "Down" |
-| [gateway #119](https://github.com/Noschvie/semantic-knx-gateway/issues/119) `/locations/{id}/devices` returns devices (always empty in the released version) | Phase 8e: devices of a location | merged ([#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124)), not released yet; with older gateways "Assignment not available" |
-| [gateway #120](https://github.com/Noschvie/semantic-knx-gateway/issues/120) missing relation routes `/devices/{id}/location`, `/devices/{id}/datapoints`, `/locations/{id}/functions`, `/datapoints/{id}/device`, `/datapoints/{id}/functions` | Phase 8e: device, location and datapoint context | merged ([#129](https://github.com/Noschvie/semantic-knx-gateway/pull/129)), not released yet; with older gateways "Assignment not available" |
-| [gateway #122](https://github.com/Noschvie/semantic-knx-gateway/issues/122) `/functions/{id}/location` resolves the location (always `null` in the released version) | Phase 8b: location of a function; also the data source for the functions of a location (#120) | merged ([#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124)), not released yet; with older gateways "Assignment not available" |
-| [gateway #121](https://github.com/Noschvie/semantic-knx-gateway/issues/121) standard relationship names, `/api/v2` links, OpenAPI base path | none (the viewer builds URLs itself) | merged ([#129](https://github.com/Noschvie/semantic-knx-gateway/pull/129)), not released yet |
-| [gateway #123](https://github.com/Noschvie/semantic-knx-gateway/issues/123) `individualAddress` and further device attributes | Phase 8d | merged ([#128](https://github.com/Noschvie/semantic-knx-gateway/pull/128), [#130](https://github.com/Noschvie/semantic-knx-gateway/pull/130) removes `physAddr`), not released yet; with older gateways the viewer falls back to `physAddr` |
-| [gateway #125](https://github.com/Noschvie/semantic-knx-gateway/issues/125) nested spaces, deleted devices and functions | Phase 8b to 8d: completeness of the tree and the lists | merged ([#127](https://github.com/Noschvie/semantic-knx-gateway/pull/127)), not released yet; not detectable by the viewer with older gateways |
-| [gateway #131](https://github.com/Noschvie/semantic-knx-gateway/issues/131) callbacks and WebSocket send the public resource ID | Phase 9: resolving an event to the datapoint | merged, not released yet |
-| [gateway #138](https://github.com/Noschvie/semantic-knx-gateway/issues/138) WebSocket scopes per action (`read` for `subscribe` and `read`), close with `4401` at token expiry ([#140](https://github.com/Noschvie/semantic-knx-gateway/pull/140), with [#139](https://github.com/Noschvie/semantic-knx-gateway/pull/139) scope validation) | Phase 9: read-only live updates (K19, K20) | merged, not released yet; with older gateways the upgrade of a `read` client is refused and the page says "Live updates not available" |
+| [gateway #101](https://github.com/Noschvie/semantic-knx-gateway/issues/101) OAuth and health without semantic layer | better diagnosis of a gateway without TTL file | ✅ released in `v2026.12.24`; older gateways without a TTL file show as "Down" |
+| [gateway #119](https://github.com/Noschvie/semantic-knx-gateway/issues/119) `/locations/{id}/devices` returns devices (always empty before) | Phase 8e: devices of a location | ✅ released in `v2026.12.24` ([#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124)); with older gateways "Assignment not available" |
+| [gateway #120](https://github.com/Noschvie/semantic-knx-gateway/issues/120) missing relation routes `/devices/{id}/location`, `/devices/{id}/datapoints`, `/locations/{id}/functions`, `/datapoints/{id}/device`, `/datapoints/{id}/functions` | Phase 8e: device, location and datapoint context | ✅ released in `v2026.12.24` ([#129](https://github.com/Noschvie/semantic-knx-gateway/pull/129)); with older gateways "Assignment not available" |
+| [gateway #122](https://github.com/Noschvie/semantic-knx-gateway/issues/122) `/functions/{id}/location` resolves the location (always `null` before) | Phase 8b: location of a function; also the data source for the functions of a location (#120) | ✅ released in `v2026.12.24` ([#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124)); with older gateways "Assignment not available" |
+| [gateway #121](https://github.com/Noschvie/semantic-knx-gateway/issues/121) standard relationship names, `/api/v2` links, OpenAPI base path | none (the viewer builds URLs itself) | ✅ released in `v2026.12.24` ([#129](https://github.com/Noschvie/semantic-knx-gateway/pull/129)) |
+| [gateway #123](https://github.com/Noschvie/semantic-knx-gateway/issues/123) `individualAddress` and further device attributes | Phase 8d | ✅ released in `v2026.12.24` ([#128](https://github.com/Noschvie/semantic-knx-gateway/pull/128), [#130](https://github.com/Noschvie/semantic-knx-gateway/pull/130) removes `physAddr`); with older gateways the viewer falls back to `physAddr` |
+| [gateway #125](https://github.com/Noschvie/semantic-knx-gateway/issues/125) nested spaces, deleted devices and functions | Phase 8b to 8d: completeness of the tree and the lists | ✅ released in `v2026.12.24` ([#127](https://github.com/Noschvie/semantic-knx-gateway/pull/127)); not detectable by the viewer with older gateways |
+| [gateway #131](https://github.com/Noschvie/semantic-knx-gateway/issues/131) callbacks and WebSocket send the public resource ID | Phase 9: resolving an event to the datapoint | ✅ released in `v2026.12.24` |
+| [gateway #138](https://github.com/Noschvie/semantic-knx-gateway/issues/138) WebSocket scopes per action (`read` for `subscribe` and `read`), close with `4401` at token expiry ([#140](https://github.com/Noschvie/semantic-knx-gateway/pull/140), with [#139](https://github.com/Noschvie/semantic-knx-gateway/pull/139) scope validation) | Phase 9: read-only live updates (K19, K20) | ✅ released in `v2026.12.24`; with older gateways the upgrade of a `read` client is refused and the page says "Live updates not available" |
 
-None of these block 8a to 8d, but some limit what a phase can show with a gateway that lacks the correction. The limits are noted when the phase is closed:
+None of these block 8a to 8d, but some limit what a phase can show with a gateway before `v2026.12.24`:
 
 - **8b:** the location of a function (#122); functions deleted in ETS can still be listed (#125)
 - **8c:** nested spaces and rooms directly below a building with floors are missing in the tree (#125)
 - **8d:** the address comes from `physAddr`, further attributes are missing (#123); devices deleted in ETS can still be listed (#125)
-- **8e:** the relations themselves (#119, #120): with the released gateway every relation reads "Assignment not available"; the corrections are merged and show up as soon as a gateway with them is installed
+- **8e:** the relations themselves (#119, #120): every relation reads "Assignment not available"
 
 ## 6. Decisions
 
@@ -313,7 +313,7 @@ The proposals below were reviewed and accepted on 2026-12-18. Items that change 
 | `v0.1.0` | Phases 0–5, 6a and 7: overview, service, datapoints, history of the last 24 hours (milestone `v0.1.0`: [#1](https://github.com/Noschvie/semantic-knx-viewer/issues/1)–[#7](https://github.com/Noschvie/semantic-knx-viewer/issues/7), [#9](https://github.com/Noschvie/semantic-knx-viewer/issues/9)) |
 | `v0.2.0` | Phase 6b: history ranges up to one calendar month (milestone `v0.2.0`: [#8](https://github.com/Noschvie/semantic-knx-viewer/issues/8)) |
 | `v0.3.0` | Phase 8: Devices, Locations (tree) and Functions; relations as far as the gateway delivers them |
-| `v0.4.0` | Phase 9: Live page (needs a gateway release with #138 for a working page) |
+| `v0.4.0` | Phase 9: Live page (needs the gateway `v2026.12.24` or later for a working page) |
 
 `development` holds the current state and publishes the image tag `development`; releases are tagged on `main`.
 

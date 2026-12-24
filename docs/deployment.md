@@ -5,7 +5,7 @@ The viewer runs as the Docker image `ghcr.io/noschvie/semantic-knx-viewer` for `
 ## Requirements
 
 - Docker with the Compose plugin.
-- [semantic-knx-gateway](https://github.com/Noschvie/semantic-knx-gateway) `v2026.12.18` or later, reachable from the container. The Live page needs a release with [#138](https://github.com/Noschvie/semantic-knx-gateway/issues/138) and [#131](https://github.com/Noschvie/semantic-knx-gateway/issues/131); with an older one it says "Live updates not available", and the rest of the viewer works.
+- [semantic-knx-gateway](https://github.com/Noschvie/semantic-knx-gateway) `v2026.12.24` or later is recommended, `v2026.12.18` is the minimum; it must be reachable from the container. Before `v2026.12.24` the Live page says "Live updates not available" and the relations between devices, locations, functions and datapoints read "Assignment not available"; the rest of the viewer works.
 - A Keycloak realm. The viewer is not meant to be published without sign-in.
 - Optional, for access from the internet or with a host name: a reverse proxy with TLS, for example Nginx Proxy Manager. Keycloak requires `https` for real installations, and the session cookies are `Secure`.
 
@@ -66,6 +66,8 @@ Define a client for the viewer in the gateway with `read` scope and the `client_
 ```text
 OAUTH_CLIENTS={"semantic-knx-viewer":{"secret":"<secret>","allowedGrantTypes":["client_credentials"],"allowedScopes":["read"]}}
 ```
+
+From gateway `v2026.12.24` on, a client in `OAUTH_CLIENTS` disables the built-in client `knx-default-client`. If scripts or other applications still use it, define it in `OAUTH_CLIENTS` as well, with its own secret.
 
 Put the same ID and secret into the viewer's `.env`:
 
@@ -136,7 +138,7 @@ Example: `https://home.example.com/knx/`, where `home.example.com` already serve
 | The container restarts while long histories are open, `docker inspect` shows `OOMKilled` | The memory limit is too small for the history cache. Keep the 384 MB of `docker-compose.yml`, with `GOMEMLIMIT` about 80 MB below it. |
 | Everything reads "Not available", the status is "Unknown" | `GATEWAY_URL` is empty, or the gateway is unreachable, or `GATEWAY_CLIENT_ID` / `GATEWAY_CLIENT_SECRET` do not match the gateway's `OAUTH_CLIENTS`. The reason is shown with each figure and in the log (without secrets). |
 | Links or the style sheet fail below a path (404) | `BASE_PATH` and the proxy disagree: the proxy strips the prefix, or `BASE_PATH` is missing. The proxy must keep `/knx`. |
-| The Live page says "Live updates not available" | The gateway refused the WebSocket. "does not allow read-only live updates": it is older than #138, or the client in `OAUTH_CLIENTS` lacks the scope `read`. "does not offer live updates": `/messaging/ws` is not reachable at `GATEWAY_URL`, for example because a proxy passes only `/api` and `/oauth`. Another reason: a proxy between viewer and gateway does not support WebSockets. Press Retry after the change. |
+| The Live page says "Live updates not available" | The gateway refused the WebSocket. "does not allow read-only live updates": it is older than `v2026.12.24`, or the client in `OAUTH_CLIENTS` lacks the scope `read`. "does not offer live updates": `/messaging/ws` is not reachable at `GATEWAY_URL`, for example because a proxy passes only `/api` and `/oauth`. Another reason: a proxy between viewer and gateway does not support WebSockets. Press Retry after the change. |
 | The Live page stays on "Reconnecting", the rest works | The WebSocket to the gateway cannot be opened or breaks again and again: a proxy in between answers with an error or closes the connection. The log of the viewer says which (`live connection failed` or `live connection lost`). Point `GATEWAY_URL` at the gateway directly to rule the proxy out. |
 | The Live page stays on "Connecting" | The reason next to it says what is missing. "No answer from the viewer yet": a proxy in front of the viewer buffers `/live/events`. "Waiting for the gateway to confirm the subscription": see the log of the gateway. Without any reason: the tab is older than an update of the viewer; reload it once. |
 | The Live page is "Live" but events arrive late, in batches | A proxy in front of the viewer buffers `/live/events`. Switch off buffering for that path. |

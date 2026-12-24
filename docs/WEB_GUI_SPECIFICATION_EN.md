@@ -2,9 +2,9 @@
 
 **Status:** Draft for functional and technical review  
 **Version:** 0.5  
-**As of:** 2026-12-23  
+**As of:** 2026-12-24  
 **Scope:** read-only web GUI (`semantic-knx-viewer`): first version, the structure pages Devices, Locations and Functions, and the Live page  
-**Prerequisite:** semantic-knx-gateway from [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18) onwards
+**Prerequisite:** semantic-knx-gateway from [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18) onwards; from [`v2026.12.24`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.24) onwards for the relations (section 4.5) and the Live page (section 4.6)
 
 > This draft contains the feedback received on the review items as well as
 > proposals that are still open. There is no overall approval yet.
@@ -748,9 +748,11 @@ REST API.
 **A5.4 — Day buckets in a time zone:** not implemented (optional). The GUI
 sums the UTC hour buckets itself (section 3.2).
 
-**Known limitation:** Without a TTL file, the gateway responds to all
-requests including `/oauth/access` and `/api/v2/health` with `503`; the GUI
-then shows "Down". Tracked in [#101](https://github.com/Noschvie/semantic-knx-gateway/issues/101).
+**Known limitation before `v2026.12.24`:** Without a TTL file, the gateway responds
+to all requests including `/oauth/access` and `/api/v2/health` with `503`; the
+GUI then shows "Down". Corrected with [#101](https://github.com/Noschvie/semantic-knx-gateway/issues/101):
+sign-in and health work without a TTL file, and the check `semantic` reads
+"not loaded".
 
 ### 4.4 Further Integration Risks
 
@@ -778,6 +780,7 @@ then shows "Down". Tracked in [#101](https://github.com/Noschvie/semantic-knx-ga
 ### 4.5 A6: Devices, Locations and Functions
 
 Probed on 2026-12-22 with read-only requests against a real installation
+with a gateway before `v2026.12.24`
 (1 building, 3 floors, 25 rooms, 49 devices, 128 functions, 574 datapoints).
 The routes are those of the KNX IoT 3rd Party API as described in the
 gateway's OpenAPI file; the base path in that file (`api/v1`) is wrong, the
@@ -788,13 +791,13 @@ API is `/api/v2`.
 | `GET /devices`, `/devices/{id}` | works; attributes `title`, `manufacturer`, `serialNumber` (empty string if unknown), `physAddr`, `mediaType`, `state`; no `individualAddress`, `orderNumber`, `description`, `lastModified` or `lastDownloaded` | Devices list and detail (3.8). The address is read from `individualAddress`, falling back to `physAddr`. |
 | `GET /locations`, `/locations/{id}` | works; `attributes.title`, `attributes.subtype` (vendor), `meta.@type` as `knx:building`, `knx:floor`, `knx:room`; no parent in the resource | Locations tree (3.9). The kind is read from `meta.@type`. |
 | `GET /locations/{id}/childlocations`, `/parentlocation` | works | The tree and the path (3.9). |
-| `GET /locations/{id}/devices` | answers `200`, but is empty for every room (0 of 25). The code compares the room name with the location ID. Corrected with #119/#124 (not released yet). | Detail of a location (3.9); whether the relation is usable is decided by the data, not by the version. |
-| `GET /locations/{id}/functions` | `404`; added with #120/#129 (not released yet) | Detail of a location (3.9). |
-| `GET /devices/{id}/location`, `/devices/{id}/datapoints` | `404`; added with #120/#129 (not released yet) | Detail of a device (3.8). |
-| `GET /datapoints/{id}/device`, `/datapoints/{id}/functions` | `404`; added with #120/#129 (not released yet); `device` is the primary device (lowest individual address) | Semantic context of a datapoint (3.5). |
+| `GET /locations/{id}/devices` | answers `200`, but is empty for every room (0 of 25). The code compares the room name with the location ID. Corrected with #119/#124 (released in `v2026.12.24`). | Detail of a location (3.9); whether the relation is usable is decided by the data, not by the version. |
+| `GET /locations/{id}/functions` | `404`; added with #120/#129 (released in `v2026.12.24`) | Detail of a location (3.9). |
+| `GET /devices/{id}/location`, `/devices/{id}/datapoints` | `404`; added with #120/#129 (released in `v2026.12.24`) | Detail of a device (3.8). |
+| `GET /datapoints/{id}/device`, `/datapoints/{id}/functions` | `404`; added with #120/#129 (released in `v2026.12.24`); `device` is the primary device (lowest individual address) | Semantic context of a datapoint (3.5). |
 | `GET /functions`, `/functions/{id}` | works; `attributes.title`, `meta.groupAddressCount` | Functions list and detail (3.10). |
 | `GET /functions/{id}/datapoints` | works; the IDs resolve in `GET /datapoints/{id}`; the title is only the group address | Functions detail (3.10). |
-| `GET /functions/{id}/location` | answers `200` with `data: null` for every function; resolved with #122/#124 (not released yet) | Functions detail (3.10), shown as "Assignment not available" for `null`. |
+| `GET /functions/{id}/location` | answers `200` with `data: null` for every function; resolved with #122/#124 (released in `v2026.12.24`) | Functions detail (3.10), shown as "Assignment not available" for `null`. |
 
 The relationship names in the resources deviate from the standard (`location`
 and `datapoints` instead of `deviceLocation` and `deviceDatapoints`;
@@ -804,9 +807,8 @@ as issues; the viewer does not wait for them to deliver the first part of the
 structure pages (plan, phase 8). No vendor extension replaces a missing route
 (D12).
 
-Gateway issues (status of 2026-12-22). The corrections of all of them are merged
-into `development` of the gateway and not part of a release yet; the table above
-describes the released state:
+Gateway issues (status of 2026-12-24). The corrections of all of them are
+released in `v2026.12.24`; the table above describes the state before that release:
 
 | Issue | Subject | Consequence for the viewer |
 |---|---|---|
@@ -820,7 +822,7 @@ describes the released state:
 ### 4.6 A7: WebSocket Subscription
 
 Verified on 2026-12-23 in the gateway's `development` branch (source and
-`SUBSCRIPTION-EXAMPLES.md`). The KNX IoT 3rd Party API names the endpoint
+`SUBSCRIPTION-EXAMPLES.md`), released in `v2026.12.24`. The KNX IoT 3rd Party API names the endpoint
 `/messaging/ws` and the capability (subscribe to changes of value, read and
 write values) but does not define the message format; the OpenAPI file lists the
 scope `manage` for it. The gateway's behavior is a vendor definition.
@@ -835,8 +837,7 @@ scope `manage` for it. The gateway's behavior is a vendor definition.
 | Token expiry | the server closes the connection with code `4401` ("Access token expired"); the client gets a new token, reconnects and subscribes again; values changed in between are available through `read` only. The access token lives 24 minutes by default (`OAUTH_ACCESS_TTL`). |
 | Lifetime | a subscription lasts as long as the connection and is not stored; it does not appear under `/subscriptions`. |
 
-The corrections are merged into `development` of the gateway and not part of a
-release yet (the latest is `v2026.12.18.2`). With such a gateway the upgrade of
+The corrections are released in `v2026.12.24`. With an older gateway the upgrade of
 a `read`-only client answers `403`, and the Live page says it is not available
 (3.11). No version check is made; the answer decides.
 
