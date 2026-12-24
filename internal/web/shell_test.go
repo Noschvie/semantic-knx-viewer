@@ -19,7 +19,10 @@ var (
 	navLinkRe     = regexp.MustCompile(`<a class="tb-group" href="([^"]*)"( aria-current="page")?>([^<]+)</a>`)
 	mediaWidthRe  = regexp.MustCompile(`@media \((?:max|min)-width: ([^)]+)\)`)
 	breakpointSet = map[string]bool{"44.99rem": true, "45rem": true, "56.25rem": true, "68.75rem": true, "74.99rem": true, "100rem": true}
-	topPages      = []struct{ path, label string }{{"/", "Overview"}, {"/datapoints", "Datapoints"}, {"/service", "Service"}}
+	topPages      = []struct{ path, label string }{
+		{"/", "Overview"}, {"/live", "Live"}, {"/datapoints", "Datapoints"}, {"/devices", "Devices"},
+		{"/locations", "Locations"}, {"/functions", "Functions"}, {"/service", "Service"},
+	}
 )
 
 func TestTopBarListsThePagesInOrder(t *testing.T) {

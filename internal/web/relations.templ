@@ -1,0 +1,163 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import "time"
+
+// notAssigned is what a relation shows that the gateway cannot answer: it
+// does not know the route, or has no assignment.
+templ notAssigned() {
+	<p class="dp-none">Assignment not available</p>
+	<p class="retrieved">Nothing is derived from group addresses or names.</p>
+}
+
+// placeBody is the location of a device or a function: its path in the
+// hierarchy, every part linked. key names the Retry button of a failure.
+templ placeBody(p RelatedLocation, key string) {
+	if p.Err != nil {
+		<p class="dp-none">The location could not be read.</p>
+		<p class="retrieved">{ failureMessage(p.Err) }</p>
+		if p.CanRetry() {
+			<button type="button" class="button secondary" data-refresh-now={ key }>Retry</button>
+		}
+	} else if p.Entry == nil {
+		@notAssigned()
+	} else if len(p.Path) > 0 {
+		<span class="loc-path">
+			for i, n := range p.Path {
+				if i > 0 {
+					<span class="crumb-separator" aria-hidden="true">/</span>
+				}
+				<a href={ structureURL(ctx, locationsArea, n.ID) }>{ n.Name() }</a>
+			}
+		</span>
+	} else {
+		<a href={ structureURL(ctx, locationsArea, p.Entry.ID) }>{ p.Entry.Name() }</a>
+	}
+}
+
+// relatedListBody is the devices or functions of a relation. key names the
+// Retry button of a failure.
+templ relatedListBody(l RelatedList, key string, loc *time.Location) {
+	if l.Err != nil {
+		@problemBody(l.Problem(key), loc)
+	} else if l.Checking {
+		<p class="dp-none">Checking the assignment…</p>
+	} else if l.Unavailable {
+		@notAssigned()
+	} else if len(l.Items) == 0 {
+		<p class="empty-hint">{ l.EmptyText() }</p>
+	} else {
+		<p class="dp-count" aria-live="polite">{ l.CountText() }</p>
+		<ul class="loc-list">
+			for _, e := range l.Items {
+				<li>
+					<a href={ structureURL(ctx, l.Area, e.ID) }>{ e.Name() }</a>
+					if extra := l.Extra(e); extra != "" {
+						<span class="tree-kind mono">{ extra }</span>
+					}
+				</li>
+			}
+		</ul>
+	}
+}
+
+// relatedDeviceBody is the device of a datapoint.
+templ relatedDeviceBody(r RelatedOne) {
+	if r.Err != nil {
+		<p class="dp-none">The device could not be read.</p>
+		<p class="retrieved">{ failureMessage(r.Err) }</p>
+		if r.CanRetry() {
+			<button type="button" class="button secondary" data-refresh-now="datapoint">Retry</button>
+		}
+	} else if r.Entry == nil {
+		@notAssigned()
+	} else {
+		<ul class="loc-list">
+			<li>
+				<a href={ structureURL(ctx, devicesArea, r.Entry.ID) }>{ r.Entry.Name() }</a>
+				if r.Entry.Device.Address != "" {
+					<span class="tree-kind mono">{ r.Entry.Device.Address }</span>
+				}
+			</li>
+		</ul>
+	}
+}
+
+// memberTable is the datapoints of a device or a function with their group
+// address, type and current value as the datapoint list has them.
+templ memberTable(m MemberList, caption, key string, loc *time.Location) {
+	if m.Err != nil {
+		@problemBody(m.Problem(key), loc)
+	} else if m.Unavailable {
+		@notAssigned()
+	} else if len(m.Items) == 0 {
+		<p class="empty-hint">The gateway lists no datapoints for this { key }.</p>
+	} else {
+		<p class="dp-count" aria-live="polite">{ m.Text() }</p>
+		<table class="dp-table">
+			<caption class="sr-only">{ caption }</caption>
+			<thead>
+				<tr>
+					<th scope="col">Name</th>
+					<th scope="col">Group address</th>
+					<th scope="col">Type</th>
+					<th scope="col">Current value</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, item := range m.Items {
+					@memberRow(m, item)
+				}
+			</tbody>
+		</table>
+		if m.Ready() && !m.Catalog.Fetched.IsZero() {
+			<p class="retrieved">
+				Names, types and values come from the datapoint list as of
+				<time datetime={ isoTime(m.Catalog.Fetched) }>{ clockTime(loc, m.Catalog.Fetched) }</time>.
+			</p>
+		} else {
+			<p class="retrieved">{ m.Note() }</p>
+		}
+	}
+}
+
+templ memberRow(m MemberList, item Member) {
+	<tr>
+		if item.Resolved {
+			<th scope="row" data-label="Name"><a href={ datapointURL(ctx, item.ID) }>{ item.DP.Name() }</a></th>
+			<td data-label="Group address" class="mono">{ item.DP.GA }</td>
+			<td data-label="Type" class="mono">{ item.DP.DPT }</td>
+			<td data-label="Current value">
+				if text, ok := item.ValueCell(); ok {
+					<span class="dp-value">{ text }</span>
+					if item.Value.Note != "" {
+						<span class="dp-flag" title={ item.Value.Note }>DPT changed</span>
+					}
+				} else {
+					<span class="dp-none">No current value</span>
+				}
+			</td>
+		} else {
+			<th scope="row" data-label="Name">
+				if item.Name != "" {
+					{ item.Name }
+				} else if m.Ready() {
+					<span class="dp-none">Not in the datapoint list</span>
+				} else {
+					<span class="dp-none">Name not available yet</span>
+				}
+			</th>
+			<td data-label="Group address" class="mono">{ item.GA }</td>
+			<td data-label="Type">
+				if m.Ready() && item.Name != "" {
+					<span class="dp-none">Not in the datapoint list</span>
+				} else {
+					<span class="dp-none">Not available</span>
+				}
+			</td>
+			<td data-label="Current value"><span class="dp-none">Not available</span></td>
+		}
+	</tr>
+}

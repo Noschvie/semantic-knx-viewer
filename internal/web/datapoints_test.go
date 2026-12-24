@@ -19,6 +19,7 @@ import (
 	"github.com/noschvie/semantic-knx-viewer/internal/gateway"
 	"github.com/noschvie/semantic-knx-viewer/internal/gateway/gatewaytest"
 	"github.com/noschvie/semantic-knx-viewer/internal/history"
+	"github.com/noschvie/semantic-knx-viewer/internal/structure"
 )
 
 const (
@@ -53,6 +54,7 @@ func dpHandlerIn(t *testing.T, gw *gatewaytest.Server, basePath string, loc *tim
 		Dashboard:  dashboard.New(client, dashboard.Config{TTL: time.Minute, TTLDaily: time.Hour, Location: loc, Logger: logger}),
 		Datapoints: datapoints.New(client, datapoints.Config{TTL: time.Minute, Logger: logger}),
 		History:    history.New(client, history.Config{TTL: time.Minute, Location: loc, Logger: logger}),
+		Structure:  structure.New(client, structure.Config{TTL: time.Minute, Logger: logger}),
 	})
 }
 
@@ -292,7 +294,7 @@ func TestDatapointDetailEscapesText(t *testing.T) {
 func TestDatapointFragmentsRequireSignIn(t *testing.T) {
 	srv, _ := authServer(t, "")
 	client := browser(t)
-	for _, path := range []string{"/fragments/datapoints", "/fragments/datapoints/abc", "/fragments/datapoints/abc/history", "/datapoints/abc"} {
+	for _, path := range []string{"/fragments/datapoints", "/fragments/datapoints/abc", "/fragments/datapoints/abc/history", "/datapoints/abc", "/fragments/functions", "/fragments/functions/abc", "/functions/abc", "/fragments/locations", "/fragments/locations/abc", "/locations/abc", "/devices", "/fragments/devices", "/fragments/devices/abc", "/devices/abc"} {
 		resp, _ := fetch(t, client, http.MethodGet, srv.URL+path, nil, map[string]string{"HX-Request": "true"})
 		if resp.StatusCode != http.StatusUnauthorized {
 			t.Errorf("%s without session: %s", path, resp.Status)

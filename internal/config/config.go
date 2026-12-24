@@ -44,6 +44,10 @@ type Config struct {
 	// MetricsTTLDaily is the same for the 31-day chart, which reads a lot of
 	// history (METRICS_CACHE_TTL_DAILY).
 	MetricsTTLDaily time.Duration
+	// StructureTTL is how long the cached devices, locations and functions
+	// stay fresh and are shared between all sessions (STRUCTURE_CACHE_TTL,
+	// spec D14). The structure changes rarely, so the default is long.
+	StructureTTL time.Duration
 	// LastEventWarnAfter is the age of the newest event from which the
 	// "last-event" service check warns (LAST_EVENT_WARN_AFTER).
 	LastEventWarnAfter time.Duration
@@ -191,6 +195,7 @@ func loadWith(get func(name, fallback string) string) (Config, error) {
 	}{
 		{"METRICS_CACHE_TTL", "60s", 5 * time.Second, time.Hour, &cfg.MetricsTTL},
 		{"METRICS_CACHE_TTL_DAILY", "15m", time.Minute, 24 * time.Hour, &cfg.MetricsTTLDaily},
+		{"STRUCTURE_CACHE_TTL", "5m", 5 * time.Second, time.Hour, &cfg.StructureTTL},
 		{"LAST_EVENT_WARN_AFTER", "60m", time.Minute, 30 * 24 * time.Hour, &cfg.LastEventWarnAfter},
 	} {
 		value := get(d.name, d.fallback)

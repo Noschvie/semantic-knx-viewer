@@ -1,10 +1,10 @@
-# Web GUI Specification: Overview, Datapoints and History
+# Web GUI Specification: Overview, Datapoints, History and Structure
 
 **Status:** Draft for functional and technical review  
-**Version:** 0.3  
-**As of:** 2026-12-18  
-**Scope:** first read-only version of the web GUI (`semantic-knx-viewer`)  
-**Prerequisite:** semantic-knx-gateway from [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18) onwards
+**Version:** 0.5  
+**As of:** 2026-12-24  
+**Scope:** read-only web GUI (`semantic-knx-viewer`): first version, the structure pages Devices, Locations and Functions, and the Live page  
+**Prerequisite:** semantic-knx-gateway from [`v2026.12.18`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.18) onwards; from [`v2026.12.24`](https://github.com/Noschvie/semantic-knx-gateway/releases/tag/v2026.12.24) onwards for the relations (section 4.5) and the Live page (section 4.6)
 
 > This draft contains the feedback received on the review items as well as
 > proposals that are still open. There is no overall approval yet.
@@ -12,6 +12,32 @@
 > The backend prerequisites A1 (complete history) and A5 (status and
 > metrics) are implemented in the gateway and published with `v2026.12.18`.
 > The implementation plan is in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+
+**Changes compared to 0.4:**
+
+- New page **Live** (section 3.11): a chronological list of the value changes
+  the gateway reports, starting empty when the page is opened. It is the one
+  exception to polling and to the exclusion of WebSocket (sections 1.2, D5):
+  the Go service keeps one read-only WebSocket connection to the gateway for
+  all sessions (D15) and passes the events to the browsers as Server-Sent
+  Events. There is no polling fallback.
+- New section 4.6 (A7) with the WebSocket interface of the gateway as
+  verified on 2026-12-23 (scopes per action, token expiry, subscription
+  rules); navigation (3.1), security and operation (5.2, 5.3) and acceptance
+  criteria K19 and K20 extended; review item 10.
+
+**Changes compared to 0.3:**
+
+- New pages **Devices**, **Locations** (as a tree) and **Functions** (sections
+  3.8 to 3.10); navigation, terms and goals extended (sections 1.1, 1.3, 3.1).
+- Design decisions D12 to D14: only routes of the KNX IoT 3rd Party API,
+  shared cached scans, locations as a tree.
+- New section 4.5 (A6) with the state of the standard routes on the gateway,
+  probed on 2026-12-22 against a real installation: five relation routes
+  answer `404`, `/locations/{id}/devices` is empty for every room.
+  Section 4.1: the OpenAPI file names `api/v1` as the base path; that is a
+  documentation error, the API is `/api/v2`.
+- Acceptance criteria K16 to K18; review item 9.
 
 **Changes compared to 0.2:**
 
@@ -78,6 +104,9 @@ to the detail view.
 - Present the operating state of the gateway as well as the activity of the
   last 24 hours and 31 days on an overview page, without feigning health or
   completeness.
+- Browse the semantic structure: devices, the location hierarchy (building,
+  floor, room) and application functions, each with a way to the datapoints
+  that belong to it, wherever the gateway resolves the relation.
 - Be usable on desktop, tablet and smartphone.
 - Present backend errors, missing data and incomplete results clearly.
 
@@ -88,9 +117,10 @@ alerting, dashboards with freely configurable widgets, exports, imports,
 database administration, multi-installation operation and external
 integrations are not part of this version. The API partly offers corresponding
 functions; their existence does not justify any GUI scope. A real-time
-guarantee or WebSocket integration is likewise not planned. The fixed
-overview (section 3.2) is not a configurable dashboard within the meaning of
-this exclusion.
+guarantee is likewise not given; the only use of the gateway's WebSocket is
+the read-only Live page (D15, section 3.11), and the viewer never sends a
+`write` action through it. The fixed overview (section 3.2) is not a
+configurable dashboard within the meaning of this exclusion.
 
 ### 1.3 Terms
 
@@ -99,6 +129,9 @@ this exclusion.
 | Datapoint | Mapping of a group address to name, DPT and semantic context; API resource under `/datapoints` with a public resource ID (UUID). | `datapoint_mappings` |
 | State | Last known value of a datapoint. A datapoint can exist without a state. | `current_state` |
 | Event | A stored value or a stored telegram with a timestamp. The metrics "Events · 24 h" and "Events per day" count events, not datapoints. | `knx_events` |
+| Device | A KNX device of the ETS project with individual address, manufacturer and similar properties; API resource under `/devices`. | `semantic_resources` (type `device`) |
+| Location | A node of the spatial structure (building, floor, room); API resource under `/locations`. | `semantic_resources` (type `location`) |
+| Function | An application function of the ETS project that groups datapoints; API resource under `/functions`. | `semantic_resources` (type `applicationFunction`) |
 
 ## 2. Design Decisions for the Review
 
@@ -108,13 +141,17 @@ this exclusion.
 | D2 | One configured gateway instance per GUI installation; the GUI uses REST and a dedicated gateway OAuth client with `read` scope only. | The gateway token is requested via `client_credentials` independently of the user login; it is not a user token derived from the Keycloak token. No browser access to gateway credentials, no writing KNX actions. |
 | D3 | User login with Keycloak via OIDC Authorization Code + PKCE; the Go service manages the session and checks the GUI access authorization. TLS for browser, Keycloak and gateway. | The gateway sees only the technical client. User-specific authorization in the gateway or a token exchange is not planned for the first version. |
 | D4 | Overview as entry point (D10); datapoint list as its own page, detail view with properties and history; show semantic relations only if reliably available. | The main workflow requires neither a separate navigation hierarchy nor assumptions about complete ETS assignments. |
-| D5 | Default refresh by REST polling every 30 seconds, only while the page is visible; manual refresh at any time. | Simple model without WebSocket dependency; values are snapshots, not a real-time guarantee. The polling interval is operationally configurable. |
+| D5 | Default refresh by REST polling every 30 seconds, only while the page is visible; manual refresh at any time. The Live page is the exception (D15). | Simple model without WebSocket dependency; values are snapshots, not a real-time guarantee. The polling interval is operationally configurable. |
 | D6 | English as GUI language; all times in the time zone of the container (environment variable `TZ`, IANA name, default `UTC`), as in `phylax-syslog-viewer`. The status bar names the time zone including the current UTC offset, e.g. "times in Europe/Vienna (UTC+01:00)". | Uniform time basis for all users, for the day boundaries of the overview and for time range inputs; no dependency on browser settings. An unknown `TZ` value prevents startup with an understandable message. Date and number format follow a fixed English format. A language or time zone switch in the GUI is not part of the first version. |
 | D7 | The GUI follows the GUI guidelines and established design patterns of `phylax-syslog-viewer` instead of inventing its own design system. | Design, components and interaction patterns are adopted after reviewing the template, as far as they fit the functional scope; deviations must be justified. Accessibility remains a requirement. |
 | D8 | History defaults to the last 24 hours; time ranges up to one calendar month including a free time range via `history-events` (A1, section 4.2). | Prevents an empty or truncated response from being presented as complete history: the endpoint filters within the requested time range and pages completely. |
 | D9 | Docker container `ghcr.io/noschvie/semantic-knx-viewer`; images for `linux/amd64` and `linux/arm64` via GitHub Actions, workflows modeled on `phylax-syslog-service`. | Operating and publishing model are defined (section 5.3). |
 | D10 | The start page is a fixed overview analogous to the Overview of the syslog viewer: four status/metric tiles, events per hour (24 h), events per day (31 days), top 5 datapoints (24 h); plus a "Service" page with health checks. | Same operating logic as in the syslog viewer. The overview shows only aggregates from the statistics endpoints; status display and error semantics are based on A5 (section 4.3). |
 | D11 | Metrics are cached in the Go service jointly for all sessions; charts are rendered on the server side as SVG without a chart library, each with a table alternative. | Limits the load of expensive count queries with up to five users and 30 s polling (D5); adopts the chart principle of the syslog viewer. |
+| D12 | The structure pages (Devices, Locations, Functions) use only routes defined in the KNX IoT 3rd Party API. No vendor extension (`/api/v2/semantic/*`, the filters `filter[deviceId]` and `filter[locationId]`) and no data derived from names or group addresses. | The viewer does not depend on debug or undocumented interfaces. Where the gateway does not yet provide a standard route (section 4.5), the affected part shows "Assignment not available"; the gateway is corrected, not worked around. |
+| D13 | Devices and Functions are searchable lists with a detail page; Locations are a tree (building, floor, room) with a detail page per node. | The location hierarchy is the natural structure of the data; a flat list would hide it and make equal room names ambiguous. |
+| D14 | Each of the three sets is read completely and cached in the Go service for all sessions (single-flight), searched and paged in Go, as the datapoint list (D11, A3). | The sets are small (a real installation: 29 locations, 49 devices, 128 functions); no new backend search is needed. |
+| D15 | The Live page is fed by one WebSocket connection from the Go service to the gateway (`/messaging/ws`, client token with `read` scope only), shared by all sessions, open only while at least one Live page is open. The browsers receive the events as Server-Sent Events. There is no polling fallback; where the gateway does not allow it, the page says so. | A push of value changes is the only way to see every change; polling would show only the last value of each datapoint. The gateway accepts `read` for `subscribe` and `read` since [#138](https://github.com/Noschvie/semantic-knx-gateway/issues/138) and requires `write` only for the `write` action, so the read-only principle (D2) holds in the gateway as well as in the code. One upstream connection keeps the gateway load independent of the number of users (as D11). The browser cannot send an `Authorization` header on a WebSocket, and SSE needs no new protocol on the proxy side. |
 
 ## 3. Information Architecture and Interaction
 
@@ -126,9 +163,9 @@ bottom edge.
 
 | Element | Content |
 |---|---|
-| Main navigation | **Overview** (start page), **Datapoints**, **Service**; the active entry is marked with `aria-current="page"`. On phones, a header with a menu button and a navigation drawer as in the syslog viewer. |
+| Main navigation | **Overview** (start page), **Live**, **Datapoints**, **Devices**, **Locations**, **Functions**, **Service**; the active entry is marked with `aria-current="page"`. On phones, a header with a menu button and a navigation drawer as in the syslog viewer. |
 | User menu | Name or initials, role, theme selection (light/dark/automatic), sign out. |
-| Breadcrumbs | Only from the third level: `Datapoints / <Name>` on the detail page. The first entry restores the search and page of the list. |
+| Breadcrumbs | Only from the third level: `Datapoints / <Name>` on the detail page, likewise `Devices / <Name>` and `Functions / <Name>`; for a location the path of the hierarchy, `Locations / <Building> / <Floor> / <Room>`. The first entry restores the search and page of the list, or the state of the tree. |
 | Labeling | "Read-only" note in the page header as in the syslog viewer. |
 | Status bar | Gateway status (dot plus text, section 3.3), database status (dot plus text), time zone note according to D6, version of the GUI. Status never by color alone. Details on a status are reachable as visible text, not only via tooltip. |
 
@@ -272,7 +309,15 @@ value and timestamp as well as the refresh status. Below that:
 2. **Semantic context:** existing and reliably resolvable device,
    function and location assignments. For a missing or unresolvable
    relation, show "Assignment not available"; do not invent any assignment from
-   group addresses or names.
+   group addresses or names. The device comes from
+   `GET /datapoints/{id}/device`, the functions from
+   `GET /datapoints/{id}/functions`; each links to the detail page of the
+   structure page (sections 3.8 and 3.10). The device is the primary device
+   (the one with the lowest individual address): a datapoint can be connected
+   to more than one device, and the viewer does not claim it is the only one.
+   A `404` of the route and `data: null` both show "Assignment not
+   available"; a route that fails says so and leaves the rest of the page
+   usable.
 3. **History:** time range control, chart or type-appropriate substitute
    and event table according to section 3.6.
 
@@ -360,6 +405,206 @@ refresh is indicated based on the last successful retrieval; the
 age of the datapoint value itself is separate from that. Neither an old
 timestamp nor a successful API response proves the KNX connection.
 
+### 3.8 Devices
+
+The "Devices" page lists the devices of the ETS project. It has a page title,
+a visible status of the last successful refresh, a search, a manual refresh
+and a table (card list on phones), sorted by individual address (area, line,
+device numerically), devices without an address last, then by name.
+
+| Element | Display |
+|---|---|
+| Name | `attributes.title`; otherwise the technical ID |
+| Individual address | `attributes.individualAddress`; while the gateway delivers only `physAddr` (section 4.5), that value; otherwise "Not available" |
+| Manufacturer | `attributes.manufacturer`; empty or missing as "Not available" |
+| Status | `attributes.state` or `attributes.core:state`, a vendor attribute, shown as delivered |
+| Medium | `attributes.mediaType` or `attributes.core:mediaType`, a vendor attribute, shown as delivered |
+
+**Search:** substring, case-insensitive, over name, individual address,
+manufacturer, order number, serial number, internal ID and resource ID, across all
+devices; paging of 50 after the search, as in section 3.4. "No matches" only
+after a complete read; otherwise "Search results possibly incomplete".
+
+**Detail** by resource ID (direct URL, "Not found" with a way back):
+
+1. **Properties:** resource ID, internal ID (`meta.internalId`), name,
+   individual address, manufacturer, order number, serial number, medium,
+   status, description, comment, last modified and last downloaded, as far as
+   delivered. Missing items are "Not available"; an empty string is a missing
+   item, not a value.
+2. **Location:** from `GET /devices/{id}/location`, with the path of the
+   hierarchy and a link to the location (section 3.9). `data: null` and
+   `404` of the relation route both show "Assignment not available". With a
+   gateway that does not have the route yet (section 4.5) the page shows
+   "Assignment not available" as well.
+3. **Datapoints:** from `GET /devices/{id}/datapoints`, all pages: name, group
+   address, DPT and current value as in section 3.4, each row linking to the
+   datapoint detail. The section is limited to this area: if the route is
+   missing or fails, the rest of the page stays usable. A `404` of the route
+   shows "Assignment not available".
+
+### 3.9 Locations
+
+The "Locations" page shows the spatial structure as a **tree**: building,
+floor, room. The tree is built from `GET /locations` and
+`GET /locations/{id}/childlocations`, because the gateway delivers the parent
+only through the relation routes (section 4.5). The roots are the locations
+that are no one's child, provided the children of every node could be read
+(see below for a failed read).
+
+| Element | Display |
+|---|---|
+| Node | Name (`attributes.title`), the kind (building, floor, room; from `meta.@type` without namespace, otherwise no kind), the number of direct children |
+| Expand / collapse | Per node, by mouse and keyboard; "Expand all" and "Collapse all"; the state is shown as text or an attribute, not by an icon alone |
+| Search | A search term marks the matching nodes and keeps their ancestors visible and expanded; no match is shown as such, after a complete read |
+| Equal names | Rooms with the same name on different floors (for example two rooms "Stairs") are distinguished by their path |
+
+The viewer builds the tree from the data the gateway delivers; it does not
+derive a parent from names or IDs. If the children of a node cannot be read,
+only that node shows "Children not available"; the rest of the tree stays
+usable. After such a failure, a location without a known parent is not
+necessarily a root. The viewer then asks `GET /locations/{id}/parentlocation`
+for each of these locations: `data: null` makes it a root, a parent places it
+below that parent. If this request fails as well, the location is listed under
+"Position unknown" below the tree, never as a root; so is a location that is
+left over by a cycle. When the parent is known, the location is placed below it
+even if that parent's own children could not be read, so the parent shows
+"Children not available" together with the children found this way. The tree
+carries the incompleteness note, with Retry, as long as a read failed. A
+location that appears twice or in a cycle is shown once, at its first position,
+and the tree stays finite.
+
+The tree opens with the top level expanded. The URL carries the state worth
+sharing: `q` (the search) and `node` (a location the tree opens at: its
+ancestors are expanded and it is marked and scrolled into view). The detail
+link of a node carries only `q`, and the breadcrumb "Locations" of the detail
+page returns to the tree with `q` and `node`. The state of the toggles survives
+the reload of the live part. The toggle is a button before the link (not a
+`<details>` summary), named "Expand <name>" or "Collapse <name>" and carrying
+`aria-expanded`.
+
+**Detail** by resource ID (direct URL; the tree opens with the node
+visible; "Not found" with a way back): path as breadcrumb, properties
+(resource ID, internal ID, name, kind, description, comment), the child
+locations, then:
+
+1. **Devices:** from `GET /locations/{id}/devices`, linked to the device
+   detail.
+2. **Functions:** from `GET /locations/{id}/functions`, linked to the
+   function detail.
+
+A `404` of a relation route shows "Assignment not available" for that
+section. An empty list is "No devices" or "No functions" only when the
+gateway answered `200` with a correct assignment.
+
+For `/locations/{id}/devices` the answer alone does not show this: gateways
+without the correction of #119 answer `200` with an empty list for every
+location (section 4.5). The viewer therefore decides by the data, once per
+structure cache period and for all sessions:
+
+- It reads the devices of the locations in tree order until one location
+  returns a device. From then on the relation counts as usable, and an empty
+  list is "No devices".
+- If all locations were read and none returned a device, although
+  `GET /devices` lists devices, the relation is not usable: every Devices
+  section shows "Assignment not available". If `GET /devices` lists no device
+  at all, every empty list is correct and counts as usable.
+- If a read failed before a device was found, the relation is undecided and
+  an empty list also shows "Assignment not available".
+
+A corrected gateway is recognized with the next cache period, without a
+setting. The gateway version is not used for this, because images built from a
+branch report a name such as `development-3292af2` that cannot be compared.
+A project that assigns no device to any location also shows "Assignment not
+available"; this is accepted.
+
+### 3.10 Functions
+
+The "Functions" page lists the application functions: name
+(`attributes.title`), the number of datapoints (`meta.groupAddressCount`, a
+vendor member; without it the cell says "Not available") and the
+internal ID. Sorting by name, search over name, internal ID and resource ID,
+paging of 50 after the search, as in section 3.8.
+
+**Detail** by resource ID:
+
+1. **Properties:** resource ID, internal ID, name, number of datapoints.
+2. **Datapoints:** from `GET /functions/{id}/datapoints`, all pages. The
+   gateway delivers only the group address as title; the viewer resolves each
+   resource ID in its datapoint set and shows name, group address, DPT and
+   current value from there, linked to the datapoint detail. An ID that is not
+   in the datapoint set is shown with the delivered title and marked as not
+   resolved.
+3. **Location:** from `GET /functions/{id}/location`, with the path of the
+   hierarchy and a link to the location; `data: null` and `404` show
+   "Assignment not available". Gateways without the correction of #122
+   answer `null` for every function (section 4.5).
+
+### 3.11 Live
+
+The "Live" page shows the value changes the gateway reports while the page is
+open, newest first. It is not a list of current values (that is the Datapoints
+page) and not a history (that is section 3.6): it starts **empty** when it is
+opened, says so ("Waiting for events"), and shows only what arrives afterwards.
+A short note on the page says where the current values are.
+
+**Header:** the state of the connection as text with a status dot, never by
+color alone: "Connecting", "Live since 14:03:12" (time in `TZ`),
+"Reconnecting" or "Not available" with the reason; the number of events
+received since the page was opened; the buttons Pause or Resume, Clear and,
+where trying again can help, Retry.
+
+**Filters,** both kept in the URL (`q`, `dpt`) like the other pages:
+
+- a substring search, case-insensitive, over name, group address and resource
+  ID of the datapoint;
+- a DPT selection (several allowed) listing the DPTs of the datapoint set with
+  their number of datapoints.
+
+A filter applies to the events already shown and to those that arrive. The page
+keeps the 500 newest events received since it was opened; older ones are
+dropped from the list and the page says how many.
+
+**Row:** time with milliseconds in `TZ`, name of the datapoint (resolved by
+resource ID in the datapoint set; for an ID that is not in the set the group
+address with the note "Not in the datapoint list"), group address, value
+formatted as in section 3.4 and the DPT of the event (`meta.dpt`), linked to the
+datapoint detail. A value of an unknown DPT or a DPT that differs from the
+datapoint's current one is shown as received. A new row is marked for a moment
+by more than color (a visible "new" marker) and without animation when the user
+prefers reduced motion. Rows are not announced by screen readers one by one;
+only changes of the connection state are announced.
+
+**Pause** keeps the list as it is and counts the events that arrive meanwhile
+("12 new events"); Resume shows them. **Clear** empties the list.
+
+**Connection behavior:**
+
+- The Go service opens its connection to the gateway when the first Live page
+  is opened and closes it 30 seconds after the last one has gone (D15). It
+  subscribes to all datapoints of the datapoint set and subscribes again to
+  those that are new after each refresh of the set.
+- When the connection breaks or the gateway closes it (code `4401`: the access
+  token has expired, section 4.6), the service obtains a token, reconnects
+  (delays of 1 s doubling up to 30 s) and subscribes again. The list then gets a
+  marker row: "Connection interrupted from 14:03:12 to 14:03:15; changes in
+  between are not shown." No value is read to fill the gap.
+- While the browser tab is hidden the page does not receive events (as D5, K9);
+  when it becomes visible again the same marker row shows the gap.
+- If the upgrade is rejected (`401` after one renewal of the token, `403`, `404`)
+  the page says "Live updates not available" with the reason, for example "The
+  gateway does not allow read-only live updates", and offers Retry; it does not
+  retry on its own and does not fall back to polling. A gateway older than the
+  correction [#138](https://github.com/Noschvie/semantic-knx-gateway/issues/138)
+  answers `403` to a read-only client (section 4.6).
+- An event for an ID the viewer does not know is shown with the group address
+  from `meta.ga`; an event without a usable value is shown as "Not available",
+  never as `0`.
+- Events pass to each browser through a bounded queue; a browser that cannot
+  keep up gets a marker "n events skipped" instead of blocking the others.
+
+The page never sends `write` and offers no control to write values.
+
 ## 4. API Contract and Project Findings
 
 ### 4.1 Existing Interfaces
@@ -368,8 +613,8 @@ The implemented routes under [`src/api`](https://github.com/Noschvie/semantic-kn
 the [OpenAPI file of the gateway](https://github.com/Noschvie/semantic-knx-gateway/blob/v2026.12.18/docs/knxiot_api_openapi.yaml) describes
 the standard and the vendor extensions relevant to the GUI (including
 `history-events`). In particular,
-it names `api/v1` as the standard base path, whereas the gateway currently
-uses `/api/v2`. API base and OAuth origin are configurable;
+it names `api/v1` as the standard base path; that is a documentation error
+(to be corrected in the gateway, section 4.5), the API is `/api/v2`. API base and OAuth origin are configurable;
 currently the token endpoint is `/oauth/access`.
 
 | GUI need | Current endpoint | Finding |
@@ -379,7 +624,7 @@ currently the token endpoint is `/oauth/access`.
 | History | `GET /api/v2/datapoints/{id}/history-events` | Vendor extension for the GUI (A1, section 4.2): `[start, end)`, ascending, cursor paging. |
 | History (standard) | `GET /api/v2/datapoints/{id}/timeseries` | JSON:API; filters `filter[timestamp][ge/le/gt/lt]` and, since [#88](https://github.com/Noschvie/semantic-knx-gateway/issues/88), paginates in SQL instead of in a fixed 24-hour window. Not used for the GUI, as it has no stable continuation when events arrive concurrently. |
 | Alternative history | `GET /api/v2/datapoints/{id}/history` | Vendor extension with `startTime`, `endTime`, `limit`; retrieves the data directly with the passed internal datapoint ID and does not resolve the resource UUID as `timeseries` does. No substitute without a verified contract on identity and completeness. |
-| Relations | `GET /api/v2/locations`, `/devices`, `/functions` and implemented sub-routes | Semantic relations are not completely resolved. The implementation partly returns links with `/api/v1`; do not blindly adopt them as reliable `/api/v2` URLs. |
+| Relations | `GET /api/v2/locations`, `/devices`, `/functions` and implemented sub-routes | Semantic relations are not completely resolved. The implementation partly returns links with `/api/v1`; do not blindly adopt them as reliable `/api/v2` URLs. Section 4.5 lists which of these routes work. |
 | Token | `POST /oauth/access` | `client_credentials`; token and secret remain exclusively in the Go service. |
 | Gateway status | `GET /api/v2/health` | Vendor extension, `read` (A5.1, section 4.3). `GET /health` remains the lean Docker healthcheck without checks. |
 | Database status | `GET /api/v2/database/health` | Without authentication; 200 or 503 depending on database reachability. |
@@ -503,9 +748,11 @@ REST API.
 **A5.4 — Day buckets in a time zone:** not implemented (optional). The GUI
 sums the UTC hour buckets itself (section 3.2).
 
-**Known limitation:** Without a TTL file, the gateway responds to all
-requests including `/oauth/access` and `/api/v2/health` with `503`; the GUI
-then shows "Down". Tracked in [#101](https://github.com/Noschvie/semantic-knx-gateway/issues/101).
+**Known limitation before `v2026.12.24`:** Without a TTL file, the gateway responds
+to all requests including `/oauth/access` and `/api/v2/health` with `503`; the
+GUI then shows "Down". Corrected with [#101](https://github.com/Noschvie/semantic-knx-gateway/issues/101):
+sign-in and health work without a TTL file, and the check `semantic` reads
+"not loaded".
 
 ### 4.4 Further Integration Risks
 
@@ -514,7 +761,9 @@ then shows "Down". Tracked in [#101](https://github.com/Noschvie/semantic-knx-ga
   described in the OpenAPI are not implemented as corresponding routes.
   In this version the GUI restricts itself to assignments demonstrably
   resolvable by the backend; a backend extension for
-  semantic relations is not a prerequisite.
+  semantic relations is not a prerequisite for the first version. The
+  structure pages (section 4.5) use the standard routes only; the missing
+  ones are requested from the gateway.
 - **A3 — Search and load:** The backend already builds the datapoint set before
   its pagination. Loading all pages for a complete substring search
   can become expensive for large installations and multiple clients.
@@ -527,6 +776,70 @@ then shows "Down". Tracked in [#101](https://github.com/Noschvie/semantic-knx-ga
   availability of the delivered OpenAPI documentation is to be checked before
   automatic client generation; the GUI contract is not based on the
   assumption that `/api/v2/openapi.json` is available in every deployment.
+
+### 4.5 A6: Devices, Locations and Functions
+
+Probed on 2026-12-22 with read-only requests against a real installation
+with a gateway before `v2026.12.24`
+(1 building, 3 floors, 25 rooms, 49 devices, 128 functions, 574 datapoints).
+The routes are those of the KNX IoT 3rd Party API as described in the
+gateway's OpenAPI file; the base path in that file (`api/v1`) is wrong, the
+API is `/api/v2`.
+
+| Route | State | Use in the GUI |
+|---|---|---|
+| `GET /devices`, `/devices/{id}` | works; attributes `title`, `manufacturer`, `serialNumber` (empty string if unknown), `physAddr`, `mediaType`, `state`; no `individualAddress`, `orderNumber`, `description`, `lastModified` or `lastDownloaded` | Devices list and detail (3.8). The address is read from `individualAddress`, falling back to `physAddr`. |
+| `GET /locations`, `/locations/{id}` | works; `attributes.title`, `attributes.subtype` (vendor), `meta.@type` as `knx:building`, `knx:floor`, `knx:room`; no parent in the resource | Locations tree (3.9). The kind is read from `meta.@type`. |
+| `GET /locations/{id}/childlocations`, `/parentlocation` | works | The tree and the path (3.9). |
+| `GET /locations/{id}/devices` | answers `200`, but is empty for every room (0 of 25). The code compares the room name with the location ID. Corrected with #119/#124 (released in `v2026.12.24`). | Detail of a location (3.9); whether the relation is usable is decided by the data, not by the version. |
+| `GET /locations/{id}/functions` | `404`; added with #120/#129 (released in `v2026.12.24`) | Detail of a location (3.9). |
+| `GET /devices/{id}/location`, `/devices/{id}/datapoints` | `404`; added with #120/#129 (released in `v2026.12.24`) | Detail of a device (3.8). |
+| `GET /datapoints/{id}/device`, `/datapoints/{id}/functions` | `404`; added with #120/#129 (released in `v2026.12.24`); `device` is the primary device (lowest individual address) | Semantic context of a datapoint (3.5). |
+| `GET /functions`, `/functions/{id}` | works; `attributes.title`, `meta.groupAddressCount` | Functions list and detail (3.10). |
+| `GET /functions/{id}/datapoints` | works; the IDs resolve in `GET /datapoints/{id}`; the title is only the group address | Functions detail (3.10). |
+| `GET /functions/{id}/location` | answers `200` with `data: null` for every function; resolved with #122/#124 (released in `v2026.12.24`) | Functions detail (3.10), shown as "Assignment not available" for `null`. |
+
+The relationship names in the resources deviate from the standard (`location`
+and `datapoints` instead of `deviceLocation` and `deviceDatapoints`;
+`locationFunctions` is missing) and the links point to `/api/v1/...`; the
+viewer builds the URLs itself. These findings are reported to the gateway
+as issues; the viewer does not wait for them to deliver the first part of the
+structure pages (plan, phase 8). No vendor extension replaces a missing route
+(D12).
+
+Gateway issues (status of 2026-12-24). The corrections of all of them are
+released in `v2026.12.24`; the table above describes the state before that release:
+
+| Issue | Subject | Consequence for the viewer |
+|---|---|---|
+| [#119](https://github.com/Noschvie/semantic-knx-gateway/issues/119) | `/locations/{id}/devices` is empty; rooms with the same name on the same floor share one ID. Corrected with [#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124), including devices assigned directly to a floor or building | The viewer recognizes the correction by the data (3.9) and never merges nodes by name. With an older gateway, rooms that share an ID appear once. The resource IDs of practically all locations change once with the first import after the update; an old direct URL then shows "Not found". |
+| [#120](https://github.com/Noschvie/semantic-knx-gateway/issues/120) | the five missing relation routes. Corrected with [#129](https://github.com/Noschvie/semantic-knx-gateway/pull/129); if a group address has several devices, `/datapoints/{id}/device` returns the one with the lowest individual address | The viewer shows what the route returns and does not claim it is the only device. |
+| [#121](https://github.com/Noschvie/semantic-knx-gateway/issues/121) | relationship names, `/api/v1` links, OpenAPI base path | The viewer builds URLs itself and ignores `links`. |
+| [#122](https://github.com/Noschvie/semantic-knx-gateway/issues/122) | `/functions/{id}/location`: the ETS export links functions to spaces (`loc:hasApplicationFunction`), so the assignment can be resolved. Corrected with [#124](https://github.com/Noschvie/semantic-knx-gateway/pull/124); the same data can feed `/locations/{id}/functions` (#120) | "Assignment not available" for `null`, otherwise the location. |
+| [#123](https://github.com/Noschvie/semantic-knx-gateway/issues/123) | `individualAddress` and further device attributes. Corrected with [#128](https://github.com/Noschvie/semantic-knx-gateway/pull/128) and [#130](https://github.com/Noschvie/semantic-knx-gateway/pull/130): `individualAddress` replaces `physAddr`, `core:mediaType` and `core:state` replace `mediaType` and `state`, and empty members are omitted | The viewer reads `individualAddress`, then `physAddr`; `mediaType` and `state` with or without the `core:` prefix. |
+| [#125](https://github.com/Noschvie/semantic-knx-gateway/issues/125) | nested spaces (a space in a room, rooms directly below a building with floors) are not read; devices and functions deleted in ETS remain. Corrected with [#127](https://github.com/Noschvie/semantic-knx-gateway/pull/127) | With an older gateway such locations are missing in the tree and their devices have no location; the viewer cannot detect this. With the correction, a room can contain rooms; the tree is not limited to three levels. |
+
+### 4.6 A7: WebSocket Subscription
+
+Verified on 2026-12-23 in the gateway's `development` branch (source and
+`SUBSCRIPTION-EXAMPLES.md`), released in `v2026.12.24`. The KNX IoT 3rd Party API names the endpoint
+`/messaging/ws` and the capability (subscribe to changes of value, read and
+write values) but does not define the message format; the OpenAPI file lists the
+scope `manage` for it. The gateway's behavior is a vendor definition.
+
+| Aspect | Behavior |
+|---|---|
+| Endpoint | `GET /messaging/ws` on the gateway host, **not** below `/api/v2`; `Sec-WebSocket-Protocol: gw.knx.org` is mandatory (`400` otherwise); `Authorization: Bearer` with a token of one of the scopes `read`, `write`, `manage` (`401` without a valid token, `403` otherwise). |
+| Scopes per action | `subscribe` and `read`: `read` (or `manage`); `write`: `write`. No scope includes another; a missing scope gives an `error` message with status `403` and the connection stays open. Corrected with [#138](https://github.com/Noschvie/semantic-knx-gateway/issues/138) ([#140](https://github.com/Noschvie/semantic-knx-gateway/pull/140)); before it, the upgrade needed `manage`. |
+| Subscribe | `{"action":"subscribe","items":[{"id":"<resource ID>","type":"datapoint"}]}`; answer `subscribed` with the newly subscribed IDs only; unknown and already subscribed IDs are skipped without a message, so the full list can be sent again. Only datapoints (no location, installation or node). There is no `unsubscribe`. |
+| Update | `{"type":"update","data":[{"id":"<resource ID>","type":"datapoint","attributes":{"value":…,"valueType":…,"timestamp":…},"meta":{"datapointId":…,"ga":…,"dpt":…}}]}`; the ID is the public resource ID of `GET /datapoints`. |
+| Heartbeat | a JSON message `{"type":"ping"}` every 30 seconds, no answer required. |
+| Token expiry | the server closes the connection with code `4401` ("Access token expired"); the client gets a new token, reconnects and subscribes again; values changed in between are available through `read` only. The access token lives 24 minutes by default (`OAUTH_ACCESS_TTL`). |
+| Lifetime | a subscription lasts as long as the connection and is not stored; it does not appear under `/subscriptions`. |
+
+The corrections are released in `v2026.12.24`. With an older gateway the upgrade of
+a `read`-only client answers `403`, and the Live page says it is not available
+(3.11). No version check is made; the answer decides.
 
 ## 5. Architecture, Security and Operation
 
@@ -625,6 +938,13 @@ trust and rights concept.
   authorization leads to a visible error, not to an empty
   success state. Operating logs contain diagnostic information without
   credentials, tokens and unnecessary datapoint values.
+- The WebSocket connection to the gateway (D15) exists only on the server side
+  and uses the technical client with `read` scope; the code offers only the
+  action `subscribe` and has no way to send `write` or `read`. The event
+  stream to the browser (`text/event-stream`) is behind the same session check
+  as every other page, is closed when the session ends and carries no token
+  and no gateway detail. Datapoint values on the Live page are not written to
+  the logs.
 
 Keycloak realm and client, authorized roles or groups, session and
 check intervals, optional reverse proxy, secret management and
@@ -638,7 +958,9 @@ The GUI is provided as the Docker container `ghcr.io/noschvie/semantic-knx-viewe
 `phylax-syslog-service` build images for `linux/amd64` and `linux/arm64`
 for `main`, `development`, feature branches and release tags. Operating configuration in addition to gateway and Keycloak: `TZ`
 (D6), cache duration of the metrics (D11) and threshold for
-`last-event` (section 3.3).
+`last-event` (section 3.3). The Live page (3.11) needs a reverse proxy that does
+not buffer or cut off a long response (`text/event-stream` with a heartbeat); a
+proxy in front of the gateway must allow WebSocket upgrades on `/messaging/ws`.
 
 ## 6. Quality Requirements and Acceptance Criteria
 
@@ -662,6 +984,11 @@ not yet a statement about the implementation status.
 | K13 | The "Service" page shows each check with status as text. A disconnected KNX connection results in "Degraded", an unreachable database or API in "Down", missing health information in "Unknown"; none of these cases appears as "Healthy". Overall status in tile and status bar match. |
 | K14 | With `TZ=Europe/Vienna`, the day bars begin at 00:00 local time, even across a daylight saving time change; the status bar shows the time zone and current UTC offset. An unknown `TZ` value prevents startup with an understandable message. |
 | K15 | With five concurrently signed-in users with the overview open, the Go service queries each metric at the gateway at most once per cache duration. |
+| K16 | Devices, Locations and Functions show all entries of the gateway (in the reference installation 49 devices, 29 locations, 128 functions); a search finds a match on every page; a failed or partial read produces the incompleteness note, not "no matches". A relation that the gateway does not deliver shows "Assignment not available", never a guessed assignment, and leaves the rest of the page usable. |
+| K17 | The location tree shows building, floor and room as delivered by `childlocations`; two rooms with the same name on different floors are distinguishable; expanding, collapsing and the detail links work by keyboard with visible focus; the state of a node is not conveyed by an icon or color alone. A node whose children could not be read is marked, and none of its children appears as a root; a location that appears twice or in a cycle does not make the tree infinite. |
+| K18 | A function's datapoints, a device's datapoints and a datapoint's device and functions open the same resource ID on both sides; a function datapoint that is not in the datapoint set is marked as not resolved. With five concurrent sessions, the Go service reads each of the three sets at most once per cache duration. |
+| K19 | The Live page starts empty and shows a value change within a few seconds of its arrival at the gateway, newest first, with time, name, group address, value and DPT; the search and the DPT selection filter the shown and the arriving events and survive a reload through the URL. Pause, Resume and Clear work by keyboard with visible focus; the connection state is text, and only its changes are announced. A broken connection, a token expiry, a hidden tab and a skipped event each produce a marker row and no invented value; a gateway that rejects the read-only client produces "Live updates not available" with Retry, not polling and not an empty success state. |
+| K20 | With five sessions on the Live page the Go service holds one WebSocket connection to the gateway and subscribes each datapoint once; the connection closes after the last page has gone; the viewer sends no `write` action, and the gateway client token has the scope `read` only. |
 
 Performance targets for typical and large ETS projects, event rates and
 concretely supported browsers are to be defined before implementation planning
@@ -716,6 +1043,19 @@ based on real operating data.
    automatic retention; events are deleted only by purge or during the knx-lens import
    with `deleteExistingForDay`. Before acceptance, it must be verified on the productive
    gateway that no purge shorter than 31 days is used.
+9. **Structure pages / A6:** Decided (2026-12-22): Devices, Locations and
+   Functions are added; only routes of the KNX IoT 3rd Party API are used (D12),
+   no vendor extension; the gateway is asked for the missing routes and the
+   correction of `/locations/{id}/devices` first; locations are shown as a
+   tree (D13). The viewer starts with what the gateway delivers today
+   (functions, location tree, device list) and adds the relations when they
+   are available.
+10. **Live page / A7:** Decided (2026-12-23): a Live page with the gateway's
+    WebSocket (D15), after the gateway accepted `read` for `subscribe` and
+    `read` ([#138](https://github.com/Noschvie/semantic-knx-gateway/issues/138)).
+    The page starts empty and shows changes only; there is no polling
+    fallback; no filter by location (the gateway cannot subscribe to a
+    location). A new gateway release is the prerequisite.
 
 ## 8. References
 
@@ -727,6 +1067,9 @@ based on real operating data.
   [Timestamp convention](https://github.com/Noschvie/semantic-knx-gateway/blob/v2026.12.18/docs/API_TIMESTAMP_CONVENTION.md).
 - Implementation: [API mount and middleware](https://github.com/Noschvie/semantic-knx-gateway/blob/v2026.12.18/src/api/rest-api.js),
   [datapoint routes](https://github.com/Noschvie/semantic-knx-gateway/blob/v2026.12.18/src/api/routes/datapoints.js),
+  [device routes](https://github.com/Noschvie/semantic-knx-gateway/blob/v2026.12.18/src/api/routes/devices.js),
+  [location routes](https://github.com/Noschvie/semantic-knx-gateway/blob/v2026.12.18/src/api/routes/locations.js),
+  [function routes](https://github.com/Noschvie/semantic-knx-gateway/blob/v2026.12.18/src/api/routes/functions.js),
   [transformation](https://github.com/Noschvie/semantic-knx-gateway/blob/v2026.12.18/src/api/routes/helpers/knx-iot-transform.js),
   [event store](https://github.com/Noschvie/semantic-knx-gateway/blob/v2026.12.18/src/storage/event-store.js) and
   [pagination](https://github.com/Noschvie/semantic-knx-gateway/blob/v2026.12.18/src/api/routes/helpers/knx-iot-uuid.js).

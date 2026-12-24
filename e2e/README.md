@@ -11,19 +11,23 @@ Playwright tests of the viewer. `playwright.config.js` starts:
   `knx-viewer` and `bob` without it, password `test-password`), and a third
   viewer on `4187` with sign-in enabled against it, project `auth`;
 - `mock-gateway.js`, a mock semantic-knx-gateway (token, health, statistics, 130
-  datapoints, history events with ranges and paging) on
+  datapoints, history events with ranges and paging, value changes over a
+  WebSocket) on
   `4188` whose events are dated relative to now, and a fourth viewer on `4189`
   in front of it (`POLL_INTERVAL=5s`, `METRICS_CACHE_TTL=5s`), project
   `gateway`. `POST /test/scenario` with `{"fail": ["/api/v2/stats"]}` switches
-  endpoints to errors, `POST /test/reset` restores it;
+  endpoints to errors, `POST /test/reset` restores it. For the Live page,
+  `POST /test/emit` with `{"id": "dp-120", "value": "21.5"}` sends a value change,
+  `POST /test/ws-close` with `{"code": 4401}` closes the connections, the scenario
+  `{"refuseWs": 403}` refuses new ones and `GET /test/ws` counts them;
 - a fifth viewer on `4190` with sign-in, `SESSION_IDLE_TIMEOUT=1m` and the mock
-  gateway, project `auth-idle` (`idle.spec.js`, takes about 100 s): reloads on
-  the timer do not keep the session alive, Retry does;
+  gateway, project `auth-idle` (`idle.spec.js`, takes about 3 minutes): reloads on
+  the timer and an open Live page do not keep the session alive, Retry does;
 - further projects on the same servers: `contrast` (WCAG 2.2 AA contrast of text,
   control borders and focus rings, both themes, also on the sign-in viewer),
   `load` (five parallel sessions against `gateway`; gateway requests per cache
-  period and response times, K15), `webkit-ipad-portrait` and
-  `webkit-ipad-landscape` (the overview, datapoints and history flows in WebKit,
+  period and response times, K15; one gateway connection for the Live page, K20), `webkit-ipad-portrait` and
+  `webkit-ipad-landscape` (the overview, datapoints, history and Live flows in WebKit,
   touch), and the `visual-*` projects below. Keyboard operation and visible
   focus are in `keyboard.spec.js` (project `gateway`); the base path with data in
   `base-path.spec.js`.
@@ -41,7 +45,18 @@ landscape 1180×820 and portrait 820×1180 (Chromium and WebKit) and phone 375×
 (projects `visual-*`). `shot()` resizes the viewport to the height of the page, so
 the images are as wide as the project and as tall as the page, not as the heights
 above (the fixed status bar then sits below the content). Times, the version and
-charts, whose content depends on the time of day, are hidden by `visual.css`.
+charts, whose content depends on the time of day, are hidden by `visual.css`;
+texts with a date or age that are no `<time>` element are masked in `shot()`.
+
+The comparison of a page allows 100 different pixels (`pageDiffPixels`), an absolute
+number, so it does not grow with the height of the page. The shell that every page
+shares is compared separately with a limit of 30 pixels (`shellDiffPixels`): the
+top bar (`shell-topbar-*`), on the phone the header and the open drawer
+(`shell-header-*`, `shell-drawer-*`), and the status bar (`shell-status-*`), one page
+per theme and size. A removed or changed link is several hundred pixels there. The
+time zone of the status bar is masked, because its UTC offset changes with daylight
+saving time. If a run on an unchanged commit is not stable, raise the limit with a
+reason instead of masking more.
 
 Images differ between operating systems, so they are only taken and compared in
 the Playwright container of CI (`E2E_VISUAL_CONTAINER=1`); without it the tests
@@ -71,9 +86,9 @@ whose look the images should show.
 # once, and after changes to Dockerfile or package-lock.json (repository root)
 docker build -t knx-viewer-e2e -f e2e/Dockerfile e2e
 
-# write the images: missing ones are created, differing ones rewritten (only some
-# pages: append e.g. -g "overview")
-docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work knx-viewer-e2e --update-snapshots
+# write all images, also those that differ by less than the tolerance of the
+# comparison (only some pages: append e.g. -g "overview")
+docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work knx-viewer-e2e --update-snapshots=all
 
 # check that they are stable: this comparison must pass when run again
 docker run --rm --ipc=host --user "$(id -u):$(id -g)" -v "$PWD":/work knx-viewer-e2e
@@ -114,7 +129,7 @@ The other projects:
 cd e2e
 npx playwright install chromium webkit   # once
 npx playwright test --project=contrast
-npx playwright test --project=load       # about 20 s
+npx playwright test --project=load       # about 2 minutes
 ```
 
 ## Load test
@@ -126,6 +141,10 @@ the fragments answer within one second. Two paths are allowed more on purpose:
 the single datapoint read of the detail page is not cached (one request per open
 page and poll), and the history of the two ranges are two cache entries.
 
+A second test opens the Live page in five sessions: the gateway sees one
+WebSocket with every datapoint subscribed once, every session gets every event,
+and the connection closes 30 seconds after the last page has gone.
+
 ```bash
 cd e2e
 npm ci
@@ -136,3 +155,8 @@ npm run test:e2e
 CI runs the tests in the `mcr.microsoft.com/playwright:v1.56.1-noble`
 container; keep that tag and the `@playwright/test` version in `package.json`
 in step. The report is uploaded as the `viewer-playwright-report` artifact.
+
+In CI a failed WebKit test is repeated once, because `page.goto` has hung there
+until the timeout. A test that passes the second time is listed as "flaky" at the
+end of the log and does not fail the run; look at its trace when it happens again.
+Chromium tests are not repeated.

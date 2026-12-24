@@ -9,7 +9,7 @@
 // Update the baselines with the "Visual baselines" workflow (README.md).
 const path = require('path');
 const { test, expect } = require('@playwright/test');
-const { healthy } = require('./helpers');
+const { emit, healthy } = require('./helpers');
 
 const enabled = process.env.E2E_VISUAL_CONTAINER === '1';
 const gateway = 'http://127.0.0.1:4188';
@@ -28,8 +28,16 @@ test.beforeEach(async ({ request }, testInfo) => {
 // The status bar is fixed to the bottom of the window: the window is made as
 // tall as the page, so the bar sits below the content as it does when scrolled
 // to the end, instead of across the middle of a full-page capture.
+//
+// The limit is an absolute number of pixels, so that it does not grow with the
+// height of the page: the images come from one pinned container and need
+// little tolerance, and a change in a small area must not hide in a tall page.
+const pageDiffPixels = 100;
+const shellDiffPixels = 30;
+
 async function shot(page, name) {
-  await page.waitForLoadState('networkidle');
+  // the Live page keeps its stream open, so its network is never idle
+  if (new URL(page.url()).pathname !== '/live') await page.waitForLoadState('networkidle');
   await page.evaluate(() => document.fonts.ready);
   const { width } = page.viewportSize();
   let height = 0;
@@ -46,9 +54,32 @@ async function shot(page, name) {
     animations: 'disabled',
     caret: 'hide',
     stylePath,
-    // the age of the oldest event is relative to now
-    mask: [page.locator('.tile-note', { hasText: 'oldest event' })],
-    maxDiffPixelRatio: 0.002,
+    // the mock gateway dates its events relative to now: the age of the oldest
+    // event (Overview) and the dates of the oldest and the newest one (Service)
+    mask: [
+      page.locator('.tile-note', { hasText: 'oldest event' }),
+      page.locator('[data-live-state]'),
+      page.locator('.fact', { hasText: /Oldest event|Most recent event/ }).locator('dd'),
+    ],
+    maxDiffPixels: pageDiffPixels,
+  });
+}
+
+// Compares the parts of the shell that every page shares, each on its own with
+// a strict limit: a changed link, a moved brand or another status text is a
+// few hundred pixels, far below what a whole page tolerates. The shell is the
+// same on every page, so one page per theme and size is enough. The time zone
+// of the status bar carries the UTC offset of today, which changes with
+// daylight saving time, so it is masked; the version is hidden by visual.css.
+async function shellShot(page, locator, name) {
+  await expect(locator).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(locator).toHaveScreenshot(`${name}.png`, {
+    animations: 'disabled',
+    caret: 'hide',
+    stylePath,
+    mask: [page.locator('.status-zone')],
+    maxDiffPixels: shellDiffPixels,
   });
 }
 
@@ -69,10 +100,60 @@ for (const scheme of ['light', 'dark']) {
       await shot(page, `service-${scheme}`);
     });
 
+    test('live', async ({ page, request }) => {
+      await page.goto('/live');
+      await expect(page.locator('[data-live-state]')).toContainText('Live since');
+      // the row of an unknown ID, a changed DPT and a missing value
+      await emit(request, { id: 'dp-120', value: '21.4' });
+      await emit(request, { id: 'dp-6', value: '1', dpt: '1.018' });
+      await emit(request, { id: 'dp-3', value: null });
+      await emit(request, { id: 'dp-x', value: '1', unknown: true });
+      await expect(page.locator('.live-table tbody tr')).toHaveCount(4);
+      await expect(page.locator('.live-new')).toHaveCount(0, { timeout: 10_000 });
+      await shot(page, `live-${scheme}`);
+    });
+
     test('datapoints', async ({ page }) => {
       await page.goto('/datapoints?page=3');
       await expect(page.locator('.dp-table tbody tr').first()).toBeVisible();
       await shot(page, `datapoints-${scheme}`);
+    });
+
+    test('devices', async ({ page }) => {
+      await page.goto('/devices');
+      await expect(page.locator('.dp-table tbody tr').first()).toBeVisible();
+      await shot(page, `devices-${scheme}`);
+    });
+
+    test('device', async ({ page }) => {
+      await page.goto('/devices/d0000000-0003-4000-8000-000000000003');
+      await expect(page.locator('.facts')).toBeVisible();
+      await shot(page, `device-${scheme}`);
+    });
+
+    test('functions', async ({ page }) => {
+      await page.goto('/functions?page=2');
+      await expect(page.locator('.dp-table tbody tr').first()).toBeVisible();
+      await shot(page, `functions-${scheme}`);
+    });
+
+    test('function with datapoints', async ({ page }) => {
+      await page.goto('/functions/f0000000-0001-4000-8000-000000000001');
+      await expect(page.locator('.dp-table tbody tr').first()).toBeVisible();
+      await shot(page, `function-${scheme}`);
+    });
+
+    test('locations tree', async ({ page }) => {
+      await page.goto('/locations');
+      await expect(page.locator('.tree-name').first()).toBeVisible();
+      await page.getByRole('button', { name: 'Expand all' }).click();
+      await shot(page, `locations-${scheme}`);
+    });
+
+    test('location', async ({ page }) => {
+      await page.goto('/locations/10c00000-0005-4000-8000-000000000005');
+      await expect(page.getByText('2 devices.')).toBeVisible();
+      await shot(page, `location-${scheme}`);
     });
 
     test('datapoint with history', async ({ page }) => {
@@ -85,6 +166,19 @@ for (const scheme of ['light', 'dark']) {
       await page.goto('/datapoints/dp-120?range=custom&from=2026-12-02T10:00&to=2026-12-01T10:00');
       await expect(page.getByRole('alert').first()).toBeVisible();
       await shot(page, `history-rejected-${scheme}`);
+    });
+
+    test('shell: top bar or phone header, drawer and status bar', async ({ page }) => {
+      await page.goto('/service');
+      await expect(page.locator('.checks')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      const phone = page.viewportSize().width < 720;
+      await shellShot(page, page.locator(phone ? '.ph' : '.tb'), `shell-${phone ? 'header' : 'topbar'}-${scheme}`);
+      await shellShot(page, page.locator('.status-bar'), `shell-status-${scheme}`);
+      if (phone) {
+        await page.getByRole('button', { name: 'Open navigation' }).click();
+        await shellShot(page, page.getByRole('dialog', { name: 'Navigation' }), `shell-drawer-${scheme}`);
+      }
     });
 
     test('menu', async ({ page }) => {

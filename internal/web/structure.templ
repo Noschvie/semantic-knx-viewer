@@ -1,0 +1,23 @@
+// SPDX-FileCopyrightText: 2026 Noschvie
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+// structureProgress is the progress of the scan of a structure collection,
+// shared by the lists of devices and functions.
+templ structureProgress(v StructureView) {
+	<div class="dp-progress" role="status">
+		<p>{ v.Progress() }</p>
+		if v.Snap.Expected > 0 {
+			<progress aria-label={ "Reading the " + v.Area.Noun } value={ v.ProgressValue() } max={ v.ProgressMax() }></progress>
+		} else {
+			<progress aria-label={ "Reading the " + v.Area.Noun }></progress>
+		}
+	</div>
+}
+
+// propertyItem is one property of a detail page. A resource ID is marked, so
+// the style sheet can keep it on one line.
+templ propertyItem(fact Fact) {
+	<div class={ "fact", templ.KV("fact-id", fact.Label == "Resource ID") }><dt>{ fact.Label }</dt><dd>{ fact.Value }</dd></div>
+}

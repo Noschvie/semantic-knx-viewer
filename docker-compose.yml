@@ -4,7 +4,7 @@
 #   docker compose pull && docker compose up -d   # update
 #
 # IMAGE_TAG (in .env) selects the version: latest (newest release, default),
-# development, or a pinned release such as 0.1.0 (recommended for production).
+# development, or a pinned release such as 0.4.0 (recommended for production).
 #
 # For work on the code, build locally: docker build -t semantic-knx-viewer .
 
@@ -48,6 +48,7 @@ services:
       POLL_INTERVAL: ${POLL_INTERVAL:-30s}
       METRICS_CACHE_TTL: ${METRICS_CACHE_TTL:-60s}
       METRICS_CACHE_TTL_DAILY: ${METRICS_CACHE_TTL_DAILY:-15m}
+      STRUCTURE_CACHE_TTL: ${STRUCTURE_CACHE_TTL:-5m}
       LAST_EVENT_WARN_AFTER: ${LAST_EVENT_WARN_AFTER:-60m}
     restart: unless-stopped
     logging:

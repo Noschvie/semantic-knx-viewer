@@ -6,7 +6,7 @@
 // browser requests anything outside /knx/ on the proxy host, or on console
 // errors (failed assets included).
 const { test, expect } = require('@playwright/test');
-const { watchConsole, nav } = require('./helpers');
+const { emit, watchConsole, nav } = require('./helpers');
 
 const host = 'http://127.0.0.1:4186';
 const app = `${host}/knx`;
@@ -82,6 +82,20 @@ test('with data: overview, list, search, detail and history stay below /knx', as
 
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Datapoints' }).click();
   await expect(page).toHaveURL(`${app}/datapoints?q=kitchen`);
+  expect(problems).toEqual([]);
+  expect(outside).toEqual([]);
+});
+
+test('the Live page streams through the proxy, below /knx', async ({ page, request }) => {
+  await request.post('http://127.0.0.1:4188/test/reset');
+  const problems = watchConsole(page);
+  const outside = watchOutside(page);
+  await page.goto(`${app}/`);
+  await nav(page, 'Live').click();
+  await expect(page.locator('[data-live-state]')).toContainText('Live since');
+  await emit(request, { id: 'dp-120', value: '21.5' });
+  await page.getByRole('link', { name: 'Kitchen temperature' }).click();
+  await expect(page).toHaveURL(`${app}/datapoints/dp-120`);
   expect(problems).toEqual([]);
   expect(outside).toEqual([]);
 });

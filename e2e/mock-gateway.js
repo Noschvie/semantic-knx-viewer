@@ -2,13 +2,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Local test double only: a small semantic-knx-gateway with the endpoints of
-// phases 4 and 5 (token, health, stats, events per hour, most active
-// datapoints, the datapoint list and single datapoints).
+// phases 4, 5 and 8 (token, health, stats, events per hour, most active
+// datapoints, the datapoint list and single datapoints, devices, locations
+// and functions).
 // Events are dated relative to now: one burst in the first hour after local
 // midnight of Europe/Vienna, so a day that is cut at UTC instead of local time
 // shows on the wrong date. /test/scenario switches endpoints to errors or
 // slow answers, /test/requests lists the requests per path.
+// The WebSocket /messaging/ws (phase 9) follows the gateway: subprotocol, token,
+// subscribe with the newly subscribed IDs as answer, updates of subscribed
+// datapoints only. /test/emit sends an update, /test/ws-close closes the
+// connections with a code, /test/ws tells what was received, and the scenario
+// {"refuseWs": 403} refuses the upgrade.
 const http = require('node:http');
+const { WebSocketServer } = require('ws');
 
 const port = 4188;
 const clientId = 'semantic-knx-viewer';
@@ -106,6 +113,147 @@ function datapoints(url, res) {
   return json(res, 200, { meta: { collection: { number, size, total: datapointList.length } }, data }, apiType);
 }
 
+// Structure as the real gateway delivers it (probe of 2026-12-22, spec 4.5):
+// the reference installation has 29 locations, 49 devices and 128 functions.
+// The relation routes of the corrected gateway answer as it does: a single
+// relation without an assignment is null, collections list full resources.
+// The hierarchy of the locations is delivered by childlocations and
+// parentlocation (null for the building). The datapoints of a function are
+// listed with the resource ID and the datapointId as plain-string attributes.
+const structureId = (prefix, n) => `${prefix}00000-${String(n).padStart(4, '0')}-4000-8000-${String(n).padStart(12, '0')}`;
+const locationList = [
+  { title: 'House', subtype: 'building' },
+  ...['Ground floor', 'First floor', 'Basement'].map((title) => ({ title, subtype: 'floor' })),
+  ...Array.from({ length: 25 }, (_, i) => ({ title: ['Living room', 'Kitchen', 'Bathroom', 'Bedroom', 'Hall'][i % 5] + (i < 5 ? '' : ` ${Math.floor(i / 5) + 1}`), subtype: 'room' })),
+].map(({ title, subtype }, i) => ({
+  id: structureId('10c', i + 1),
+  type: 'location',
+  attributes: { title, subtype },
+  meta: { '@type': [`knx:${subtype}`], internalId: `house_${i + 1}`, uri: null },
+}));
+// two rooms of the same name on different floors
+locationList[4].attributes.title = 'Pantry';
+locationList[9].attributes.title = 'Pantry';
+// The hierarchy: the house holds the three floors, room i (4 to 27) is on floor
+// 1 + (i - 4) % 3, and the last room is a child of the one before it (depth 4).
+// The relation routes childlocations and parentlocation deliver it.
+const locationParent = (i) => (i === 0 ? -1 : i <= 3 ? 0 : i === 28 ? 27 : 1 + ((i - 4) % 3));
+// Devices as the real gateway delivers them (physAddr, empty serialNumber), with
+// some variety: Device 01 has 1.1.60, so the list by address differs from the
+// list by name; Device 03 has an order and a serial number and a time; Device
+// 05 has a hostile name and no manufacturer; Device 07 has no address and no
+// status (it comes last); Device 08 has the standard individualAddress and the
+// vendor attributes core:state and core:mediaType.
+const deviceList = Array.from({ length: 49 }, (_, i) => ({
+  id: structureId('d00', i + 1),
+  type: 'device',
+  attributes: { title: `Device ${String(i + 1).padStart(2, '0')}`, manufacturer: 'MDT', serialNumber: '', physAddr: `1.1.${i + 1}`, mediaType: 'Twisted Pair', state: 'Tested' },
+  meta: { '@type': ['knx:device'], internalId: `DI-${i + 1}`, uri: `DI-${i + 1}` },
+}));
+deviceList[0].attributes.physAddr = '1.1.60';
+Object.assign(deviceList[2].attributes, { serialNumber: '0004AB12', orderNumber: 'AKD-0424.02', lastModified: '2026-03-04T10:20:30Z' });
+Object.assign(deviceList[4].attributes, { title: '<b>Hostile</b> device', manufacturer: '' });
+delete deviceList[6].attributes.physAddr;
+deviceList[6].attributes.state = '';
+delete deviceList[7].attributes.physAddr;
+delete deviceList[7].attributes.state;
+delete deviceList[7].attributes.mediaType;
+Object.assign(deviceList[7].attributes, { individualAddress: '2.3.4', 'core:state': 'Loaded', 'core:mediaType': 'IP' });
+const functionList = Array.from({ length: 128 }, (_, i) => ({
+  id: structureId('f00', i + 1),
+  type: 'function',
+  attributes: { title: `Function ${String(i + 1).padStart(3, '0')}` },
+  meta: { '@type': ['knx:function'], internalId: `F-${100 + i}`, uri: `F-${100 + i}`, groupAddressCount: functionMembers(i).length },
+}));
+const structureLists = { devices: deviceList, locations: locationList, functions: functionList };
+
+// The relations of the corrected gateway (PR #129, #119, #120, #122). Rooms are
+// the locations 4 to 28. Every seventh device and every fourth function has no
+// location (null, as at the gateway); every fifth datapoint has no device.
+// Device 01 and Function 002 sit in the first "Pantry".
+const deviceLocation = (d) => (d % 7 === 6 ? -1 : 4 + (d % 25));
+const functionLocation = (f) => (f % 4 === 0 ? -1 : 4 + ((f + 24) % 25));
+const datapointDevice = (k) => ((k + 1) % 5 === 0 ? -1 : k % deviceList.length);
+
+// The datapoints of a function, as the gateway lists them: the resource ID and
+// the datapointId as plain-string attributes. Function 001 has dp-1, dp-2 (a
+// hostile name) and dp-999, which the datapoint collection does not have;
+// Function 006 has none.
+function functionMembers(i) {
+  if (i === 0) return [{ id: 'dp-1', attributes: 'GA-1' }, { id: 'dp-2', attributes: 'GA-2' }, { id: 'dp-999', attributes: 'GA-999' }];
+  if (i === 5) return [];
+  return Array.from({ length: 2 + (i % 4) }, (_, k) => {
+    const n = ((i * 3 + k) % datapointList.length) + 1;
+    return { id: `dp-${n}`, attributes: `GA-${n}` };
+  });
+}
+
+function structure(collection, rest, url, res) {
+  const items = structureLists[collection];
+  if (rest.length === 0) {
+    const size = intParam(url, 'page[size]', 100, 1, 1000);
+    const number = intParam(url, 'page[number]', 0, 0, 1_000_000);
+    const data = items.slice(number * size, (number + 1) * size);
+    return json(res, 200, { meta: { collection: { number, size, total: items.length } }, data }, apiType);
+  }
+  const found = items.find((item) => item.id === rest[0]);
+  if (rest.length === 1 && found) return json(res, 200, { data: found }, apiType);
+  if (collection === 'locations' && rest.length === 2 && rest[1] === 'childlocations' && found) {
+    const at = items.indexOf(found);
+    const children = items.filter((_, i) => locationParent(i) === at);
+    const size = intParam(url, 'page[size]', 100, 1, 1000);
+    const number = intParam(url, 'page[number]', 0, 0, 1_000_000);
+    const data = children.slice(number * size, (number + 1) * size);
+    return json(res, 200, { meta: { collection: { number, size, total: children.length } }, data }, apiType);
+  }
+  if (collection === 'locations' && rest.length === 2 && rest[1] === 'parentlocation' && found) {
+    const parent = locationParent(items.indexOf(found));
+    return json(res, 200, { data: parent < 0 ? null : items[parent] }, apiType);
+  }
+  if (collection === 'locations' && rest.length === 2 && rest[1] === 'devices' && found) {
+    return page(res, url, deviceList.filter((_, d) => deviceLocation(d) === items.indexOf(found)));
+  }
+  if (collection === 'locations' && rest.length === 2 && rest[1] === 'functions' && found) {
+    return page(res, url, functionList.filter((_, f) => functionLocation(f) === items.indexOf(found)));
+  }
+  if (collection === 'devices' && rest.length === 2 && rest[1] === 'location' && found) {
+    const at = deviceLocation(items.indexOf(found));
+    return json(res, 200, { data: at < 0 ? null : locationList[at] }, apiType);
+  }
+  if (collection === 'devices' && rest.length === 2 && rest[1] === 'datapoints' && found) {
+    const at = items.indexOf(found);
+    return page(res, url, datapointList.filter((_, k) => datapointDevice(k) === at));
+  }
+  if (collection === 'functions' && rest.length === 2 && found && rest[1] === 'datapoints') {
+    const members = functionMembers(items.indexOf(found)).map(({ id, attributes }) => ({ id, type: 'datapoint', attributes }));
+    return page(res, url, members);
+  }
+  if (collection === 'functions' && rest.length === 2 && found && rest[1] === 'location') {
+    const at = functionLocation(items.indexOf(found));
+    return json(res, 200, { data: at < 0 ? null : locationList[at] }, apiType);
+  }
+  return json(res, 404, { errors: [{ status: '404', title: 'Not Found' }] }, apiType);
+}
+
+// A collection answer of the given resources.
+function page(res, url, list) {
+  const size = intParam(url, 'page[size]', 100, 1, 1000);
+  const number = intParam(url, 'page[number]', 0, 0, 1_000_000);
+  const data = list.slice(number * size, (number + 1) * size);
+  return json(res, 200, { meta: { collection: { number, size, total: list.length } }, data }, apiType);
+}
+
+// /datapoints/{id}/device and /functions of the corrected gateway.
+function datapointRelation(key, relation, url, res) {
+  const k = datapointList.findIndex((dp) => dp.id === key);
+  if (k < 0) return json(res, 404, { errors: [{ status: '404', title: 'Not Found' }] }, apiType);
+  if (relation === 'device') {
+    const at = datapointDevice(k);
+    return json(res, 200, { data: at < 0 ? null : deviceList[at] }, apiType);
+  }
+  return page(res, url, functionList.filter((_, f) => functionMembers(f).some((m) => m.id === key)));
+}
+
 // History events, relative to the start of the mock, so the last 24 hours of
 // the viewer hold them for the whole run. dp-4 has none; dp-129 and dp-130
 // have 1150, which takes two requests of 1000 (dp-130 pages, dp-129 fails on
@@ -198,6 +346,60 @@ function historyEvents(key, url, res) {
   });
 }
 
+const sockets = new WebSocketServer({ noServer: true, handleProtocols: (protocols) => (protocols.has('gw.knx.org') ? 'gw.knx.org' : false) });
+let wsActions = [];
+
+async function body(req) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  return JSON.parse(Buffer.concat(chunks).toString() || '{}');
+}
+
+function upgrade(req, socket, head) {
+  const path = new URL(req.url, `http://127.0.0.1:${port}`).pathname;
+  requests[path] = (requests[path] ?? 0) + 1;
+  const refuse = (status, text) => socket.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  if (path !== '/messaging/ws') return refuse(404, 'Not Found');
+  if (!(req.headers['sec-websocket-protocol'] ?? '').includes('gw.knx.org')) return refuse(400, 'Bad Request');
+  if (!tokens.has((req.headers.authorization ?? '').replace(/^Bearer /, ''))) return refuse(401, 'Unauthorized');
+  if (scenario.refuseWs) return refuse(scenario.refuseWs, 'Refused');
+  sockets.handleUpgrade(req, socket, head, (client) => {
+    client.subscribed = new Set();
+    client.send(JSON.stringify({ type: 'welcome', data: { protocol: 'gw.knx.org', path, scope: 'read' } }));
+    client.on('message', (data) => {
+      const { action, items = [] } = JSON.parse(data.toString());
+      wsActions.push(action);
+      if (action !== 'subscribe') return client.send(JSON.stringify({ type: 'error', errors: [{ status: '403', title: 'Forbidden' }] }));
+      const added = items.filter(({ id }) => datapointList.some((dp) => dp.id === id) && !client.subscribed.has(id));
+      for (const { id } of added) client.subscribed.add(id);
+      client.send(JSON.stringify({ type: 'subscribed', data: added }));
+    });
+  });
+}
+
+// Sends an update of a datapoint; count repeats it, dpt and value override the
+// mapped ones, unknown sends it for an ID that nobody knows.
+function emit({ id, value = '1', dpt, count = 1, unknown = false }) {
+  const dp = datapointList.find((d) => d.id === id);
+  let reached = 0;
+  for (const client of sockets.clients) {
+    if (!unknown && !client.subscribed.has(id)) continue;
+    reached++;
+    for (let i = 0; i < count; i++) {
+      client.send(JSON.stringify({
+        type: 'update',
+        data: [{
+          id,
+          type: 'datapoint',
+          attributes: { value, valueType: 'string', timestamp: new Date().toISOString() },
+          meta: { datapointId: dp?.meta.datapointId ?? 'GA-X', ga: dp?.meta.ga ?? '9/9/9', dpt: dpt ?? dp?.meta.dpt ?? '1.001' },
+        }],
+      }));
+    }
+  }
+  return reached;
+}
+
 async function route(req, res) {
   const url = new URL(req.url, `http://127.0.0.1:${port}`);
   const path = url.pathname;
@@ -207,6 +409,7 @@ async function route(req, res) {
   if (path === '/test/reset') {
     scenario = { fail: [], slowMs: 0 };
     requests = {};
+    wsActions = [];
     return json(res, 200, scenario);
   }
   if (path === '/test/scenario' && req.method === 'POST') {
@@ -214,6 +417,17 @@ async function route(req, res) {
     for await (const chunk of req) chunks.push(chunk);
     scenario = { fail: [], slowMs: 0, ...JSON.parse(Buffer.concat(chunks).toString() || '{}') };
     return json(res, 200, scenario);
+  }
+
+  if (path === '/test/emit' && req.method === 'POST') return json(res, 200, { reached: emit(await body(req)) });
+  if (path === '/test/ws-close' && req.method === 'POST') {
+    const { code } = await body(req);
+    for (const client of sockets.clients) client.close(code, 'test');
+    return json(res, 200, { ok: true });
+  }
+  if (path === '/test/ws') {
+    const clients = [...sockets.clients].filter((c) => c.readyState === c.OPEN);
+    return json(res, 200, { clients: clients.length, subscriptions: clients.reduce((n, c) => n + c.subscribed.size, 0), actions: wsActions });
   }
 
   requests[path] = (requests[path] ?? 0) + 1;
@@ -260,6 +474,10 @@ async function route(req, res) {
       return json(res, 200, { datapoints: top.slice(0, Number(url.searchParams.get('limit') ?? 20)) });
     default: {
       if (path === '/api/v2/datapoints') return datapoints(url, res);
+      const parts = path.match(/^\/api\/v2\/(devices|locations|functions)((?:\/[^/]+)*)$/);
+      if (parts) return structure(parts[1], parts[2].split('/').slice(1).map(decodeURIComponent), url, res);
+      const relation = path.match(/^\/api\/v2\/datapoints\/([^/]+)\/(device|functions)$/);
+      if (relation) return datapointRelation(decodeURIComponent(relation[1]), relation[2], url, res);
       const events = path.match(/^\/api\/v2\/datapoints\/([^/]+)\/history-events$/);
       if (events) return historyEvents(decodeURIComponent(events[1]), url, res);
       // Like the gateway, also by datapointId or group address.
@@ -275,4 +493,5 @@ http
   .createServer((req, res) => {
     route(req, res).catch((error) => json(res, 500, { error: String(error) }));
   })
+  .on('upgrade', upgrade)
   .listen(port, '127.0.0.1');

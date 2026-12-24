@@ -215,17 +215,28 @@ templ datapointContent(v DatapointView) {
 		</section>
 		<section class="panel" aria-labelledby="dp-props-heading">
 			@panelHeading("Datapoint", "dp-props-heading", "Properties")
-			<dl class="facts">
+			<dl class="facts props">
 				for _, fact := range v.Facts() {
-					<div class="fact"><dt>{ fact.Label }</dt><dd>{ fact.Value }</dd></div>
+					@propertyItem(fact)
 				}
 			</dl>
 			<p class="retrieved">“Writable” is a property reported by the gateway. This viewer never writes.</p>
 		</section>
 		<section class="panel" aria-labelledby="dp-context-heading">
-			@panelHeading("Semantic context", "dp-context-heading", "Device, function and location")
-			<p class="dp-none">Assignment not available</p>
-			<p class="retrieved">Nothing is derived from group addresses or names.</p>
+			@panelHeading("Semantic context", "dp-context-heading", "Device and functions")
+			<dl class="facts">
+				<div class="fact">
+					<dt>Device</dt>
+					<dd>@relatedDeviceBody(v.Context.Device)</dd>
+				</div>
+				<div class="fact">
+					<dt>Functions</dt>
+					<dd>@relatedListBody(v.Context.Functions, "datapoint", v.Loc)</dd>
+				</div>
+			</dl>
+			<p class="retrieved">
+				A datapoint can be connected to more than one device; the gateway names the one with the lowest individual address.
+			</p>
 		</section>
 	}
 }

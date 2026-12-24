@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package gatewaytest is a fake semantic-knx-gateway for tests. It speaks the
-// parts of the REST API the viewer uses (token endpoint, datapoints, health)
+// parts of the REST API the viewer uses (token endpoint, datapoints, devices,
+// locations, functions, health) and the WebSocket for value changes (Emit),
 // with answers shaped like the real gateway's, and can be scripted to fail,
 // answer slowly or drop connections.
 //
@@ -99,13 +100,26 @@ func WithDatapoints(n int) Option { return func(s *Server) { s.datapoints = buil
 // the gateway's own default.
 func WithTokenTTL(seconds int) Option { return func(s *Server) { s.tokenTTL = seconds } }
 
+// WithRelations makes the fake a gateway with the relation routes of #119,
+// #120 and #122: devices and functions of locations, the location and
+// datapoints of a device, the device and functions of a datapoint, and the
+// location of a function. Without it the fake answers as the released
+// gateway: 404 for the new routes, an empty list of devices for every
+// location and a null location of a function.
+func WithRelations() Option { return func(s *Server) { s.relations = true } }
+
 // Server is the fake gateway.
 type Server struct {
 	*httptest.Server
 
 	mu         sync.Mutex
+	relations  bool
 	datapoints []map[string]any
+	devices    []map[string]any
+	locations  []map[string]any
+	functions  []map[string]any
 	history    map[string][]HistoryEvent
+	ws         wsState
 	tokenTTL   int
 	tokens     map[string]time.Time
 	issued     int
@@ -119,6 +133,9 @@ func New(t testing.TB, opts ...Option) *Server {
 	t.Helper()
 	s := &Server{
 		datapoints: buildDatapoints(0),
+		devices:    buildDevices(),
+		locations:  buildLocations(),
+		functions:  buildFunctions(),
 		history:    map[string][]HistoryEvent{},
 		tokenTTL:   1440,
 		tokens:     map[string]time.Time{},
@@ -240,6 +257,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case route == tokenRoute:
 		s.token(w, r, rec)
+	case r.URL.Path == websocketPath:
+		s.websocket(w, r, rec)
 	case !rec.Authorized:
 		w.Header().Set("WWW-Authenticate", `Bearer realm="KNX IoT", error="invalid_token"`)
 		writeJSON(w, http.StatusUnauthorized, "application/vnd.api+json", errorBody(401, "Unauthorized", "The provided Bearer token is invalid or has expired."))
@@ -257,8 +276,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.list(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/v2/datapoints/") && strings.HasSuffix(r.URL.Path, "/history-events"):
 		s.historyEvents(w, r, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v2/datapoints/"), "/history-events"))
+	case strings.HasPrefix(r.URL.Path, "/api/v2/datapoints/") && s.relations && s.datapointRelation(w, r):
 	case strings.HasPrefix(r.URL.Path, "/api/v2/datapoints/"):
 		s.detail(w, strings.TrimPrefix(r.URL.Path, "/api/v2/datapoints/"))
+	case s.structureRoute(w, r):
 	default:
 		writeJSON(w, http.StatusNotFound, "application/vnd.api+json", errorBody(404, "Not Found", "no such route "+r.URL.Path))
 	}

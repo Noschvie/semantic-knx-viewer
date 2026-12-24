@@ -5,7 +5,7 @@ How to build, run and test the viewer, and the rules the code follows. The plan 
 ## Requirements
 
 - Go 1.26 or later (`go.mod`; the Docker image builds with the version in the `Dockerfile`).
-- Node.js and npm, only for the browser tests in `e2e/` (CI uses Node.js 26 and Playwright 1.56.1).
+- Node.js and npm, only for the browser tests in `e2e/` (CI uses Node.js 24 and Playwright 1.56.1; with Node.js 26 this Playwright version hangs for 30 seconds after every failed test while it writes the trace).
 - Docker, only to build the image.
 
 No other tools need installing: templ is run with `go run` at a pinned version.
@@ -20,6 +20,8 @@ internal/gateway/          API client, token source, JSON:API decoding (gatewayt
 internal/dashboard/        shared statistics cache, daily aggregation, health derivation
 internal/datapoints/       full scan, search, paging, value formatting
 internal/history/          time ranges, history traversal, per-range cache
+internal/live/             WebSocket client of the gateway and the hub all Live pages share
+internal/structure/        cached lists of devices, locations and functions
 internal/web/              handlers, templ components, SVG charts, static files
 e2e/                       Playwright tests with mock gateway and mock OIDC provider
 docs/                      plan, specification, configuration, deployment, development
@@ -158,6 +160,15 @@ Keep the Playwright container tag and the `@playwright/test` version in `e2e/pac
 - **Dependencies:** keep them few; `go mod tidy` must leave no diff.
 - **Tests with every change:** a Go test for new logic and, where a page changes, a Playwright test. A bug fix gets a test that fails without it.
 
+## Dependency updates
+
+Dependabot (`.github/dependabot.yml`) opens weekly pull requests for the Go modules (minor and patch updates grouped), the base images of `Dockerfile` and `e2e/Dockerfile`, and GitHub Actions. They run through the same CI as any other pull request.
+
+Two dependencies are left out, because several places have to change together:
+
+- **Playwright:** `@playwright/test` in `e2e/package.json` and the lock file, the container image in `test.yml` and `visual-baselines.yml`, `e2e/Dockerfile`, and the versions named in the documentation. Then run the workflow `Visual baselines`.
+- **templ:** `go.mod` and the version in the `go:generate` line of `internal/web/web.go`. Then run `go generate ./...` and commit the generated files.
+
 ## Build the image
 
 ```bash
@@ -171,5 +182,5 @@ The Dockerfile cross-compiles on the build platform, so a multi-arch build needs
 
 - Work happens on `feature/...` branches from `development`; a pull request goes to `development`. The phases of [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) have a tracking issue each; tick the finished tasks there in the same pull request.
 - Describe a change for users in the `Unreleased` section of [CHANGELOG.md](../CHANGELOG.md) (Added, Changed, Fixed). Update the README status and the documents here when behaviour or settings change.
-- **Release:** run the workflow *Create Release* (Actions, Run workflow on `development`) with the version `vMAJOR.MINOR.PATCH`, for example `v0.1.0`. It turns `Unreleased` into the version with the date (`scripts/update-changelog-for-release.mjs`), merges `development` into `main`, tags, merges back, creates the GitHub release and starts the Docker builds for the tag, `main` and `development`. The release milestones are in the plan (`v0.1.0`, `v0.2.0`).
+- **Release:** run the workflow *Create Release* (Actions, Run workflow on `development`) with the version `vMAJOR.MINOR.PATCH`, for example `v0.1.0`. It turns `Unreleased` into the version with the date (`scripts/update-changelog-for-release.mjs`), merges `development` into `main`, tags, merges back, creates the GitHub release with the section of the version as notes (`scripts/extract-release-notes.mjs`) and starts the Docker builds for the tag, `main` and `development`. The release milestones are in the plan (`v0.1.0`, `v0.2.0`).
 - Image tags: a release tag gives `0.1.0` and `0.1`; `latest` is the image of `main`, which the release workflow updates; `development` and feature branches have their own tag, and every build has a `sha-` tag.

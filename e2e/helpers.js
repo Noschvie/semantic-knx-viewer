@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Helpers shared by the browser tests.
+const { expect } = require('@playwright/test');
 
 // Collects console errors and uncaught page errors (failed assets and
 // Content-Security-Policy violations included). A test ends with
@@ -58,4 +59,30 @@ async function failing(request, paths, fragments) {
   }
 }
 
-module.exports = { watchConsole, nav, healthy, failing };
+// The visible parts of the top bar follow each other without overlapping and
+// end inside the window.
+async function expectTopBarFits(page) {
+  const { overlaps, right, width } = await page.evaluate(() => {
+    const parts = [...document.querySelectorAll('.tb .brand-mark, .tb .brand-name, .tb .tb-group, .tb .um-btn')]
+      .map((element) => ({ name: element.textContent.trim(), box: element.getBoundingClientRect() }))
+      .filter(({ box }) => box.width > 0);
+    return {
+      overlaps: parts.slice(1).filter(({ box }, i) => box.left < parts[i].box.right).map(({ name }) => name),
+      right: parts.at(-1).box.right,
+      width: document.documentElement.clientWidth,
+    };
+  });
+  expect(overlaps, 'overlapping parts of the top bar').toEqual([]);
+  expect(right).toBeLessThanOrEqual(width);
+}
+
+// Sends a value change through the mock gateway once the viewer has subscribed
+// to its datapoints; see emit in mock-gateway.js.
+async function emit(request, change) {
+  await expect(async () => {
+    const answer = await request.post('http://127.0.0.1:4188/test/emit', { data: change });
+    expect((await answer.json()).reached).toBeGreaterThan(0);
+  }).toPass({ timeout: 10_000 });
+}
+
+module.exports = { emit, watchConsole, nav, healthy, failing, expectTopBarFits };

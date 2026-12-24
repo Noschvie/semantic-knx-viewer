@@ -5,7 +5,7 @@ The viewer runs as the Docker image `ghcr.io/noschvie/semantic-knx-viewer` for `
 ## Requirements
 
 - Docker with the Compose plugin.
-- [semantic-knx-gateway](https://github.com/Noschvie/semantic-knx-gateway) `v2026.12.18` or later, reachable from the container.
+- [semantic-knx-gateway](https://github.com/Noschvie/semantic-knx-gateway) `v2026.12.24` or later is recommended, `v2026.12.18` is the minimum; it must be reachable from the container. Before `v2026.12.24` the Live page says "Live updates not available" and the relations between devices, locations, functions and datapoints read "Assignment not available"; the rest of the viewer works.
 - A Keycloak realm. The viewer is not meant to be published without sign-in.
 - Optional, for access from the internet or with a host name: a reverse proxy with TLS, for example Nginx Proxy Manager. Keycloak requires `https` for real installations, and the session cookies are `Secure`.
 
@@ -13,7 +13,7 @@ The viewer runs as the Docker image `ghcr.io/noschvie/semantic-knx-viewer` for `
 
 1. Get `docker-compose.yml` and `.env.example` from the repository and save the latter as `.env`.
 2. Fill in `.env`: at least `OIDC_ISSUER_URL`, `OIDC_CLIENT_SECRET`, `OIDC_CALLBACK_URL`, `GATEWAY_URL`, `GATEWAY_CLIENT_SECRET` and `TZ`. Set up [Keycloak](#keycloak-client) and the [gateway client](#gateway-client) first; they provide the two secrets.
-3. Pin a release: `IMAGE_TAG=0.1.0` (recommended for production). `latest` is the newest release, `development` the state of the `development` branch.
+3. Pin a release: `IMAGE_TAG=0.4.0` (recommended for production). `latest` is the newest release, `development` the state of the `development` branch.
 4. Start it:
 
 ```bash
@@ -67,6 +67,8 @@ Define a client for the viewer in the gateway with `read` scope and the `client_
 OAUTH_CLIENTS={"semantic-knx-viewer":{"secret":"<secret>","allowedGrantTypes":["client_credentials"],"allowedScopes":["read"]}}
 ```
 
+From gateway `v2026.12.24` on, a client in `OAUTH_CLIENTS` disables the built-in client `knx-default-client`. If scripts or other applications still use it, define it in `OAUTH_CLIENTS` as well, with its own secret.
+
 Put the same ID and secret into the viewer's `.env`:
 
 ```text
@@ -90,7 +92,7 @@ Example: `https://knx.example.com`.
 1. **Proxy Hosts, Add Proxy Host.**
    - Domain Names: `knx.example.com`.
    - Scheme `http`, Forward Hostname / IP: the Docker host, or the container name when Nginx Proxy Manager shares a Docker network with the viewer, Forward Port `8091`.
-   - Block Common Exploits: on. Websockets Support: not needed.
+   - Block Common Exploits: on. Websockets Support: not needed (the browser receives the Live page as Server-Sent Events over plain HTTP).
 2. **SSL:** request or select a certificate, switch on Force SSL and HTTP/2. HSTS is optional.
 3. Leave `BASE_PATH` empty and set `OIDC_CALLBACK_URL=https://knx.example.com/auth/callback`.
 4. Add `https://knx.example.com/auth/callback` and `https://knx.example.com/` to the Keycloak client as above.
@@ -111,7 +113,8 @@ Example: `https://home.example.com/knx/`, where `home.example.com` already serve
 - The viewer ignores `X-Forwarded-*` headers and never takes user identity or permissions from headers. Access is decided only by the sign-in, so a proxy cannot bypass it, but also cannot add to it. Do not publish port `8091` directly; if the proxy runs on the same host, change the `ports` entry of `docker-compose.yml` to `"127.0.0.1:${VIEWER_PORT:-8091}:8091"` so only the host can reach it (the default publishes on all interfaces).
 - The viewer sets its own security headers (Content-Security-Policy, `X-Frame-Options: DENY` and others). Do not add conflicting ones.
 - Pages answer with `Cache-Control: no-store`; static files are cached by the browser, and their URLs change with every release. Do not add a proxy cache for the viewer.
-- Pages reload parts of themselves every `POLL_INTERVAL`; a proxy timeout of the usual 60 seconds is enough. Websockets and long-lived connections are not used.
+- Pages reload parts of themselves every `POLL_INTERVAL`; a proxy timeout of the usual 60 seconds is enough. The Live page keeps one response open (`/live/events`); it sends a heartbeat every 15 seconds, so the same timeout is enough, and `X-Accel-Buffering: no`, so Nginx passes events on at once. A proxy that ignores this header must not buffer that path.
+- The viewer itself opens a WebSocket to the gateway (`GATEWAY_URL`, path `/messaging/ws`) while a Live page is open. If a proxy stands between them, it must support WebSockets for the gateway host (Nginx Proxy Manager: switch on **Websockets Support** in the Proxy Host of the gateway) and keep the connection open for more than 30 seconds without traffic; the gateway sends a heartbeat every 30 seconds.
 - The health check always uses `http://<HTTP_ADDR>/healthz` inside the container, also with a base path.
 
 ## Operation
@@ -135,6 +138,10 @@ Example: `https://home.example.com/knx/`, where `home.example.com` already serve
 | The container restarts while long histories are open, `docker inspect` shows `OOMKilled` | The memory limit is too small for the history cache. Keep the 384 MB of `docker-compose.yml`, with `GOMEMLIMIT` about 80 MB below it. |
 | Everything reads "Not available", the status is "Unknown" | `GATEWAY_URL` is empty, or the gateway is unreachable, or `GATEWAY_CLIENT_ID` / `GATEWAY_CLIENT_SECRET` do not match the gateway's `OAUTH_CLIENTS`. The reason is shown with each figure and in the log (without secrets). |
 | Links or the style sheet fail below a path (404) | `BASE_PATH` and the proxy disagree: the proxy strips the prefix, or `BASE_PATH` is missing. The proxy must keep `/knx`. |
+| The Live page says "Live updates not available" | The gateway refused the WebSocket. "does not allow read-only live updates": it is older than `v2026.12.24`, or the client in `OAUTH_CLIENTS` lacks the scope `read`. "does not offer live updates": `/messaging/ws` is not reachable at `GATEWAY_URL`, for example because a proxy passes only `/api` and `/oauth`. Another reason: a proxy between viewer and gateway does not support WebSockets. Press Retry after the change. |
+| The Live page stays on "Reconnecting", the rest works | The WebSocket to the gateway cannot be opened or breaks again and again: a proxy in between answers with an error or closes the connection. The log of the viewer says which (`live connection failed` or `live connection lost`). Point `GATEWAY_URL` at the gateway directly to rule the proxy out. |
+| The Live page stays on "Connecting" | The reason next to it says what is missing. "No answer from the viewer yet": a proxy in front of the viewer buffers `/live/events`. "Waiting for the gateway to confirm the subscription": see the log of the gateway. Without any reason: the tab is older than an update of the viewer; reload it once. |
+| The Live page is "Live" but events arrive late, in batches | A proxy in front of the viewer buffers `/live/events`. Switch off buffering for that path. |
 | Times are one or two hours off | `TZ` is not set; the default is `UTC`. |
 | The history is cut off or says it may be incomplete | The gateway answered with errors part way, or the range holds more than 1,000,000 events. The table shows what was read. |
 | "Not available" for the 31-day chart only | The gateway failed on that request, or took longer than 30 seconds (or `GATEWAY_TIMEOUT`, if longer) to count the events of the month; it is retried after one minute at the earliest. With a gateway before `v2026.12.18.1` the request also runs the expensive summary queries; update the gateway. |

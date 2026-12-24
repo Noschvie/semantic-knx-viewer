@@ -10,7 +10,7 @@
 // chart and a table), the failed states with Retry, the user
 // menu, the drawer and the account sheet; sign-in and access denied.
 const { test, expect } = require('@playwright/test');
-const { failing, watchConsole } = require('./helpers');
+const { emit, failing, watchConsole } = require('./helpers');
 const { boundaries, focusRings, lowContrast, textRuns, weakBoundaries, weakRings } = require('./contrast');
 
 const gateway = 'http://127.0.0.1:4188';
@@ -39,7 +39,9 @@ async function measure(page, label) {
 
 // Waits until the live parts of the page have loaded their data.
 async function settled(page) {
-  await page.waitForLoadState('networkidle');
+  // the Live page keeps its stream open, so its network is never idle
+  if (new URL(page.url()).pathname === '/live') await expect(page.locator('[data-live-state]')).toContainText('Live since');
+  else await page.waitForLoadState('networkidle');
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -65,6 +67,19 @@ for (const scheme of ['light', 'dark']) {
           ['/datapoints/dp-6', () => page.getByRole('heading', { level: 1 })],
           ['/datapoints/dp-3', () => page.getByRole('heading', { level: 1 })],
           ['/datapoints/dp-2', () => page.getByRole('heading', { level: 1 })],
+          ['/devices', () => page.locator('.dp-count')],
+          ['/devices?q=hostile', () => page.locator('.dp-table tbody tr').first()],
+          ['/devices/d0000000-0003-4000-8000-000000000003', () => page.locator('.facts')],
+          ['/devices/d0000000-0007-4000-8000-000000000007', () => page.locator('.facts')],
+          ['/locations', () => page.locator('.dp-count')],
+          ['/locations?q=pantry', () => page.locator('.tree-hit').first()],
+          ['/locations/10c00000-0002-4000-8000-000000000002', () => page.locator('.loc-list li').first()],
+          ['/locations/10c00000-0005-4000-8000-000000000005', () => page.getByText('No child locations.')],
+          ['/functions', () => page.locator('.dp-count')],
+          ['/functions?q=function+001', () => page.locator('.dp-table tbody tr').first()],
+          ['/functions/f0000000-0001-4000-8000-000000000001', () => page.locator('.dp-table tbody tr').first()],
+          ['/functions/f0000000-0002-4000-8000-000000000002', () => page.locator('.loc-path')],
+          ['/functions/f0000000-0006-4000-8000-000000000006', () => page.getByRole('heading', { level: 1 })],
         ]) {
           await page.goto(path);
           await expect(ready()).toBeVisible();
@@ -79,8 +94,8 @@ for (const scheme of ['light', 'dark']) {
         expect(console).toEqual([]);
       });
 
-      test('failed states, history ranges and the menus', async ({ page, request }) => {
-        test.setTimeout(90_000);
+      test('failed states, history ranges, Live and the menus', async ({ page, request }) => {
+        test.setTimeout(120_000);
         const problems = [];
 
         // Not available, with Retry (the failures are in the viewer's cache before the pages load)
@@ -100,6 +115,27 @@ for (const scheme of ['light', 'dark']) {
         problems.push(...(await measure(page, 'history, failed')));
         await request.post(`${gateway}/test/reset`);
 
+        // the tree with every node open
+        await page.goto('/locations');
+        await page.getByRole('button', { name: 'Expand all' }).click();
+        await expect(page.locator('.tree-toggle[aria-expanded="false"]')).toHaveCount(0);
+        problems.push(...(await measure(page, '/locations (expanded)')));
+
+        // a location that does not exist
+        await page.goto('/locations/does-not-exist');
+        await expect(page.getByRole('heading', { level: 1, name: 'Location not found' })).toBeVisible();
+        problems.push(...(await measure(page, 'location not found')));
+
+        // a device that does not exist
+        await page.goto('/devices/does-not-exist');
+        await expect(page.getByRole('heading', { level: 1, name: 'Device not found' })).toBeVisible();
+        problems.push(...(await measure(page, 'device not found')));
+
+        // a function that does not exist
+        await page.goto('/functions/does-not-exist');
+        await expect(page.getByRole('heading', { level: 1, name: 'Function not found' })).toBeVisible();
+        problems.push(...(await measure(page, 'function not found')));
+
         // the history ranges, a rejected custom range and the reduced chart
         await page.goto('/datapoints/dp-120?range=7d');
         await expect(page.locator('.hist-table tbody tr').first()).toBeVisible();
@@ -110,6 +146,21 @@ for (const scheme of ['light', 'dark']) {
         await page.goto('/datapoints/dp-127?range=7d');
         await expect(page.locator('[data-chart-reduced]')).toBeVisible();
         problems.push(...(await measure(page, 'history, reduced chart')));
+
+        // Live: events, a marker, the DPT selection, and refused by the gateway
+        await page.goto('/live');
+        await expect(page.locator('[data-live-state]')).toContainText('Live since');
+        await emit(request, { id: 'dp-120', value: '21.4' });
+        await emit(request, { id: 'dp-6', value: '1', dpt: '1.018' });
+        await expect(page.locator('.live-new').first()).toBeVisible();
+        await request.post(`${gateway}/test/ws-close`, { data: { code: 1011 } });
+        await expect(page.locator('.live-marker')).toBeVisible({ timeout: 35_000 });
+        await emit(request, { id: 'dp-120', value: '21.6' });
+        await expect(page.locator('.live-new').first()).toBeVisible();
+        problems.push(...(await measure(page, 'live')));
+        await page.locator('#live-dpt summary').click();
+        await expect(page.locator('.live-dpt-list label').first()).toBeVisible();
+        problems.push(...(await measure(page, 'live, DPT selection')));
 
         // user menu, or drawer and account sheet on the phone
         await page.goto('/datapoints');
@@ -147,7 +198,7 @@ for (const scheme of ['light', 'dark']) {
       test('focus ring of every Tab stop', async ({ page }) => {
         test.setTimeout(90_000);
         const problems = [];
-        for (const path of ['/', '/service', '/datapoints', '/datapoints/dp-120']) {
+        for (const path of ['/', '/live', '/service', '/datapoints', '/datapoints/dp-120', '/devices', '/devices/d0000000-0003-4000-8000-000000000003', '/locations', '/locations?q=pantry', '/locations/10c00000-0002-4000-8000-000000000002', '/functions', '/functions/f0000000-0001-4000-8000-000000000001']) {
           await page.goto(path);
           await settled(page);
           const rings = weakRings(await focusRings(page));

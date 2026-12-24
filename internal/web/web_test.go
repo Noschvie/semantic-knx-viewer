@@ -6,6 +6,7 @@ package web
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -100,6 +101,40 @@ func TestInitial(t *testing.T) {
 	for name, want := range map[string]string{"alice": "A", " bob": "B", "élise": "É", "": "?"} {
 		if got := initial(name); got != want {
 			t.Errorf("initial(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// A tab from before an update runs the old scripts: its next boosted
+// navigation loads the page in full.
+func TestBoostedNavigationOfAnOldTabLoadsThePageInFull(t *testing.T) {
+	h := newTestHandler(t, "/knx", time.UTC)
+	_, page := get(t, h, "/knx/")
+	_, rest, _ := strings.Cut(page, "/static/app.js?v=")
+	version, _, _ := strings.Cut(rest, `"`)
+	if version == "" {
+		t.Fatal("no asset version in the page")
+	}
+	for name, tt := range map[string]struct {
+		headers  map[string]string
+		redirect string
+	}{
+		"same version": {map[string]string{"HX-Boosted": "true", assetsHeader: version}, ""},
+		"old version":  {map[string]string{"HX-Boosted": "true", assetsHeader: "old"}, "/knx/live?q=a"},
+		"no version":   {map[string]string{"HX-Boosted": "true"}, "/knx/live?q=a"},
+		"full load":    {nil, ""},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/knx/live?q=a", nil)
+		for k, v := range tt.headers {
+			r.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if got := rec.Header().Get("HX-Redirect"); got != tt.redirect {
+			t.Errorf("%s: HX-Redirect = %q, want %q", name, got, tt.redirect)
+		}
+		if shown := strings.Contains(rec.Body.String(), "<h1>Live</h1>"); shown == (tt.redirect != "") {
+			t.Errorf("%s: page shown = %v", name, shown)
 		}
 	}
 }
