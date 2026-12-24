@@ -77,7 +77,7 @@ Without `OIDC_ISSUER_URL` the viewer runs without sign-in. The top bar shows a "
 
 ## Gateway
 
-The viewer reads from [semantic-knx-gateway](https://github.com/Noschvie/semantic-knx-gateway) `v2026.12.18` or later through its REST API, with its own OAuth client (`client_credentials`, scope `read`). The user's Keycloak sign-in is independent of it.
+The viewer reads from [semantic-knx-gateway](https://github.com/Noschvie/semantic-knx-gateway) (recommended `v2026.12.24` or later, at least `v2026.12.18`) through its REST API, with its own OAuth client (`client_credentials`, scope `read`). The user's Keycloak sign-in is independent of it.
 
 | Variable | Rules |
 |---|---|
