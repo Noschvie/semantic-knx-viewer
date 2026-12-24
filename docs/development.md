@@ -5,7 +5,7 @@ How to build, run and test the viewer, and the rules the code follows. The plan 
 ## Requirements
 
 - Go 1.26 or later (`go.mod`; the Docker image builds with the version in the `Dockerfile`).
-- Node.js and npm, only for the browser tests in `e2e/` (CI uses Node.js 24 and Playwright 1.56.1; with Node.js 26 this Playwright version hangs for 30 seconds after every failed test while it writes the trace).
+- Node.js and npm, only for the browser tests in `e2e/` (CI uses Node.js 26 and Playwright 1.66.1).
 - Docker, only to build the image.
 
 No other tools need installing: templ is run with `go run` at a pinned version.
@@ -138,7 +138,7 @@ On failure the HTML report is in `e2e/playwright-report`, traces in `e2e/test-re
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| `test.yml` | push and pull request to `main` and `development` | job `viewer`: tidy check, generated templates current, `gofmt`, `go vet`, `go test -race`, build; job `viewer-e2e`: Playwright in the `mcr.microsoft.com/playwright:v1.56.1-noble` container |
+| `test.yml` | push and pull request to `main` and `development` | job `viewer`: tidy check, generated templates current, `gofmt`, `go vet`, `go test -race`, build; job `viewer-e2e`: Playwright in the `mcr.microsoft.com/playwright:v1.66.1-noble` container |
 | `docker-build.yml` | `main`, `development`, `feature/**`, `v*` tags, manual | multi-arch image (`linux/amd64`, `linux/arm64`) to `ghcr.io/noschvie/semantic-knx-viewer`; pull requests build without pushing |
 | `create-release.yml` | manual | release, see below |
 | `cleanup-ghcr.yml` | manual | deletes images that only carry `sha-*` tags and unreferenced untagged versions |
