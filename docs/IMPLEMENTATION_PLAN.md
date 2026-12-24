@@ -256,7 +256,7 @@ Spec 3.11 and 4.6 (A7), decision D15, criteria K19 and K20. A chronological list
 - [x] Load test: five sessions open on the Live page keep one connection to the mock gateway (K20) and the usual per-page request bound is unchanged
 - [x] `docs/deployment.md`: no buffering for `/live/events` in the reverse proxy (the heartbeat of 15 s keeps the usual timeout of 60 s sufficient), WebSocket support for the gateway host (for Nginx Proxy Manager "Websockets Support"), the gateway release needed
 - [x] README, CHANGELOG
-- [ ] Release `v0.4.0`
+- [x] Release `v0.4.0` (`v0.3.0` was skipped; the release contains phases 8 and 9)
 
 **Done when:** K19 and K20 are met. Phase 9 needs the gateway `v2026.12.24` or later ([gateway #138](https://github.com/Noschvie/semantic-knx-gateway/issues/138)); against an older gateway the page says "Live updates not available".
 
@@ -312,8 +312,8 @@ The proposals below were reviewed and accepted on 2026-12-18. Items that change 
 |---|---|
 | `v0.1.0` | Phases 0–5, 6a and 7: overview, service, datapoints, history of the last 24 hours (milestone `v0.1.0`: [#1](https://github.com/Noschvie/semantic-knx-viewer/issues/1)–[#7](https://github.com/Noschvie/semantic-knx-viewer/issues/7), [#9](https://github.com/Noschvie/semantic-knx-viewer/issues/9)) |
 | `v0.2.0` | Phase 6b: history ranges up to one calendar month (milestone `v0.2.0`: [#8](https://github.com/Noschvie/semantic-knx-viewer/issues/8)) |
-| `v0.3.0` | Phase 8: Devices, Locations (tree) and Functions; relations as far as the gateway delivers them |
-| `v0.4.0` | Phase 9: Live page (needs the gateway `v2026.12.24` or later for a working page) |
+| `v0.3.0` | Phase 8: Devices, Locations (tree) and Functions; relations as far as the gateway delivers them. Skipped, released with `v0.4.0` |
+| `v0.4.0` | Phases 8 and 9: Devices, Locations, Functions and the Live page (needs the gateway `v2026.12.24` or later for a working page) |
 
 `development` holds the current state and publishes the image tag `development`; releases are tagged on `main`.
 

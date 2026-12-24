@@ -8,7 +8,7 @@ Read-only web GUI for [semantic-knx-gateway](https://github.com/Noschvie/semanti
 
 The viewer talks to the gateway only through its REST API (KNX IoT 3rd Party API plus vendor extensions). It never accesses the database, the KNX bus or gateway internals directly, and it never writes values to the bus.
 
-> **Status:** `v0.2.0` is released: sign-in with Keycloak, Overview, Service, Datapoints and the history with ranges up to one calendar month. On `development`, for the next release: Devices, Locations, Functions and the Live page (see [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) and the [CHANGELOG](CHANGELOG.md)). Installation and configuration: see [Documentation](#documentation).
+> **Status:** `v0.4.0` is released: sign-in with Keycloak, Overview, Live, Datapoints with the history of up to one calendar month, Devices, Locations, Functions and Service (see [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) and the [CHANGELOG](CHANGELOG.md)). Installation and configuration: see [Documentation](#documentation).
 
 ## Features
 
@@ -22,6 +22,7 @@ Implemented:
 - **Live**: the value changes since the page was opened, newest first, with search, DPT selection and pause; pushed by the gateway over one read-only connection for all sessions (needs the gateway `v2026.12.24` or later)
 - **Datapoints**: list with search across name, group address, DPT and ID, and a detail page with the current value and properties
 - **History** on the detail page for 24 hours, 7 days, 1 month or a custom range up to one calendar month (entered in `TZ`; ambiguous or non-existent local times at daylight saving changes are rejected): a step chart where the type allows it (reduced to time slices for very many events, the table stays complete) and an event table, newest first, with imported events and DPT changes marked
+- **Devices**, **Locations** (as a tree) and **Functions**: lists with search and detail pages that link devices, rooms, functions and datapoints with each other (the links need the gateway `v2026.12.24` or later)
 - **Sign-in with Keycloak** (OIDC Authorization Code with PKCE, client role check, session timeouts, Keycloak sign-out); the gateway is accessed with a dedicated client that has `read` scope only
 - **Container time zone** (`TZ`) for all times, shown in the status bar
 - Light and dark theme, usable on desktop, tablet and phone

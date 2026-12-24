@@ -13,7 +13,7 @@ The viewer runs as the Docker image `ghcr.io/noschvie/semantic-knx-viewer` for `
 
 1. Get `docker-compose.yml` and `.env.example` from the repository and save the latter as `.env`.
 2. Fill in `.env`: at least `OIDC_ISSUER_URL`, `OIDC_CLIENT_SECRET`, `OIDC_CALLBACK_URL`, `GATEWAY_URL`, `GATEWAY_CLIENT_SECRET` and `TZ`. Set up [Keycloak](#keycloak-client) and the [gateway client](#gateway-client) first; they provide the two secrets.
-3. Pin a release: `IMAGE_TAG=0.1.0` (recommended for production). `latest` is the newest release, `development` the state of the `development` branch.
+3. Pin a release: `IMAGE_TAG=0.4.0` (recommended for production). `latest` is the newest release, `development` the state of the `development` branch.
 4. Start it:
 
 ```bash
