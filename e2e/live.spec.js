@@ -194,6 +194,29 @@ test('rows, a marker and the DPT selection do not scroll sideways at any width',
   }
 });
 
+test('a tab with the scripts of an older version loads the page in full', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    window.sameDocument = true;
+    document.addEventListener('htmx:configRequest', (event) => { event.detail.headers['X-Viewer-Assets'] = 'older'; });
+  });
+  await nav(page, 'Live').click();
+  await expect(state(page)).toContainText('Live since');
+  expect(await page.evaluate(() => window.sameDocument)).toBeUndefined();
+  // from here on the versions match and navigation is boosted again
+  await page.evaluate(() => { window.sameDocument = true; });
+  await nav(page, 'Service').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Service' })).toBeVisible();
+  expect(await page.evaluate(() => window.sameDocument)).toBe(true);
+});
+
+test('a stream that is held back on the way is named', async ({ page }) => {
+  await page.route('**/live/events*', () => {}); // never answered
+  await page.goto('/live');
+  await expect(page.locator('[data-live-reason]')).toHaveText(/^No answer from the viewer yet\./, { timeout: 8000 });
+  await expect(state(page)).toHaveText('Connecting');
+});
+
 // Last: the hub keeps its connection for 30 s after the last page, so a refusal
 // shows only once that has gone.
 test('a refusal by the gateway is shown with Retry', async ({ page, request }) => {

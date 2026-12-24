@@ -51,6 +51,16 @@
 	});
 })();
 
+// The version of this script (?v= of its URL) goes along with every boosted
+// navigation: after an update the server answers a tab that still runs the old
+// scripts with a full page load.
+(() => {
+	const version = new URL(document.currentScript.src).searchParams.get("v") ?? "";
+	document.addEventListener("htmx:configRequest", (event) => {
+		event.detail.headers["X-Viewer-Assets"] = version;
+	});
+})();
+
 // Menus: <details data-menu> opens without JavaScript; this closes it on
 // Escape (focus back on its button) and on a click outside it.
 (() => {
@@ -274,6 +284,7 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 	const maxItems = 700; // with the markers between the events
 	const newFor = 5000;
 	const silentAfter = 45_000; // three missed heartbeats
+	const slowAfter = 5000; // the stream answers at once unless something holds it back
 	const minDelay = 1000;
 	const maxDelay = 30_000;
 
@@ -302,6 +313,7 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 		let timer = 0;
 		let delay = minDelay;
 		let lastContact = 0;
+		let answered = false; // the open stream has sent something
 		let clockOffset = 0; // viewer's clock minus the browser's
 		let live = false; // changes arrived until now or until "interrupted"
 		let interrupted = 0; // since when the gateway connection is gone
@@ -550,10 +562,12 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 			const stream = new EventSource(url);
 			source = stream;
 			lastContact = Date.now();
+			answered = false;
 			const on = (name, handle) =>
 				stream.addEventListener(name, (event) => {
 					if (source !== stream) return;
 					lastContact = Date.now();
+					answered = true;
 					handle(JSON.parse(event.data));
 				});
 			on("ping", ({ now }) => {
@@ -598,6 +612,9 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 					item.badge.remove();
 					item.badge = null;
 				}
+			}
+			if (source && !answered && now - lastContact > slowAfter) {
+				drawState({ kind: "connecting", text: "Connecting", reason: "No answer from the viewer yet. A proxy in front of it may be holding the events back." });
 			}
 			// A path that died without closing: the gap begins at the last message.
 			if (source && now - lastContact > silentAfter) broken(lastContact);

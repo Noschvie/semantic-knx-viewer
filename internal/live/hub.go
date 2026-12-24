@@ -20,6 +20,7 @@ const (
 	defaultRefreshEvery = 30 * time.Second
 	defaultEmptyRetry   = 2 * time.Second
 	defaultQueueSize    = 1000
+	defaultAnswerWait   = 5 * time.Second
 )
 
 // HubConfig configures a Hub.
@@ -41,6 +42,9 @@ type HubConfig struct {
 	// the gateway answered a subscribe with an error (then doubling up to
 	// RefreshEvery), default 2s.
 	RefreshEvery, EmptyRetry time.Duration
+	// AnswerWait is how long the gateway may take to confirm the subscription
+	// before the state says that this is what is missing, default 5s.
+	AnswerWait time.Duration
 	// QueueSize is how many events a subscription holds for a reader that
 	// is slow, default 1000; more are counted and dropped.
 	QueueSize int
@@ -74,7 +78,8 @@ type State struct {
 	// Since is when the state began; for StateConnected "live since".
 	Since time.Time
 	// Reason is a text that is safe to show, for StateReconnecting and
-	// StateUnavailable, and while the hub waits for the datapoint list.
+	// StateUnavailable, and while the hub waits for the datapoint list or for
+	// the gateway to confirm the subscription.
 	Reason string
 	// LostAt is when the changes stopped arriving, for StateReconnecting and
 	// StateUnavailable after a connection that was live; else zero.
@@ -153,6 +158,9 @@ func NewHub(cfg HubConfig) *Hub {
 	}
 	if cfg.EmptyRetry <= 0 {
 		cfg.EmptyRetry = defaultEmptyRetry
+	}
+	if cfg.AnswerWait <= 0 {
+		cfg.AnswerWait = defaultAnswerWait
 	}
 	if cfg.QueueSize <= 0 {
 		cfg.QueueSize = defaultQueueSize
@@ -374,12 +382,12 @@ func (h *Hub) lost(r *runner, at time.Time) {
 	}
 }
 
-// waiting says that the connection is open but the datapoints are not known.
-func (h *Hub) waiting(r *runner) {
+// waiting says what is missing while the connection is open but not live.
+func (h *Hub) waiting(r *runner, reason string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.current(r) && h.state.Kind != StateConnected {
-		h.setStateLocked(State{Kind: h.state.Kind, Reason: "Waiting for the list of datapoints."})
+		h.setStateLocked(State{Kind: h.state.Kind, Reason: reason})
 	}
 }
 
@@ -483,6 +491,12 @@ func (h *Hub) session(ctx context.Context, r *runner, conn *Conn) error {
 	rejected := make(chan struct{}, 1)
 	go func() { errc <- h.receive(ctx, r, conn, rejected) }()
 
+	var unanswered *time.Timer
+	defer func() {
+		if unanswered != nil {
+			unanswered.Stop()
+		}
+	}()
 	sent := map[string]struct{}{}
 	resend := h.cfg.EmptyRetry
 	for {
@@ -503,12 +517,17 @@ func (h *Hub) session(ctx context.Context, r *runner, conn *Conn) error {
 			for _, id := range fresh {
 				sent[id] = struct{}{}
 			}
+			if unanswered == nil {
+				unanswered = time.AfterFunc(h.cfg.AnswerWait, func() {
+					h.waiting(r, "Waiting for the gateway to confirm the subscription.")
+				})
+			}
 			h.cfg.Logger.Debug("live subscription sent", "new", len(fresh), "total", len(sent))
 		}
 		wait := h.cfg.RefreshEvery
 		if len(sent) == 0 {
 			wait = h.cfg.EmptyRetry
-			h.waiting(r)
+			h.waiting(r, "Waiting for the list of datapoints.")
 		}
 
 		timer := time.NewTimer(wait)

@@ -144,7 +144,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET /auth/login", h.login)
 	mux.HandleFunc("GET /auth/callback", h.callback)
 	mux.HandleFunc("POST /auth/logout", h.logout)
-	mux.Handle("/", h.requireSession(pages))
+	mux.Handle("/", h.requireSession(h.freshAssets(pages)))
 
 	formAction := "'self'"
 	if h.authEnabled() {
@@ -154,6 +154,26 @@ func NewHandler(deps Dependencies) http.Handler {
 	}
 	root := mount(h.BasePath, mux, http.HandlerFunc(h.healthz))
 	return securityHeaders(withBasePath(h.BasePath, root), formAction)
+}
+
+// assetsHeader is the asset version of the script that sends a request
+// (app.js).
+const assetsHeader = "X-Viewer-Assets"
+
+// freshAssets makes a tab that was open during an update load its next page in
+// full. A boosted navigation replaces only <body>, so the tab would keep the
+// scripts and styles of the old version, under which a new page may not work.
+// A script from before this header sends none, which counts as old.
+func (h *handler) freshAssets(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("HX-Boosted") == "true" && r.Header.Get(assetsHeader) != h.assetVersion {
+			w.Header().Set("HX-Redirect", string(appURL(r.Context(), r.URL.RequestURI())))
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (h *handler) meta(r *http.Request, title, nav string) PageMeta {
