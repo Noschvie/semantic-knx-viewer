@@ -330,9 +330,13 @@ func TestHubDoesNotRetryAPermanentRefusal(t *testing.T) {
 		t.Errorf("upgrade requests = %d after a second page, want 1", n)
 	}
 
+	// A page gets only the latest state, so "connecting" may be gone before it is
+	// read. The new Since shows that it was there: a state keeps its Since as long
+	// as its kind does not change.
 	h.Retry()
-	nextState(t, s, StateConnecting)
-	nextState(t, s, StateUnavailable)
+	if again := nextState(t, s, StateUnavailable); !again.Since.After(st.Since) {
+		t.Errorf("Since after Retry = %v, want later than %v", again.Since, st.Since)
+	}
 	if n := fake.Count("GET /messaging/ws"); n != 2 {
 		t.Errorf("upgrade requests = %d after Retry, want 2", n)
 	}
