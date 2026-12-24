@@ -4,7 +4,7 @@
 #   docker compose pull && docker compose up -d   # update
 #
 # IMAGE_TAG (in .env) selects the version: latest (newest release, default),
-# development, or a pinned release such as 0.1.0 (recommended for production).
+# development, or a pinned release such as 0.4.0 (recommended for production).
 #
 # For work on the code, build locally: docker build -t semantic-knx-viewer .
 
