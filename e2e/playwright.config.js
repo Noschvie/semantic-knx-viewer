@@ -28,6 +28,14 @@ const chromiumLaunchOptions = process.env.E2E_CHROMIUM_PATH
 
 const authIdlePort = 4190;
 
+// In CI, page.goto has hung in WebKit until the test timed out (seen twice, both
+// times on /service in visual-ipad-portrait-webkit). The trace of 2026-12-24
+// shows the request of the page without any response, while the viewer had
+// answered requests of the same test 0.2 s earlier within 3 ms. One retry keeps
+// such a hang from failing the run; the test is then reported as "flaky" and the
+// trace of the failed attempt is kept. Chromium gets no retry.
+const webkitRetries = process.env.CI ? 1 : 0;
+
 module.exports = defineConfig({
   testDir: '.',
   fullyParallel: false,
@@ -64,6 +72,7 @@ module.exports = defineConfig({
     ...['portrait', 'landscape'].map((orientation) => ({
       name: `webkit-ipad-${orientation}`,
       testMatch: ['**/overview.spec.js', '**/datapoints.spec.js', '**/history.spec.js', '**/live.spec.js'],
+      retries: webkitRetries,
       use: {
         baseURL: `http://127.0.0.1:${livePort}`,
         browserName: 'webkit',
@@ -85,6 +94,7 @@ module.exports = defineConfig({
     ].map(([name, width, height]) => ({
       name: `visual-${name}`,
       testMatch: '**/visual.spec.js',
+      retries: name.endsWith('-webkit') ? webkitRetries : 0,
       use: {
         baseURL: `http://127.0.0.1:${livePort}`,
         browserName: name.endsWith('-webkit') ? 'webkit' : 'chromium',
