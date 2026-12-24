@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+0.4.0 (2026-12-24)
+------------------
+
 ### Added
 - **Recommended gateway version**: semantic-knx-gateway `v2026.12.24` or later. The Live page and the relations between devices, locations, functions and datapoints need it; the minimum stays `v2026.12.18`. The documents name both and what is missing with an older gateway.
 - **Quality and documentation of the Live page** (phase 9d): five sessions share one gateway connection with every datapoint subscribed once (load test, K20); an open Live page does not keep a session alive, and a sign-out in another tab ends it; keyboard operation. `docs/deployment.md` covers proxies on both sides of the viewer, the gateway version and troubleshooting.
