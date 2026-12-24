@@ -77,7 +77,8 @@ all images again, and keep the container tag in the workflows, in `Dockerfile` a
 *Run workflow*, branch of the change (or push a branch `test/visual-baselines*`).
 It writes the images in the same container as `test.yml`, uploads them as the
 artifact `visual-baselines` and commits them to that branch. Pull the branch,
-then review the images (below).
+then review the images (below). In a pull request the test run for this commit
+waits for an approval; approve it there or push another commit.
 
 **With Docker on your machine.** Requirements: Docker and a checkout of the branch
 whose look the images should show.
