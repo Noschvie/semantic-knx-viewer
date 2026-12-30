@@ -65,6 +65,19 @@ test('starts empty and shows changes, newest first', async ({ page, request }) =
   expect(problems).toEqual([]);
 });
 
+test('relative dimming is shown in words', async ({ page, request }) => {
+  await open(page);
+  const value = rows(page).first().locator('.dp-value');
+  for (const [sent, shown] of [
+    ['{"increase":true,"stepCode":1}', 'Brighter'],
+    ['{"increase":false,"stepCode":1}', 'Darker'],
+    ['{"increase":false,"stepCode":0}', 'Stop'],
+  ]) {
+    await emit(request, { id: 'dp-70', value: sent });
+    await expect(value).toHaveText(shown);
+  }
+});
+
 test('the filter applies to shown and arriving events and survives a reload', async ({ page, request }) => {
   await open(page);
   await emit(request, { id: 'dp-120', value: '21' });

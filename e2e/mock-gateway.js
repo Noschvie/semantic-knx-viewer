@@ -74,6 +74,9 @@ const named = {
   4: { title: 'Hall', ga: '1/1/4', dpt: '1.001', value: '0' },
   5: { title: 'Cellar', ga: '1/1/5', dpt: '16.000', value: 'Ventilation-stage-three-boost-mode-active-until-manual-reset' },
   6: { title: 'Hallway motion', ga: '1/1/6', dpt: '1.001', value: '1', capture: '1.018' },
+  // Relative dimming: a JSON string with valueType "object"; the history has
+  // the same string with valueType "string".
+  70: { title: 'Bedroom dimming', ga: '3/0/70', dpt: '3.007', value: '{"increase":true,"stepCode":1}', valueType: 'object' },
   120: { title: 'Kitchen temperature', ga: '2/0/1', dpt: '9.001', value: '21.4' },
 };
 
@@ -87,7 +90,7 @@ function dpaType(dpt) {
 const datapointList = Array.from({ length: 130 }, (_, index) => {
   const n = index + 1;
   const dp = named[n] ?? { title: `Datapoint ${n}`, ga: `3/${Math.floor(n / 256)}/${n % 256}`, dpt: '9.001', value: String(n % 40) };
-  const attributes = { title: dp.title, readable: true, writable: n % 2 === 0, valueType: 'string', datapointType: [dpaType(dp.dpt)] };
+  const attributes = { title: dp.title, readable: true, writable: n % 2 === 0, valueType: dp.valueType ?? 'string', datapointType: [dpaType(dp.dpt)] };
   if (dp.value !== null) {
     attributes.value = dp.value;
     attributes.timestamp = new Date(Date.parse('2026-12-18T07:12:44Z') + n * 60_000).toISOString();
@@ -268,6 +271,8 @@ const historyOf = {
   'dp-120': { dpt: '9.001', values: [19.5, 20.1, 21.4, 22.8, 21.9, 20.7, 20.2, 21.0, 22.3, 23.1, 22.0, 21.4], every: 90 * minute, past: [[45, 15.5], [12, 17.5], [3, 18.5]] },
   'dp-1': { dpt: '1.001', values: [true, false, true, true, false, true], every: 120 * minute },
   'dp-5': { dpt: '16.000', values: ['Stage one', 'Stage two', 'Ventilation-stage-three-boost-mode-active-until-manual-reset'], every: 200 * minute },
+  // The oldest event is the raw number of a gateway that did not decode DPT 3.
+  'dp-70': { dpt: '3.007', values: [9, '{"increase":false,"stepCode":3}', '{"increase":false,"stepCode":0}', '{"increase":true,"stepCode":1}'], every: 60 * minute },
   'dp-6': { dpt: '1.018', values: [true, false, true], every: 150 * minute },
   'dp-2': { dpt: '9.001', values: [20, 21.5], every: 100 * minute },
   'dp-130': { dpt: '9.001', values: Array.from({ length: 1150 }, (_, i) => 18 + ((i * 7) % 90) / 10), every: minute },
@@ -391,7 +396,7 @@ function emit({ id, value = '1', dpt, count = 1, unknown = false }) {
         data: [{
           id,
           type: 'datapoint',
-          attributes: { value, valueType: 'string', timestamp: new Date().toISOString() },
+          attributes: { value, valueType: dp?.attributes.valueType ?? 'string', timestamp: new Date().toISOString() },
           meta: { datapointId: dp?.meta.datapointId ?? 'GA-X', ga: dp?.meta.ga ?? '9/9/9', dpt: dpt ?? dp?.meta.dpt ?? '1.001' },
         }],
       }));
