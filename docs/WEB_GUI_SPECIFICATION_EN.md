@@ -378,7 +378,10 @@ provided by `history-events` (section 4.2).
 types and their units in a readable way, as far as the backend delivers value and DPT
 reliably. As a starting point for the support matrix still to be confirmed, the following serve: switching/state (`1.x`), scaling (`5.001`,
 percent), temperature (`9.001`, °C), illuminance (`9.004`, lx) and
-relative humidity (`9.007`, %). The list is a proposal, not a
+relative humidity (`9.007`, %). Relative control is shown in words: dimming (`3.007`)
+as "Brighter", "Darker" or "Stop", blinds (`3.008`) as "Up", "Down" or "Stop"; the
+value as sent, with the step code, stays visible on the detail page and in the
+history. The list is a proposal, not a
 complete assurance for all subtypes or backend decoders. For
 unknown or ambiguously assignable DPTs/units, the
 original value representation without an invented unit applies; the binding selection and

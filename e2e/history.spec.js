@@ -92,6 +92,15 @@ test('a text has a table and says why there is no chart', async ({ page }) => {
   await expect(rows(page).first()).toContainText('Ventilation-stage-three');
 });
 
+test('relative dimming is shown in words, older raw numbers as sent', async ({ page }) => {
+  await page.goto('/datapoints/dp-70');
+  await expect(page.locator('.dp-big')).toHaveText('Brighter');
+  await expect(page.locator('.dp-original').first()).toContainText('{"increase":true,"stepCode":1}');
+  await expect(rows(page).locator('.dp-value')).toHaveText(['Brighter', 'Stop', 'Darker', '9']);
+  await expect(rows(page).nth(2)).toContainText('as sent: {"increase":false,"stepCode":3}');
+  await expect(panel(page).locator('.chart-note').first()).toHaveText(/No chart: This type of value has no chart\./);
+});
+
 test('events under another DPT are shown as received and not drawn', async ({ page }) => {
   await page.goto('/datapoints/dp-6');
   await expect(rows(page)).toHaveCount(3);

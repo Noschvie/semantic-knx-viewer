@@ -32,6 +32,9 @@ func TestReadKeepsTheDPTOfTheEvent(t *testing.T) {
 		{"unknown DPT without interpretation is not uncertain", ev(0, `"hello"`, ""), "9.001", "hello", false, false},
 		{"DPT changed", ev(0, `"1"`, "1.001"), "9.001", "1", true, false},
 		{"imported event is shown as received", Event{Value: json.RawMessage(`"21.5"`), Imported: true}, "9.001", "21.5", false, true},
+		{"relative dimming, stored as text", ev(0, `"{\"increase\":true,\"stepCode\":1}"`, "3.007"), "3.007", "Brighter", false, false},
+		{"relative dimming, DPT unknown", ev(0, `"{\"increase\":true,\"stepCode\":1}"`, ""), "3.007", "Brighter", false, true},
+		{"relative dimming, raw number of an older event", ev(0, `9`, "3.007"), "3.007", "9", false, false},
 		{"binary label", ev(0, `true`, "1.001"), "1.001", "On", false, false},
 	}
 	for _, tt := range tests {

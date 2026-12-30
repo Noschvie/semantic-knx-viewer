@@ -124,6 +124,12 @@ test('a datapoint without state has no value, not 0 and not offline', async ({ p
   await expect(rows(page).first()).toContainText('No current value');
 });
 
+test('relative dimming is shown in words', async ({ page }) => {
+  await page.goto('/datapoints?q=Bedroom+dimming');
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first().locator('.dp-value')).toHaveText('Brighter');
+});
+
 test('a value captured under another DPT is shown as received with a note', async ({ page }) => {
   await page.goto('/datapoints/dp-6');
   await expect(page.locator('.dp-big')).toHaveText('1');

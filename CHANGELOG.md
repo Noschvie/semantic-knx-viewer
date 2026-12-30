@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Added
+- **Relative dimming and blinds control in words**: values of DPT 3.007 read "Brighter", "Darker" or "Stop" and values of DPT 3.008 "Up", "Down" or "Stop" instead of `{"increase":true,"stepCode":1}`, on the Live page, in the datapoint list and wherever else the current value is shown, and in the history. The detail page and the history also show the value as sent, with the step code. Needs a semantic-knx-gateway that decodes DPT 3 (after `v2026.12.24`, semantic-knx-gateway#148); raw numbers of older events, such as `9`, stay as sent. There is still no chart for DPT 3.
+
 0.4.0 (2026-12-24)
 ------------------
 

@@ -301,7 +301,7 @@ The proposals below were reviewed and accepted on 2026-12-18. Items that change 
 | Route and format of the health endpoint ([gateway #98](https://github.com/Noschvie/semantic-knx-gateway/issues/98)) | Phase 4 | ✅ as in spec A5.1 (`GET /api/v2/health`) |
 | Cache periods and `last-event` threshold | Phase 4 | ✅ 60 s / 15 min / 60 min, configurable |
 | Retention of events covers 31 days | Phase 4 | ✅ to be checked on the production gateway before phase 4 is accepted |
-| DPT and unit matrix | Phase 5 | ✅ the five types of spec 3.6 as a start (`1.x`, `5.001`, `9.001`, `9.004`, `9.007`) |
+| DPT and unit matrix | Phase 5 | ✅ the five types of spec 3.6 as a start (`1.x`, `5.001`, `9.001`, `9.004`, `9.007`); later `3.007` and `3.008` in words |
 | API contract for history ([gateway #83](https://github.com/Noschvie/semantic-knx-gateway/issues/83)) | Phase 6 | ✅ implemented as `history-events` (spec 4.2; differs from A1.1: frozen upper bound instead of a snapshot, no `410`) |
 | Supported browsers and performance targets | Phase 7 | ✅ current Chromium, Firefox, Safari/WebKit; performance targets from real installation size and event rate |
 | Reuse of code from `phylax-syslog-viewer` | Phase 1 | ✅ copy and adapt now; extract a shared Go module only when a third project needs it |

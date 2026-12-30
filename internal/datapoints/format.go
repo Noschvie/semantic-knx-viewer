@@ -36,7 +36,7 @@ type Display struct {
 const nbsp = "\u00a0"
 
 // rule is the display of one DPT: either numeric with a unit and a plausible
-// range, or binary with the words for 0 and 1.
+// range, or binary or relative control with the words for its two states.
 type rule struct {
 	unit     string
 	min, max float64
@@ -58,6 +58,11 @@ var (
 		"1.002": {labels: [2]string{"False", "True"}},
 		"1.003": {labels: [2]string{"Disabled", "Enabled"}},
 		"1.009": {labels: [2]string{"Open", "Closed"}},
+	}
+	// Relative control: the words for increase false and true.
+	controlRules = map[string]rule{
+		"3.007": {labels: [2]string{"Darker", "Brighter"}},
+		"3.008": {labels: [2]string{"Up", "Down"}},
 	}
 	numberPattern = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
 )
@@ -91,7 +96,7 @@ func DisplayValue(raw json.RawMessage, valueType, dpt, dptAtCapture string) Disp
 		out.Note = "The value was captured as DPT " + dptAtCapture + ", the mapping is DPT " + dpt +
 			" now. It is shown as received, not interpreted."
 		return out
-	case structured:
+	case structured && !isControl(dpt):
 		return out
 	}
 
@@ -103,6 +108,9 @@ func DisplayValue(raw json.RawMessage, valueType, dpt, dptAtCapture string) Disp
 }
 
 func interpret(dpt, original string) (string, bool) {
+	if isControl(dpt) {
+		return interpretControl(dpt, original)
+	}
 	if r, ok := binaryRules[dpt]; ok {
 		switch strings.ToLower(original) {
 		case "0", "false":
@@ -119,6 +127,35 @@ func interpret(dpt, original string) (string, bool) {
 		return "", false
 	}
 	return original + nbsp + numericRules[dpt].unit, true
+}
+
+func isControl(dpt string) bool {
+	_, ok := controlRules[dpt]
+	return ok
+}
+
+// interpretControl reads {"increase":true,"stepCode":1}, the form in which the
+// gateway sends relative dimming and blinds control. It works on the text,
+// because the history delivers the object as a plain string (valueType
+// "string"). Step code 0 is a stop, whatever the direction says. Anything else,
+// such as the raw number of older events, is not interpreted.
+func interpretControl(dpt, original string) (string, bool) {
+	var fields map[string]any
+	if json.Unmarshal([]byte(original), &fields) != nil || len(fields) != 2 {
+		return "", false
+	}
+	increase, ok1 := fields["increase"].(bool)
+	step, ok2 := fields["stepCode"].(float64)
+	if !ok1 || !ok2 || step < 0 || step > 7 || step != math.Trunc(step) {
+		return "", false
+	}
+	switch {
+	case step == 0:
+		return "Stop", true
+	case increase:
+		return controlRules[dpt].labels[1], true
+	}
+	return controlRules[dpt].labels[0], true
 }
 
 // Kind is what a chart can show of a DPT.
