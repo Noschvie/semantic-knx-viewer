@@ -214,7 +214,7 @@ for (const width of [320, 375, 820]) {
     await expect(page.locator('.top-row')).toHaveCount(5);
     await page.locator('#hourly-table summary').click();
     const overflow = await page.evaluate(
-      () => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth,
+      () => Math.max(...[document.scrollingElement, document.querySelector('.page-content')].map((el) => el.scrollWidth - el.clientWidth)),
     );
     expect(overflow).toBeLessThanOrEqual(0);
     // A long value wraps inside its row and leaves room for the name.

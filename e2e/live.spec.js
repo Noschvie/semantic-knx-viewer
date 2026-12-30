@@ -202,7 +202,7 @@ test('rows, a marker and the DPT selection do not scroll sideways at any width',
     await page.setViewportSize({ width, height: 900 });
     const box = await page.locator('.live-dpt-menu').boundingBox();
     expect(box.x + box.width, `menu at ${width}`).toBeLessThanOrEqual(width);
-    const overflow = await page.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
+    const overflow = await page.evaluate(() => Math.max(...[document.scrollingElement, document.querySelector('.page-content')].map((el) => el.scrollWidth - el.clientWidth)));
     expect(overflow, `page at ${width}`).toBeLessThanOrEqual(0);
   }
 });

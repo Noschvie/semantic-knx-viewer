@@ -218,7 +218,7 @@ for (const width of [320, 375, 820]) {
   test(`${width} px wide: the list and the detail page do not scroll sideways`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const overflow = () =>
-      page.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
+      page.evaluate(() => Math.max(...[document.scrollingElement, document.querySelector('.page-content')].map((el) => el.scrollWidth - el.clientWidth)));
 
     await page.goto('/devices');
     await expect(rows(page)).toHaveCount(49);

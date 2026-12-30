@@ -8,17 +8,19 @@ import "github.com/noschvie/semantic-knx-viewer/internal/structure"
 templ FunctionsPage(meta PageMeta, v FunctionsView) {
 	@Layout(meta) {
 		@pageHeading("", v.Area.Label, v.Area.Subtitle)
-		<form class="dp-search" method="get" role="search" action={ appURL(ctx, "/functions") }>
-			<label class="sr-only" for="fn-q">Search functions</label>
-			<input id="fn-q" class="dp-search-input" type="search" name="q" value={ v.State.Query } maxlength="100" placeholder="Search name or ID" autocomplete="off"/>
-			<button type="submit" class="button">Search</button>
-			if v.State.Query != "" {
-				<a class="button secondary" href={ appURL(ctx, "/functions") }>Clear</a>
-			}
-		</form>
-		<div id="functions-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
-			@functionsContent(v)
-		</div>
+		@pageContent() {
+			<form class="dp-search" method="get" role="search" action={ appURL(ctx, "/functions") }>
+				<label class="sr-only" for="fn-q">Search functions</label>
+				<input id="fn-q" class="dp-search-input" type="search" name="q" value={ v.State.Query } maxlength="100" placeholder="Search name or ID" autocomplete="off"/>
+				<button type="submit" class="button">Search</button>
+				if v.State.Query != "" {
+					<a class="button secondary" href={ appURL(ctx, "/functions") }>Clear</a>
+				}
+			</form>
+			<div id="functions-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+				@functionsContent(v)
+			</div>
+		}
 	}
 }
 
@@ -147,15 +149,17 @@ templ functionsPager(v FunctionsView) {
 templ FunctionPage(meta PageMeta, v FunctionView) {
 	@Layout(meta) {
 		@functionHeading(v)
-		if v.NotFound() {
-			// Nothing to reload: asking again cannot bring the function back.
-			<div id="function-live">
-				@functionContent(v)
-			</div>
-		} else {
-			<div id="function-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
-				@functionContent(v)
-			</div>
+		@pageContent() {
+			if v.NotFound() {
+				// Nothing to reload: asking again cannot bring the function back.
+				<div id="function-live">
+					@functionContent(v)
+				</div>
+			} else {
+				<div id="function-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+					@functionContent(v)
+				</div>
+			}
 		}
 	}
 }

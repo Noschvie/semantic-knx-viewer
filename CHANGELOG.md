@@ -8,6 +8,9 @@ contributors and users to follow meaningful changes over time.
 Unreleased
 ----------
 
+### Changed
+- **The heading of a page stays in place**: from tablet size on, breadcrumbs and heading no longer scroll away. Only the content below them scrolls, and its scrollbar runs from the heading to the status bar instead of along the whole window. Phones and low windows scroll the whole page as before.
+
 2026-12-30
 ----------
 

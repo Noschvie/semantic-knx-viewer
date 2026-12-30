@@ -8,17 +8,19 @@ import "github.com/noschvie/semantic-knx-viewer/internal/structure"
 templ LocationsPage(meta PageMeta, v LocationsView) {
 	@Layout(meta) {
 		@pageHeading("", v.Area.Label, v.Area.Subtitle)
-		<form class="dp-search" method="get" role="search" action={ appURL(ctx, "/locations") }>
-			<label class="sr-only" for="loc-q">Search locations</label>
-			<input id="loc-q" class="dp-search-input" type="search" name="q" value={ v.State.Query } maxlength="100" placeholder="Search name or ID" autocomplete="off"/>
-			<button type="submit" class="button">Search</button>
-			if v.State.Query != "" {
-				<a class="button secondary" href={ appURL(ctx, "/locations") }>Clear</a>
-			}
-		</form>
-		<div id="locations-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
-			@locationsContent(v)
-		</div>
+		@pageContent() {
+			<form class="dp-search" method="get" role="search" action={ appURL(ctx, "/locations") }>
+				<label class="sr-only" for="loc-q">Search locations</label>
+				<input id="loc-q" class="dp-search-input" type="search" name="q" value={ v.State.Query } maxlength="100" placeholder="Search name or ID" autocomplete="off"/>
+				<button type="submit" class="button">Search</button>
+				if v.State.Query != "" {
+					<a class="button secondary" href={ appURL(ctx, "/locations") }>Clear</a>
+				}
+			</form>
+			<div id="locations-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+				@locationsContent(v)
+			</div>
+		}
 	}
 }
 
@@ -183,15 +185,17 @@ templ treeNode(v LocationsView, n *structure.Node, filtered bool) {
 templ LocationPage(meta PageMeta, v LocationView) {
 	@Layout(meta) {
 		@locationHeading(v)
-		if v.NotFound() {
-			// Nothing to reload: asking again cannot bring the location back.
-			<div id="location-live">
-				@locationContent(v)
-			</div>
-		} else {
-			<div id="location-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
-				@locationContent(v)
-			</div>
+		@pageContent() {
+			if v.NotFound() {
+				// Nothing to reload: asking again cannot bring the location back.
+				<div id="location-live">
+					@locationContent(v)
+				</div>
+			} else {
+				<div id="location-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+					@locationContent(v)
+				</div>
+			}
 		}
 	}
 }

@@ -263,6 +263,18 @@ templ pageHeading(eyebrow, title, subtitle string) {
 	</div>
 }
 
+// pageContent is everything below the heading of a page. From tablet size on it
+// is the part that scrolls, between the heading, which stays in place, and the
+// status bar; on phones and in low windows the whole page scrolls (app.css).
+// The self-refreshing parts are inside, so a reload keeps the position.
+templ pageContent() {
+	<div class="page-content" tabindex="-1">
+		<div class="page-content-in">
+			{ children... }
+		</div>
+	</div>
+}
+
 // statusBar is fixed to the bottom of the window. Its segments show the same
 // overall status as the Gateway tile and reload themselves (app.js); the state
 // is always written out, never shown by colour alone.

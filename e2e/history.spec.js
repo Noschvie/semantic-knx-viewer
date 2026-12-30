@@ -299,7 +299,7 @@ for (const width of [320, 375, 820]) {
   test(`${width} px wide: the history does not scroll sideways`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const overflow = () =>
-      page.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
+      page.evaluate(() => Math.max(...[document.scrollingElement, document.querySelector('.page-content')].map((el) => el.scrollWidth - el.clientWidth)));
 
     for (const path of ['dp-120', 'dp-5', 'dp-6', 'dp-120?range=7d', 'dp-127?range=1m', 'dp-120?range=custom&from=2026-01-01T00:00&to=2026-03-01T00:00']) {
       await page.goto(`/datapoints/${path}`);
