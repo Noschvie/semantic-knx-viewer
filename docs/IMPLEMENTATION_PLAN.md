@@ -314,6 +314,7 @@ The proposals below were reviewed and accepted on 2026-12-18. Items that change 
 | `v0.2.0` | Phase 6b: history ranges up to one calendar month (milestone `v0.2.0`: [#8](https://github.com/Noschvie/semantic-knx-viewer/issues/8)) |
 | `v0.3.0` | Phase 8: Devices, Locations (tree) and Functions; relations as far as the gateway delivers them. Skipped, released with `v0.4.0` |
 | `v0.4.0` | Phases 8 and 9: Devices, Locations, Functions and the Live page (needs the gateway `v2026.12.24` or later for a working page) |
+| `v2026.12.30` | Relative dimming (`3.007`) and blinds control (`3.008`) in words; first release named by date and made from `main` ([#65](https://github.com/Noschvie/semantic-knx-viewer/issues/65), [#66](https://github.com/Noschvie/semantic-knx-viewer/issues/66)) |
 
 Since [#65](https://github.com/Noschvie/semantic-knx-viewer/issues/65) releases are named by date as in the gateway: `v2026.12.30`, `v2026.12.30.1` for a further release on the same day.
 

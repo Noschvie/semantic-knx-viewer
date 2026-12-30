@@ -8,7 +8,7 @@ Read-only web GUI for [semantic-knx-gateway](https://github.com/Noschvie/semanti
 
 The viewer talks to the gateway only through its REST API (KNX IoT 3rd Party API plus vendor extensions). It never accesses the database, the KNX bus or gateway internals directly, and it never writes values to the bus.
 
-> **Status:** `v0.4.0` is released: sign-in with Keycloak, Overview, Live, Datapoints with the history of up to one calendar month, Devices, Locations, Functions and Service (see [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) and the [CHANGELOG](CHANGELOG.md)). Installation and configuration: see [Documentation](#documentation).
+> **Status:** `v2026.12.30` is released: sign-in with Keycloak, Overview, Live, Datapoints with the history of up to one calendar month, Devices, Locations, Functions and Service (see [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) and the [CHANGELOG](CHANGELOG.md)). Installation and configuration: see [Documentation](#documentation).
 
 ## Features
 
