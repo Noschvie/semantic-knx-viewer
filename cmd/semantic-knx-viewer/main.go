@@ -32,7 +32,7 @@ import (
 	"github.com/noschvie/semantic-knx-viewer/internal/web"
 )
 
-// version is set at build time: -ldflags "-X main.version=0.1.0".
+// version is set at build time: -ldflags "-X main.version=2026.12.30".
 var version = "dev"
 
 func main() {

@@ -6,7 +6,7 @@
  * Print the section of a released version in CHANGELOG.md as GitHub release notes.
  *
  * Usage: node scripts/extract-release-notes.mjs <version> <owner/repo>
- * Example: node scripts/extract-release-notes.mjs v0.2.0 Noschvie/semantic-knx-viewer
+ * Example: node scripts/extract-release-notes.mjs v2026.12.30 Noschvie/semantic-knx-viewer
  *
  * Run it after update-changelog-for-release.mjs, which creates the section.
  */
@@ -19,12 +19,12 @@ const MAX_LENGTH = 120_000;
 
 /** Returns the text below the heading of the version, or null if there is no such section. */
 export function extractSection(changelog, version) {
-  // v0.2.0 -> "0.2.0 (2026-12-19)", as written by update-changelog-for-release.mjs
-  const name = version.replace(/^v/, '');
+  // v2026.12.30.1 -> 2026-12-30.1, as written by update-changelog-for-release.mjs
+  const name = version.replace(/^v?(\d{4})\.(\d{2})\.(\d{2})/, '$1-$2-$3');
   const lines = changelog.replace(/\r\n/g, '\n').split('\n');
   const isHeading = (i) => /^\S/.test(lines[i]) && /^-{3,}[ \t]*$/.test(lines[i + 1] ?? '') && !(lines[i - 1] ?? '').trim();
 
-  const start = lines.findIndex((line, i) => isHeading(i) && line.startsWith(`${name} (`));
+  const start = lines.findIndex((line, i) => isHeading(i) && line.trim() === name);
   if (start < 0) return null;
   let end = start + 2;
   while (end < lines.length && !isHeading(end)) end += 1;

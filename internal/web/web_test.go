@@ -86,7 +86,7 @@ func TestUnknownPathIsNotFound(t *testing.T) {
 func TestAssetVersion(t *testing.T) {
 	start := time.Unix(1_700_000_000, 0)
 	for version, want := range map[string]string{
-		"0.2.0":       "0.2.0",
+		"2026.12.30":  "2026.12.30",
 		"dev":         strconv.FormatInt(start.UnixNano(), 36),
 		"development": strconv.FormatInt(start.UnixNano(), 36),
 		"":            strconv.FormatInt(start.UnixNano(), 36),

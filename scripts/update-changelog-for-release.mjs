@@ -4,12 +4,10 @@
 
 /**
  * Update CHANGELOG.md for a release: rename the "Unreleased" section to the
- * released version with its date and add a new empty "Unreleased" section.
+ * date of the version and add a new empty "Unreleased" section.
  *
- * Usage: node scripts/update-changelog-for-release.mjs <version> [YYYY-MM-DD]
- * Example: node scripts/update-changelog-for-release.mjs v0.1.0
- *
- * The date defaults to today (UTC).
+ * Usage: node scripts/update-changelog-for-release.mjs <version>
+ * Example: node scripts/update-changelog-for-release.mjs v2026.12.30
  */
 
 import fs from 'node:fs';
@@ -20,25 +18,27 @@ const dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const version = process.argv[2];
 if (!version) {
-  console.error('❌ Error: Version argument required (e.g., v0.1.0)');
+  console.error('❌ Error: Version argument required (e.g., v2026.12.30 or v2026.12.30.1)');
   process.exit(1);
 }
 
-const match = version.match(/^v?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/);
+// v2026.12.30 -> 2026-12-30, v2026.12.30.1 -> 2026-12-30.1; the suffix keeps the
+// heading unique for a further release on the same day.
+const match = version.match(/^v?(\d{4})\.(\d{2})\.(\d{2})(\.[1-9]\d*)?$/);
 if (!match) {
-  console.error(`❌ Error: Invalid version format "${version}" (expected: v0.1.0)`);
+  console.error(`❌ Error: Invalid version format "${version}" (expected: v2026.12.30 or v2026.12.30.1)`);
   process.exit(1);
 }
 
-const releaseDate = process.argv[3] ?? new Date().toISOString().slice(0, 10);
+const [, year, month, day, sequence = ''] = match;
+const releaseDate = `${year}-${month}-${day}`;
 // The pattern alone accepts dates such as 2026-02-31; a real date survives the
 // round trip through Date unchanged.
 if (
-  !/^\d{4}-\d{2}-\d{2}$/.test(releaseDate)
-  || Number.isNaN(Date.parse(`${releaseDate}T00:00:00Z`))
+  Number.isNaN(Date.parse(`${releaseDate}T00:00:00Z`))
   || new Date(`${releaseDate}T00:00:00Z`).toISOString().slice(0, 10) !== releaseDate
 ) {
-  console.error(`❌ Error: Invalid date "${releaseDate}" (expected: YYYY-MM-DD)`);
+  console.error(`❌ Error: Version "${version}" is not a valid date`);
   process.exit(1);
 }
 
@@ -64,13 +64,13 @@ if (!unreleased.test(content)) {
 
 // A rerun of the release workflow after the changelog commit must not add the
 // release a second time.
-const released = new RegExp(`^${match[1].replace(/\./g, '\\.')} \\(`, 'm');
+const heading = `${releaseDate}${sequence}`;
+const released = new RegExp(`^${heading.replace('.', '\\.')}[ \\t]*$`, 'm');
 if (released.test(content)) {
-  console.error(`❌ Error: CHANGELOG.md already contains a section for ${match[1]}`);
+  console.error(`❌ Error: CHANGELOG.md already contains a section for ${heading}`);
   process.exit(1);
 }
 
-const heading = `${match[1]} (${releaseDate})`;
 content = content.replace(
   unreleased,
   `Unreleased\n----------\n\n${heading}\n${'-'.repeat(heading.length)}\n`,

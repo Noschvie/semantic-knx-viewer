@@ -315,6 +315,8 @@ The proposals below were reviewed and accepted on 2026-12-18. Items that change 
 | `v0.3.0` | Phase 8: Devices, Locations (tree) and Functions; relations as far as the gateway delivers them. Skipped, released with `v0.4.0` |
 | `v0.4.0` | Phases 8 and 9: Devices, Locations, Functions and the Live page (needs the gateway `v2026.12.24` or later for a working page) |
 
+Since [#65](https://github.com/Noschvie/semantic-knx-viewer/issues/65) releases are named by date as in the gateway: `v2026.12.30`, `v2026.12.30.1` for a further release on the same day.
+
 `development` holds the current state and publishes the image tag `development`; releases are tagged on `main`.
 
 ## 8. Risks

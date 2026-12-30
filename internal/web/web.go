@@ -294,7 +294,7 @@ func cacheStatic(next http.Handler) http.Handler {
 }
 
 // assetVersion is the release version for release builds (they start with a
-// digit, e.g. "0.2.0"). Development builds ("dev", a branch name) change
+// digit, e.g. "2026.12.30"). Development builds ("dev", a branch name) change
 // without a new version, so they use the start time instead: every restart
 // loads the static files again.
 func assetVersion(version string, start time.Time) string {
