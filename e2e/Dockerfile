@@ -10,7 +10,7 @@
 # Append --update-snapshots=all to write the baselines into
 # e2e/visual.spec.js-snapshots/.
 FROM golang:1.27-trixie AS go
-FROM mcr.microsoft.com/playwright:v1.56.1-noble
+FROM mcr.microsoft.com/playwright:v1.66.1-noble
 
 COPY --from=go /usr/local/go /usr/local/go
 

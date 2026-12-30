@@ -5,7 +5,7 @@ How to build, run and test the viewer, and the rules the code follows. The plan 
 ## Requirements
 
 - Go 1.26 or later (`go.mod`; the Docker image builds with the version in the `Dockerfile`).
-- Node.js and npm, only for the browser tests in `e2e/` (CI uses Node.js 24 and Playwright 1.56.1; with Node.js 26 this Playwright version hangs for 30 seconds after every failed test while it writes the trace).
+- Node.js and npm, only for the browser tests in `e2e/` (CI uses Node.js 26 and Playwright 1.66.1).
 - Docker, only to build the image.
 
 No other tools need installing: templ is run with `go run` at a pinned version.
@@ -138,8 +138,8 @@ On failure the HTML report is in `e2e/playwright-report`, traces in `e2e/test-re
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| `test.yml` | push and pull request to `main` and `development` | job `viewer`: tidy check, generated templates current, `gofmt`, `go vet`, `go test -race`, build; job `viewer-e2e`: Playwright in the `mcr.microsoft.com/playwright:v1.56.1-noble` container |
-| `docker-build.yml` | `main`, `development`, `feature/**`, `v*` tags, manual | multi-arch image (`linux/amd64`, `linux/arm64`) to `ghcr.io/noschvie/semantic-knx-viewer`; pull requests build without pushing |
+| `test.yml` | push and pull request to `main` | job `viewer`: tidy check, generated templates current, `gofmt`, `go vet`, `go test -race`, build; job `viewer-e2e`: Playwright in the `mcr.microsoft.com/playwright:v1.66.1-noble` container |
+| `docker-build.yml` | `main`, `feature/**`, `v*` tags, manual | multi-arch image (`linux/amd64`, `linux/arm64`) to `ghcr.io/noschvie/semantic-knx-viewer`; pull requests build without pushing |
 | `create-release.yml` | manual | release, see below |
 | `cleanup-ghcr.yml` | manual | deletes images that only carry `sha-*` tags and unreferenced untagged versions |
 
@@ -180,7 +180,7 @@ The Dockerfile cross-compiles on the build platform, so a multi-arch build needs
 
 ## Branches, pull requests, releases
 
-- Work happens on `feature/...` branches from `development`; a pull request goes to `development`. The phases of [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) have a tracking issue each; tick the finished tasks there in the same pull request.
+- `main` is the only long-lived branch. Work happens on `feature/...` branches from `main`; a pull request goes to `main` and is merged when the tests pass, so `main` can be released at any time. The phases of [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) have a tracking issue each; tick the finished tasks there in the same pull request.
 - Describe a change for users in the `Unreleased` section of [CHANGELOG.md](../CHANGELOG.md) (Added, Changed, Fixed). Update the README status and the documents here when behaviour or settings change.
-- **Release:** run the workflow *Create Release* (Actions, Run workflow on `development`) with the version `vMAJOR.MINOR.PATCH`, for example `v0.1.0`. It turns `Unreleased` into the version with the date (`scripts/update-changelog-for-release.mjs`), merges `development` into `main`, tags, merges back, creates the GitHub release with the section of the version as notes (`scripts/extract-release-notes.mjs`) and starts the Docker builds for the tag, `main` and `development`. The release milestones are in the plan (`v0.1.0`, `v0.2.0`).
-- Image tags: a release tag gives `0.1.0` and `0.1`; `latest` is the image of `main`, which the release workflow updates; `development` and feature branches have their own tag, and every build has a `sha-` tag.
+- **Release:** run the workflow *Create Release* (Actions, Run workflow on `main`) with the version `vYYYY.MM.DD`, for example `v2026.12.30`, or `vYYYY.MM.DD.N` for a further release on the same day (as in the gateway; up to `v0.4.0` the versions followed Semantic Versioning). It turns `Unreleased` into a section with the date (`scripts/update-changelog-for-release.mjs`), commits it to `main`, tags it, creates the GitHub release with the section of the version as notes (`scripts/extract-release-notes.mjs`) and starts the Docker builds for the tag and `main`. A release contains everything merged since the last one. Name changed settings in the changelog, because the version does not show them.
+- Image tags: a release tag gives `2026.12.30`; `latest` is the newest release; `edge` is the current state of `main`; feature branches have their own tag, and every build has a `sha-` tag.

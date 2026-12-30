@@ -77,7 +77,8 @@ all images again, and keep the container tag in the workflows, in `Dockerfile` a
 *Run workflow*, branch of the change (or push a branch `test/visual-baselines*`).
 It writes the images in the same container as `test.yml`, uploads them as the
 artifact `visual-baselines` and commits them to that branch. Pull the branch,
-then review the images (below).
+then review the images (below). In a pull request the test run for this commit
+waits for an approval; approve it there or push another commit.
 
 **With Docker on your machine.** Requirements: Docker and a checkout of the branch
 whose look the images should show.
@@ -152,11 +153,12 @@ npx playwright install chromium   # once, or set E2E_CHROMIUM_PATH
 npm run test:e2e
 ```
 
-CI runs the tests in the `mcr.microsoft.com/playwright:v1.56.1-noble`
+CI runs the tests in the `mcr.microsoft.com/playwright:v1.66.1-noble`
 container; keep that tag and the `@playwright/test` version in `package.json`
 in step. The report is uploaded as the `viewer-playwright-report` artifact.
 
-In CI a failed WebKit test is repeated once, because `page.goto` has hung there
-until the timeout. A test that passes the second time is listed as "flaky" at the
+In CI a WebKit test that ends in the test timeout is repeated once, because
+`page.goto` has hung there with Playwright 1.56.1. Other failures, such as a
+changed image, are not repeated. A test that passes the second time is listed as "flaky" at the
 end of the log and does not fail the run; look at its trace when it happens again.
 Chromium tests are not repeated.

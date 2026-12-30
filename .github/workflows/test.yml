@@ -2,15 +2,15 @@ name: Test
 
 on:
   push:
-    branches: [main, development]
+    branches: [main]
   pull_request:
-    branches: [main, development]
+    branches: [main]
 
 permissions:
   contents: read
 
 # A new commit in a pull request cancels the run of the previous one. Runs on
-# main and development are never cancelled while they run.
+# main are never cancelled while they run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -61,10 +61,10 @@ jobs:
   viewer-e2e:
     runs-on: ubuntu-latest
     needs: viewer
-    # Chromium and its system libraries of Playwright 1.56.1, independent of
+    # Chromium and its system libraries of Playwright 1.66.1, independent of
     # the runner OS (same version as e2e/package.json).
     container:
-      image: mcr.microsoft.com/playwright:v1.56.1-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
       options: --ipc=host
 
     steps:
@@ -73,7 +73,7 @@ jobs:
       - name: Use Node.js 26.x
         uses: actions/setup-node@v7
         with:
-          node-version: 24.x
+          node-version: 26.x
           cache: 'npm'
           cache-dependency-path: e2e/package-lock.json
 

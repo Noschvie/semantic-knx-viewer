@@ -378,7 +378,10 @@ provided by `history-events` (section 4.2).
 types and their units in a readable way, as far as the backend delivers value and DPT
 reliably. As a starting point for the support matrix still to be confirmed, the following serve: switching/state (`1.x`), scaling (`5.001`,
 percent), temperature (`9.001`, °C), illuminance (`9.004`, lx) and
-relative humidity (`9.007`, %). The list is a proposal, not a
+relative humidity (`9.007`, %). Relative control is shown in words: dimming (`3.007`)
+as "Brighter", "Darker" or "Stop", blinds (`3.008`) as "Up", "Down" or "Stop"; the
+value as sent, with the step code, stays visible on the detail page and in the
+history. The list is a proposal, not a
 complete assurance for all subtypes or backend decoders. For
 unknown or ambiguously assignable DPTs/units, the
 original value representation without an invented unit applies; the binding selection and
@@ -956,7 +959,7 @@ not intended for unprotected publication.
 The GUI is provided as the Docker container `ghcr.io/noschvie/semantic-knx-viewer`
 (port `8091`). GitHub workflows modeled on
 `phylax-syslog-service` build images for `linux/amd64` and `linux/arm64`
-for `main`, `development`, feature branches and release tags. Operating configuration in addition to gateway and Keycloak: `TZ`
+for `main`, feature branches and release tags. Operating configuration in addition to gateway and Keycloak: `TZ`
 (D6), cache duration of the metrics (D11) and threshold for
 `last-event` (section 3.3). The Live page (3.11) needs a reverse proxy that does
 not buffer or cut off a long response (`text/event-stream` with a heartbeat); a

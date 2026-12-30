@@ -76,6 +76,58 @@ func TestDisplayInterpretsOnlyWhatTheTableKnows(t *testing.T) {
 	}
 }
 
+func TestRelativeControlIsReadable(t *testing.T) {
+	const up, down, stop = `{"increase":true,"stepCode":1}`, `{"increase":false,"stepCode":7}`, `{"increase":true,"stepCode":0}`
+	tests := []struct{ dpt, value, text string }{
+		{"3.007", up, "Brighter"},
+		{"3.007", down, "Darker"},
+		{"3.007", stop, "Stop"},
+		{"3.007", `{"increase":false,"stepCode":0}`, "Stop"},
+		{"3.008", up, "Down"},
+		{"3.008", down, "Up"},
+		{"3.008", stop, "Stop"},
+		// as received: older events, other subtypes, anything unexpected
+		{"3.007", "9", "9"},
+		{"3.007", "0", "0"},
+		{"3.001", up, up},
+		{"9.001", up, up},
+		{"3.007", `{}`, `{}`},
+		{"3.007", `{"increase":true}`, `{"increase":true}`},
+		{"3.007", `{"increase":true,"stepCode":null}`, `{"increase":true,"stepCode":null}`},
+		{"3.007", `{"increase":1,"stepCode":1}`, `{"increase":1,"stepCode":1}`},
+		{"3.007", `{"increase":true,"stepCode":8}`, `{"increase":true,"stepCode":8}`},
+		{"3.007", `{"increase":true,"stepCode":-1}`, `{"increase":true,"stepCode":-1}`},
+		{"3.007", `{"increase":true,"stepCode":1.5}`, `{"increase":true,"stepCode":1.5}`},
+		{"3.007", `{"increase":true,"stepCode":1,"x":1}`, `{"increase":true,"stepCode":1,"x":1}`},
+		{"3.007", `[true,1]`, `[true,1]`},
+	}
+	for _, tt := range tests {
+		quoted, err := json.Marshal(tt.value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The current value and the live event are a JSON string with valueType
+		// "object", the history sends the same string with valueType "string".
+		for _, form := range []struct {
+			valueType string
+			raw       json.RawMessage
+		}{{"object", quoted}, {"string", quoted}, {"object", json.RawMessage(tt.value)}} {
+			got := DisplayValue(form.raw, form.valueType, tt.dpt, tt.dpt)
+			if got.Text != tt.text || got.Original != tt.value || got.Interpreted != (tt.text != tt.value) || got.Note != "" {
+				t.Errorf("DPT %s, %s %s: %+v, want %q", tt.dpt, form.valueType, form.raw, got, tt.text)
+			}
+		}
+	}
+
+	got := DisplayValue(json.RawMessage(up), "object", "3.007", "3.008")
+	if got.Text != up || got.Interpreted || got.Note == "" {
+		t.Errorf("a value captured under another DPT: %+v, want it as received with a note", got)
+	}
+	if KindOf("3.007") != KindOther {
+		t.Error("DPT 3 has no chart")
+	}
+}
+
 func TestChangedDPTIsNotInterpreted(t *testing.T) {
 	dp := Datapoint{DPT: "1.001", DPTAtCapture: "1.018", HasState: true, Value: json.RawMessage(`"1"`)}
 	got := dp.Display()

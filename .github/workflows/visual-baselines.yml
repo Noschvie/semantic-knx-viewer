@@ -16,7 +16,7 @@ jobs:
   baselines:
     runs-on: ubuntu-latest
     container:
-      image: mcr.microsoft.com/playwright:v1.56.1-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
       options: --ipc=host
     env:
       E2E_VISUAL_CONTAINER: '1'
@@ -27,7 +27,7 @@ jobs:
       - name: Use Node.js 26.x
         uses: actions/setup-node@v7
         with:
-          node-version: 24.x
+          node-version: 26.x
           cache: 'npm'
           cache-dependency-path: e2e/package-lock.json
 

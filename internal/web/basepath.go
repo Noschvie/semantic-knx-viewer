@@ -85,7 +85,7 @@ func (w *redirectWriter) WriteHeader(status int) {
 func (w *redirectWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // assetURL returns the URL of a static file with the asset version as query
-// ("/static/app.css?v=0.1.0"), so browsers load the new file after an update
+// ("/static/app.css?v=2026.12.30"), so browsers load the new file after an update
 // instead of the cached one. Versioned URLs are cached for a year
 // (cacheStatic).
 func assetURL(ctx context.Context, version, p string) templ.SafeURL {

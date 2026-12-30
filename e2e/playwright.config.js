@@ -28,13 +28,14 @@ const chromiumLaunchOptions = process.env.E2E_CHROMIUM_PATH
 
 const authIdlePort = 4190;
 
-// In CI, page.goto has hung in WebKit until the test timed out (seen twice, both
-// times on /service in visual-ipad-portrait-webkit). The trace of 2026-12-24
-// shows the request of the page without any response, while the viewer had
-// answered requests of the same test 0.2 s earlier within 3 ms. One retry keeps
-// such a hang from failing the run; the test is then reported as "flaky" and the
-// trace of the failed attempt is kept. Chromium gets no retry.
-const webkitRetries = process.env.CI ? 1 : 0;
+// In CI, page.goto has hung in WebKit until the test timed out (seen twice with
+// Playwright 1.56.1, both times on /service in visual-ipad-portrait-webkit). The
+// trace of 2026-12-24 shows the request of the page without any response, while
+// the viewer had answered requests of the same test 0.2 s earlier within 3 ms.
+// One retry after a test timeout keeps such a hang from failing the run; the test
+// is then reported as "flaky" and the trace of the failed attempt is kept. Other
+// failures and Chromium get no retry.
+const webkitRetries = process.env.CI ? [{ count: 1, condition: /Test timeout of \d+ms exceeded/ }] : 0;
 
 module.exports = defineConfig({
   testDir: '.',
