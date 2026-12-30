@@ -195,7 +195,7 @@ test('resource ID and path stay on one line, phones do not scroll sideways', asy
       if (width >= 720 && path.startsWith('/locations')) {
         expect(await onOneLine(page.locator('.loc-path')), `path at ${width}`).toBe(true);
       }
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      const overflow = await page.evaluate(() => Math.max(...[document.scrollingElement, document.querySelector('.page-content')].map((el) => el.scrollWidth - el.clientWidth)));
       expect(overflow, `${path} at ${width}`).toBeLessThanOrEqual(0);
     }
   }
@@ -260,7 +260,7 @@ for (const width of [320, 375, 820]) {
   test(`${width} px wide: the tree and the detail page do not scroll sideways`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const overflow = () =>
-      page.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
+      page.evaluate(() => Math.max(...[document.scrollingElement, document.querySelector('.page-content')].map((el) => el.scrollWidth - el.clientWidth)));
 
     await page.goto('/locations');
     await page.getByRole('button', { name: 'Expand all' }).click();

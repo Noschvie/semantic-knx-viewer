@@ -272,6 +272,59 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 	});
 })();
 
+// The scrolling part of a page (.page-content, from tablet size on). The browser
+// does two things for a window only, so they are done here: the keys scroll
+// without a click into the page first, and Back, Forward and Reload return to
+// the position. Positions stay in memory and in the history entry.
+(() => {
+	const box = () => document.querySelector(".page-content");
+	const positions = new Map(); // address -> position, for pages swapped by htmx
+	let restoring = false;
+	let timer;
+
+	const restore = (top) => {
+		const el = box();
+		if (el && top > 0) el.scrollTop = top;
+	};
+
+	document.addEventListener("scroll", (event) => {
+		if (event.target !== box()) return;
+		const top = event.target.scrollTop;
+		event.target.classList.toggle("scrolled", top > 0); // a line below the heading
+		if (restoring) return;
+		const href = location.href;
+		positions.set(href, top);
+		// For Reload, which loses the memory. Browsers limit how often an entry
+		// may change, and do not accept a change while the page is left.
+		clearTimeout(timer);
+		timer = setTimeout(() => {
+			if (!restoring && location.href === href) history.replaceState({ ...history.state, pageTop: top }, "");
+		}, 200);
+	}, { capture: true, passive: true });
+
+	const keys = new Set(["PageDown", "PageUp", " ", "ArrowDown", "ArrowUp", "Home", "End"]);
+	document.addEventListener("keydown", (event) => {
+		if (!keys.has(event.key) || event.ctrlKey || event.altKey || event.metaKey) return;
+		const active = document.activeElement;
+		if (active && active !== document.body && active.id !== "main") return;
+		// The browser then scrolls what has the focus.
+		box()?.focus({ preventScroll: true });
+	});
+
+	window.addEventListener("popstate", () => { restoring = true; });
+	document.addEventListener("htmx:historyRestore", () => {
+		restore(positions.get(location.href));
+		restoring = false;
+	});
+	// A page opened by a link starts at the top, also when it was open before.
+	document.addEventListener("htmx:pushedIntoHistory", () => {
+		restoring = false;
+		positions.delete(location.href);
+	});
+
+	restore(history.state?.pageTop);
+})();
+
 // Live page (#live): the value changes since the page was opened, fed by one
 // EventSource. The server formats every text and time; this keeps the newest
 // 500 events, filters, pauses and draws them. A hidden tab closes the stream.

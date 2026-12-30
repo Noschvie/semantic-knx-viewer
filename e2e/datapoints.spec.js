@@ -201,7 +201,7 @@ for (const width of [320, 375, 820]) {
   test(`${width} px wide: the list and the detail page do not scroll sideways`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const overflow = () =>
-      page.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
+      page.evaluate(() => Math.max(...[document.scrollingElement, document.querySelector('.page-content')].map((el) => el.scrollWidth - el.clientWidth)));
 
     await page.goto('/datapoints?q=cellar');
     await expect(rows(page)).toHaveCount(1);
@@ -213,3 +213,78 @@ for (const width of [320, 375, 820]) {
     expect(await overflow()).toBeLessThanOrEqual(0);
   });
 }
+
+test.describe('the heading stays in place, the content scrolls', () => {
+  const top = (page) => page.evaluate(() => Math.round(document.querySelector('.page-content').scrollTop));
+  const box = (page, selector) => page.locator(selector).boundingBox();
+
+  test('on the detail page, between the heading and the status bar', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 700 });
+    await page.goto('/datapoints/dp-70');
+    const heading = await box(page, '.page-heading');
+    const crumbs = await box(page, '.crumbs');
+    const content = await box(page, '.page-content');
+    const bar = await box(page, '.status-bar');
+    expect(content.y).toBeGreaterThanOrEqual(heading.y + heading.height);
+    expect(Math.abs(content.y + content.height - bar.y)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0);
+    // the panels end where the heading and the top bar end
+    const panel = await page.locator('.page-content .panel').first().boundingBox();
+    expect(Math.abs(panel.x + panel.width - heading.x - heading.width)).toBeLessThanOrEqual(1);
+
+    await page.mouse.move(700, 500);
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => top(page)).toBe(400);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    expect(await box(page, '.page-heading')).toEqual(heading);
+    expect(await box(page, '.crumbs')).toEqual(crumbs);
+
+    // a reload of the live parts keeps the position
+    const loaded = page.waitForResponse(/fragments.*force=1/);
+    await page.locator('[data-refresh-now]').first().evaluate((button) => button.click());
+    await loaded;
+    await page.waitForLoadState('networkidle');
+    expect(await top(page)).toBe(400);
+  });
+
+  test('keys scroll without a click, Back, Forward and Reload keep the position', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 700 });
+    await page.goto('/datapoints');
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => top(page)).toBeGreaterThan(300);
+    await page.keyboard.press('Home');
+    await expect.poll(() => top(page)).toBe(0);
+    await page.mouse.move(700, 400);
+    await page.mouse.wheel(0, 600);
+    await expect.poll(() => top(page)).toBe(600);
+
+    await rows(page).nth(20).locator('th a').click();
+    await expect(page.locator('.crumbs')).toBeVisible();
+    expect(await top(page)).toBe(0);
+    await page.mouse.wheel(0, 300);
+    await expect.poll(() => top(page)).toBe(300);
+    await page.goBack();
+    await expect(page.locator('.crumbs')).toHaveCount(0);
+    await expect.poll(() => top(page)).toBe(600);
+    await page.goForward();
+    await expect(page.locator('.crumbs')).toBeVisible();
+    await expect.poll(() => top(page)).toBe(300);
+    await page.waitForFunction(() => history.state?.pageTop === 300);
+    await page.reload();
+    await expect.poll(() => top(page)).toBe(300);
+    // the same page opened by a link starts at the top
+    await page.locator('.tb-group', { hasText: 'Datapoints' }).click();
+    await expect(page.locator('.crumbs')).toHaveCount(0);
+    expect(await top(page)).toBe(0);
+  });
+
+  for (const [name, width, height] of [['phone', 375, 812], ['low window', 1440, 400]]) {
+    test(`${name}: the whole page scrolls`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/datapoints/dp-70');
+      await page.evaluate(() => window.scrollTo(0, 300));
+      expect(await page.evaluate(() => scrollY)).toBe(300);
+      expect((await box(page, '.page-heading')).y).toBeLessThan(0);
+    });
+  }
+});

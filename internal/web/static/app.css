@@ -116,8 +116,8 @@ a { color: inherit; text-decoration: none; }
 button { font: inherit; }
 
 /* Shell: a sticky header with the top bar, <main>, the status bar fixed to the
-   bottom. Below 45rem the pages move into a second header row that scrolls
-   sideways. */
+   bottom; the content scrolls between them (.page-content). Below 45rem the
+   pages move into a second header row that scrolls sideways. */
 .app-shell { min-height: 100vh; }
 @supports (min-height: 100dvh) {
 	.app-shell { min-height: 100dvh; }
@@ -486,6 +486,33 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans), sans-ser
 
 @media (max-width: 44.99rem) {
 	.page-heading { align-items: flex-start; margin-bottom: 16px; }
+}
+
+/* From tablet size on, breadcrumbs and heading stay in place and only the
+   content below them scrolls, so its scrollbar runs from the heading to the
+   status bar. Phones and low windows (also a desktop zoomed in) have no room for
+   a fixed heading: there the whole page scrolls. */
+.page-content { outline: none; }
+@media screen and (min-width: 45rem) and (min-height: 30rem) {
+	.app-shell:has(.page-content) { display: flex; height: 100vh; min-height: 0; flex-direction: column; }
+	.app-shell:has(.page-content) > .top { flex: none; }
+	.app-shell:has(.page-content) > .main-content { min-height: 0; flex: 1; padding-bottom: calc(var(--sb-h) + env(safe-area-inset-bottom)); }
+	.app-shell > .main-content > .page-body:has(> .page-content) { display: flex; height: 100%; max-width: none; flex-direction: column; padding: 16px 0 0; }
+	/* Measured from the window and not from the scrolling box: the right edges
+	   stay in line whether the scrollbar takes room or not. */
+	.page-body:has(> .page-content) > * { --edge: max(var(--page-pad), calc((100vw - var(--container)) / 2 + var(--page-pad))); }
+	.page-body:has(> .page-content) > :not(.page-content) { flex: none; margin-right: var(--edge); margin-left: var(--edge); }
+	.page-body:has(> .page-content) .page-heading { margin-bottom: 9px; }
+	/* position: the texts for screen readers (.sr-only) scroll with the content
+	   instead of making the window scroll as well */
+	.page-content { position: relative; min-height: 0; flex: 1; overflow: auto; border-top: 1px solid transparent; scroll-padding: 8px 0; }
+	.page-content.scrolled { border-top-color: var(--line-strong); } /* set by app.js */
+	.page-content-in { padding: 6px calc(var(--edge) - (100vw - 100%)) 24px var(--edge); } /* less the scrollbar */
+}
+@supports (height: 100dvh) {
+	@media screen and (min-width: 45rem) and (min-height: 30rem) {
+		.app-shell:has(.page-content) { height: 100dvh; }
+	}
 }
 
 @media (prefers-reduced-motion: no-preference) {

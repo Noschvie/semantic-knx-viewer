@@ -28,7 +28,7 @@ const viewports = [
 
 async function horizontalOverflow(page) {
   return page.evaluate(
-    () => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth,
+    () => Math.max(...[document.scrollingElement, document.querySelector('.page-content')].map((el) => el.scrollWidth - el.clientWidth)),
   );
 }
 
@@ -45,9 +45,18 @@ for (const colorScheme of ['light', 'dark']) {
         await expect(page.locator('.readonly-badge')).toContainText('Read-only');
         await expect(page.getByRole('contentinfo', { name: 'Status' })).toBeVisible();
         expect(await horizontalOverflow(page), `${path} scrolls sideways`).toBeLessThanOrEqual(0);
+        if (viewport.width >= 720) {
+          // only the content scrolls: no second scrollbar at the window
+          const windowScrolls = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+          expect(windowScrolls, `${path} scrolls the window`).toBeLessThanOrEqual(0);
+        }
         // the status bar does not cover the end of the page
-        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        const content = await page.locator('.page-body > *').last().boundingBox();
+        await page.evaluate(() => {
+          window.scrollTo(0, document.documentElement.scrollHeight);
+          const content = document.querySelector('.page-content');
+          content.scrollTop = content.scrollHeight;
+        });
+        const content = await page.locator('.page-content-in > *').last().boundingBox();
         const bar = await page.locator('.status-bar').boundingBox();
         expect(content.y + content.height, `${path} content ends under the status bar`).toBeLessThanOrEqual(bar.y + 1);
       }

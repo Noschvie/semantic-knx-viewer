@@ -43,8 +43,16 @@ async function shot(page, name) {
   let height = 0;
   for (let i = 0; i < 4; i++) {
     const next = await page.evaluate(() =>
-      Math.ceil(Math.max(document.documentElement.scrollHeight, document.querySelector('.app-shell').getBoundingClientRect().bottom + scrollY)),
-    );
+      {
+      // from tablet size on the content scrolls inside the window
+      const content = document.querySelector('.page-content');
+      if (content && getComputedStyle(content).overflowY === 'auto') {
+        const inner = content.querySelector('.page-content-in').getBoundingClientRect();
+        const outside = innerHeight - content.getBoundingClientRect().height + content.clientTop;
+        return Math.max(innerHeight, Math.ceil(outside + inner.height));
+      }
+      return Math.ceil(Math.max(document.documentElement.scrollHeight, document.querySelector('.app-shell').getBoundingClientRect().bottom + scrollY));
+    });
     if (next === height) break;
     height = next;
     await page.setViewportSize({ width, height: Math.min(Math.max(height, 400), 10000) });

@@ -8,17 +8,19 @@ import "github.com/noschvie/semantic-knx-viewer/internal/structure"
 templ DevicesPage(meta PageMeta, v DevicesView) {
 	@Layout(meta) {
 		@pageHeading("", v.Area.Label, v.Area.Subtitle)
-		<form class="dp-search" method="get" role="search" action={ appURL(ctx, "/devices") }>
-			<label class="sr-only" for="dev-q">Search devices</label>
-			<input id="dev-q" class="dp-search-input" type="search" name="q" value={ v.State.Query } maxlength="100" placeholder="Search name, address or manufacturer" autocomplete="off"/>
-			<button type="submit" class="button">Search</button>
-			if v.State.Query != "" {
-				<a class="button secondary" href={ appURL(ctx, "/devices") }>Clear</a>
-			}
-		</form>
-		<div id="devices-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
-			@devicesContent(v)
-		</div>
+		@pageContent() {
+			<form class="dp-search" method="get" role="search" action={ appURL(ctx, "/devices") }>
+				<label class="sr-only" for="dev-q">Search devices</label>
+				<input id="dev-q" class="dp-search-input" type="search" name="q" value={ v.State.Query } maxlength="100" placeholder="Search name, address or manufacturer" autocomplete="off"/>
+				<button type="submit" class="button">Search</button>
+				if v.State.Query != "" {
+					<a class="button secondary" href={ appURL(ctx, "/devices") }>Clear</a>
+				}
+			</form>
+			<div id="devices-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+				@devicesContent(v)
+			</div>
+		}
 	}
 }
 
@@ -154,15 +156,17 @@ templ devicesPager(v DevicesView) {
 templ DevicePage(meta PageMeta, v DeviceView) {
 	@Layout(meta) {
 		@deviceHeading(v)
-		if v.NotFound() {
-			// Nothing to reload: asking again cannot bring the device back.
-			<div id="device-live">
-				@deviceContent(v)
-			</div>
-		} else {
-			<div id="device-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
-				@deviceContent(v)
-			</div>
+		@pageContent() {
+			if v.NotFound() {
+				// Nothing to reload: asking again cannot bring the device back.
+				<div id="device-live">
+					@deviceContent(v)
+				</div>
+			} else {
+				<div id="device-live" data-refresh-url={ appURL(ctx, v.FragmentPath()) }>
+					@deviceContent(v)
+				</div>
+			}
 		}
 	}
 }
