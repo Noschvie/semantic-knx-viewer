@@ -959,7 +959,7 @@ not intended for unprotected publication.
 The GUI is provided as the Docker container `ghcr.io/noschvie/semantic-knx-viewer`
 (port `8091`). GitHub workflows modeled on
 `phylax-syslog-service` build images for `linux/amd64` and `linux/arm64`
-for `main`, `development`, feature branches and release tags. Operating configuration in addition to gateway and Keycloak: `TZ`
+for `main`, feature branches and release tags. Operating configuration in addition to gateway and Keycloak: `TZ`
 (D6), cache duration of the metrics (D11) and threshold for
 `last-event` (section 3.3). The Live page (3.11) needs a reverse proxy that does
 not buffer or cut off a long response (`text/event-stream` with a heartbeat); a

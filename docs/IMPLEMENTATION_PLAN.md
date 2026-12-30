@@ -58,7 +58,7 @@ semantic-knx-viewer/
 
 ## 4. Phases
 
-Each phase has a tracking issue and is delivered as one or more pull requests to `development`; the last pull request of a phase closes its issue. Every phase includes its unit tests and, from phase 1 on, its Playwright tests (section 1). The task lists below are the single source; the issues do not repeat them. A phase is done when its tasks are complete, its tests pass in CI and the listed acceptance criteria are met.
+Each phase has a tracking issue and is delivered as one or more pull requests to `main` (until #66 to `development`); the last pull request of a phase closes its issue. Every phase includes its unit tests and, from phase 1 on, its Playwright tests (section 1). The task lists below are the single source; the issues do not repeat them. A phase is done when its tasks are complete, its tests pass in CI and the listed acceptance criteria are met.
 
 ### Phase 0 — Project Setup
 
@@ -317,7 +317,7 @@ The proposals below were reviewed and accepted on 2026-12-18. Items that change 
 
 Since [#65](https://github.com/Noschvie/semantic-knx-viewer/issues/65) releases are named by date as in the gateway: `v2026.12.30`, `v2026.12.30.1` for a further release on the same day.
 
-`development` holds the current state and publishes the image tag `development`; releases are tagged on `main`.
+Since [#66](https://github.com/Noschvie/semantic-knx-viewer/issues/66) `main` is the only long-lived branch: it holds the current state and publishes the image tag `edge`; releases are tagged on `main` and publish `latest`. Before that, work was collected on `development`.
 
 ## 8. Risks
 

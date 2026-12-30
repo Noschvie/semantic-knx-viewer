@@ -88,7 +88,7 @@ func TestAssetVersion(t *testing.T) {
 	for version, want := range map[string]string{
 		"2026.12.30":  "2026.12.30",
 		"dev":         strconv.FormatInt(start.UnixNano(), 36),
-		"development": strconv.FormatInt(start.UnixNano(), 36),
+		"edge":        strconv.FormatInt(start.UnixNano(), 36),
 		"":            strconv.FormatInt(start.UnixNano(), 36),
 	} {
 		if got := assetVersion(version, start); got != want {

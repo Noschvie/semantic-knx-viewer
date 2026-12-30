@@ -13,6 +13,7 @@ Unreleased
 
 ### Changed
 - **Releases are named by date** as in semantic-knx-gateway (#65): `v2026.12.30`, or `v2026.12.30.1` for a further release on the same day, with the image tags `2026.12.30` and `2026.12.30.1`. There is no short tag any more: `0.4` stays at `v0.4.0`, so an installation with `IMAGE_TAG=0.4` must change it to get updates.
+- **`main` is the only long-lived branch** (#66): the image tag `edge` is the current state of `main`, and `latest` is the newest release only. The tag `development` gets no more updates: an installation with `IMAGE_TAG=development` must change it to `edge`.
 
 0.4.0 (2026-12-24)
 ------------------

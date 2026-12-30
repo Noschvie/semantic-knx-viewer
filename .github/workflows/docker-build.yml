@@ -4,16 +4,14 @@ on:
   push:
     branches:
       - main
-      - development
       - 'feature/**'
     tags:
       - "v*"
   pull_request:
     branches:
       - main
-      - development
-  # Started by the Create Release workflow for the release tag, main and
-  # development (pushes with GITHUB_TOKEN do not trigger this workflow).
+  # Started by the Create Release workflow for the release tag and main
+  # (pushes with GITHUB_TOKEN do not trigger this workflow).
   # Can also be run manually for any branch or tag.
   workflow_dispatch:
 
@@ -56,9 +54,13 @@ jobs:
           # Release tags: v2026.12.30 -> 2026.12.30, v2026.12.30.1 -> 2026.12.30.1
           # (type=match instead of type=semver: dates with leading zeros are not
           # valid SemVer)
+          # latest is added to release tags only (latest=auto with type=match);
+          # the current state of main is edge
+          flavor: |
+            latest=auto
           tags: |
-            type=ref,event=branch
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=edge,branch=main
+            type=ref,event=branch,enable=${{ github.ref != 'refs/heads/main' }}
             type=match,pattern=^v(\d{4}\.\d{2}\.\d{2}(\.\d+)?)$,group=1
             type=sha,prefix=sha-
 
